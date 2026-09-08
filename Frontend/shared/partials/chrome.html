@@ -6,6 +6,41 @@
   <span>Ministerio de Obras Públicas &copy; <span x-text="year"></span></span>
 </footer>
 
-<button type="button" class="bot-fab" @click="toggleBot()" aria-label="Abrir asistente virtual">
-  <span aria-hidden="true">🤖</span>
+<div
+  class="bot-chat"
+  x-show="botOpen"
+  x-transition
+  x-cloak
+  @keydown.escape.window="toggleBot()"
+>
+  <header class="bot-chat__header">
+    <div class="bot-chat__title">
+      <span aria-hidden="true">🤖</span>
+      <span>Asistente MOP</span>
+    </div>
+    <button type="button" class="bot-chat__close" @click="toggleBot()" aria-label="Cerrar asistente">✕</button>
+  </header>
+
+  <div class="bot-chat__body">
+    <p class="bot-chat__message bot-chat__message--bot">
+      ¡Hola! Soy el asistente virtual del sistema de Cometidos. Muy pronto podré ayudarte con tus consultas.
+    </p>
+  </div>
+
+  <form class="bot-chat__footer" @submit.prevent>
+    <input type="text" class="bot-chat__input" placeholder="Escribe tu mensaje..." disabled />
+    <button type="submit" class="bot-chat__send" disabled aria-label="Enviar mensaje">➤</button>
+  </form>
+</div>
+
+<button
+  type="button"
+  class="bot-fab"
+  x-show="!botOpen"
+  @click="toggleBot()"
+  aria-label="Abrir asistente virtual"
+  :aria-expanded="botOpen"
+>
+  <span class="bot-fab__icon" aria-hidden="true">🤖</span>
+  <span class="bot-fab__label">Asistente virtual</span>
 </button>

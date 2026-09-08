@@ -4,6 +4,11 @@
  * como hijos directos de .app-shell -reemplazando los marcadores <div>-
  * para que el grid layout de shell.css los posicione correctamente.
  *
+ * Alpine ya observa el DOM con un MutationObserver y auto-inicializa
+ * cualquier nodo nuevo conectado al documento, así que NO se debe llamar
+ * Alpine.initTree() manualmente aquí: hacerlo duplica los bindings (por
+ * ejemplo @click) y provoca comportamientos como abrir/cerrar el chat solo.
+ *
  * Requiere que la página se sirva por http(s)://, no por file:// (fetch de
  * archivos locales es bloqueado por CORS en la mayoría de navegadores).
  */
@@ -12,6 +17,7 @@ function appShell() {
     user: "Usuario",
     year: new Date().getFullYear(),
     botOpen: false,
+    menuOpen: false,
     activePage: document.body.dataset.page || "",
 
     async init() {
@@ -26,7 +32,7 @@ function appShell() {
         document.getElementById("shell-chrome")
       );
 
-      [...navNodes, ...chromeNodes].forEach((node) => this.activate(node));
+      [...navNodes, ...chromeNodes].forEach((node) => this.markActiveLink(node));
     },
 
     async loadPartial(url, marker) {
@@ -40,7 +46,7 @@ function appShell() {
       return nodes;
     },
 
-    activate(node) {
+    markActiveLink(node) {
       if (node.nodeType !== Node.ELEMENT_NODE) return;
 
       const links = [node, ...node.querySelectorAll("[data-page]")];
@@ -50,8 +56,6 @@ function appShell() {
           link.setAttribute("aria-current", "page");
         }
       });
-
-      window.Alpine.initTree(node);
     },
 
     logout() {
@@ -61,6 +65,10 @@ function appShell() {
 
     toggleBot() {
       this.botOpen = !this.botOpen;
+    },
+
+    toggleMenu() {
+      this.menuOpen = !this.menuOpen;
     },
   };
 }

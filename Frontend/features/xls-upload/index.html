@@ -6,7 +6,9 @@
   <title>Subir archivo XLS - MOP</title>
   <link rel="stylesheet" href="../../shared/css/base.css" />
   <link rel="stylesheet" href="../../shared/css/shell.css" />
+  <link rel="stylesheet" href="xls-upload.css" />
   <script src="../../shared/js/shell.js" defer></script>
+  <script src="xls-upload.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
 <body class="has-shell" data-page="xls-upload" x-data="appShell()" x-init="init()">
@@ -14,11 +16,91 @@
     <div id="shell-nav"></div>
 
     <main class="main-content">
-      <div class="placeholder-panel">
-        <div class="placeholder-panel__icon" aria-hidden="true">📤</div>
-        <h1 class="placeholder-panel__title">Subir archivo XLS</h1>
-        <p class="placeholder-panel__text">Esta sección estará disponible próximamente. Aquí podrás cargar la planilla de cometidos para iniciar la automatización.</p>
-      </div>
+      <section class="uploader" x-data="xlsUploader()">
+        <div class="uploader__intro">
+          <h1 class="uploader__title">Subir archivo XLS</h1>
+          <p class="uploader__subtitle">Carga la planilla de cometidos para iniciar la automatización.</p>
+        </div>
+
+        <div class="uploader__actions">
+          <button type="button" class="btn btn--ghost" @click="downloadTemplate()">
+            <span aria-hidden="true">⬇</span> Descargar template de subida
+          </button>
+        </div>
+
+        <div
+          class="dropzone"
+          :class="{ 'dropzone--dragover': dragOver, 'dropzone--has-file': file }"
+          @dragover.prevent="dragOver = true"
+          @dragleave.prevent="dragOver = false"
+          @drop.prevent="handleDrop($event)"
+          @click="!file && $refs.fileInput.click()"
+        >
+          <input
+            type="file"
+            class="dropzone__input"
+            x-ref="fileInput"
+            accept=".xls,.xlsx"
+            @change="handleSelect($event)"
+            hidden
+          />
+
+          <template x-if="!file">
+            <div class="dropzone__empty">
+              <span class="dropzone__icon" aria-hidden="true">📄</span>
+              <p class="dropzone__text"><strong>Arrastra tu archivo XLS aquí</strong> o haz clic para seleccionarlo</p>
+              <p class="dropzone__hint">Formatos permitidos: .xls, .xlsx — tamaño máximo 10MB</p>
+            </div>
+          </template>
+
+          <template x-if="file">
+            <div class="dropzone__file">
+              <span class="dropzone__icon" aria-hidden="true">📄</span>
+              <div>
+                <p class="dropzone__filename" x-text="file.name"></p>
+                <p class="dropzone__filesize" x-text="formatSize(file.size)"></p>
+              </div>
+              <button type="button" class="dropzone__remove" @click.stop="reset()" aria-label="Quitar archivo">✕</button>
+            </div>
+          </template>
+        </div>
+
+        <div class="validation" x-show="file" x-cloak>
+          <template x-if="validating">
+            <p class="validation__loading">Validando archivo...</p>
+          </template>
+
+          <template x-if="!validating">
+            <div class="validation__list">
+              <template x-for="err in errors" :key="err">
+                <div class="validation__item validation__item--error">
+                  <span class="validation__icon" aria-hidden="true">✕</span>
+                  <span x-text="err"></span>
+                </div>
+              </template>
+
+              <template x-for="warn in warnings" :key="warn">
+                <div class="validation__item validation__item--warning">
+                  <span class="validation__icon" aria-hidden="true">!</span>
+                  <span x-text="warn"></span>
+                </div>
+              </template>
+
+              <template x-if="success">
+                <div class="validation__item validation__item--success">
+                  <span class="validation__icon" aria-hidden="true">✓</span>
+                  <span>Proceso de validación correcto.</span>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+
+        <div class="uploader__footer">
+          <button type="button" class="btn btn--primary" :disabled="!canSave" @click="save()">Guardar</button>
+          <p class="uploader__saved" x-show="saved" x-cloak>Archivo guardado correctamente.</p>
+        </div>
+      </section>
     </main>
 
     <div id="shell-chrome"></div>

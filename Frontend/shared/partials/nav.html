@@ -1,14 +1,12 @@
 <!--
-  Partial: sidebar (nav) + topbar. Se inyecta vía fetch() dentro de
+  Partial: menú lateral off-canvas + topbar. Se inyecta vía fetch() dentro de
   shared/js/shell.js como hijos directos de .app-shell, así que las rutas
   de abajo están escritas relativas a features/<feature>/index.html
   (todas las features viven al mismo nivel bajo features/).
 -->
-<aside class="sidebar">
-  <a class="sidebar__brand site-logo site-logo--inverse" href="../home/home.html">
-    <img class="site-logo__mark" src="../../assets/logo_mop.png" alt="Ministerio de Obras Públicas" />
-  </a>
+<div class="menu-backdrop" x-show="menuOpen" x-transition.opacity x-cloak @click="menuOpen = false"></div>
 
+<aside class="sidebar" :class="{ 'sidebar--open': menuOpen }" @keydown.escape.window="menuOpen = false">
   <nav class="nav">
     <a class="nav__link" data-page="home" href="../home/home.html">
       <span class="nav__icon" aria-hidden="true">🏠</span>
@@ -28,15 +26,32 @@
     </a>
   </nav>
 
-  <button type="button" class="nav__link sidebar__footer-link" @click="logout()">
+  <button type="button" class="nav__link nav__link--logout" @click="logout()">
     <span class="nav__icon" aria-hidden="true">🚪</span>
     <span>Cerrar sesión</span>
   </button>
 </aside>
 
 <header class="topbar">
+  <div class="topbar__start">
+    <button
+      type="button"
+      class="menu-toggle"
+      @click="toggleMenu()"
+      :aria-expanded="menuOpen"
+      aria-label="Abrir menú de navegación"
+    >
+      <span class="menu-toggle__bar"></span>
+      <span class="menu-toggle__bar"></span>
+      <span class="menu-toggle__bar"></span>
+    </button>
+
+    <a class="site-logo" href="../home/home.html">
+      <img class="site-logo__mark" src="../../assets/logo_mop.png" alt="Ministerio de Obras Públicas" />
+    </a>
+  </div>
+
   <div class="user-badge">
-    <span class="user-badge__avatar" x-text="user.charAt(0).toUpperCase()"></span>
     <span>Bienvenido, <strong x-text="user"></strong></span>
   </div>
 </header>
