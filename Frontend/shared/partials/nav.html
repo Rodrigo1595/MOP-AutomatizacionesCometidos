@@ -1,0 +1,42 @@
+<!--
+  Partial: sidebar (nav) + topbar. Se inyecta vía fetch() dentro de
+  shared/js/shell.js como hijos directos de .app-shell, así que las rutas
+  de abajo están escritas relativas a features/<feature>/index.html
+  (todas las features viven al mismo nivel bajo features/).
+-->
+<aside class="sidebar">
+  <a class="sidebar__brand site-logo site-logo--inverse" href="../home/home.html">
+    <img class="site-logo__mark" src="../../assets/logo_mop.png" alt="Ministerio de Obras Públicas" />
+  </a>
+
+  <nav class="nav">
+    <a class="nav__link" data-page="home" href="../home/home.html">
+      <span class="nav__icon" aria-hidden="true">🏠</span>
+      <span>Inicio</span>
+    </a>
+    <a class="nav__link" data-page="xls-upload" href="../xls-upload/index.html">
+      <span class="nav__icon" aria-hidden="true">📤</span>
+      <span>Subir archivo XLS</span>
+    </a>
+    <a class="nav__link" data-page="dashboard" href="../dashboard/index.html">
+      <span class="nav__icon" aria-hidden="true">📊</span>
+      <span>Dashboard KPIs</span>
+    </a>
+    <a class="nav__link" data-page="users" href="../users/index.html">
+      <span class="nav__icon" aria-hidden="true">👥</span>
+      <span>Mantenedor de usuarios</span>
+    </a>
+  </nav>
+
+  <button type="button" class="nav__link sidebar__footer-link" @click="logout()">
+    <span class="nav__icon" aria-hidden="true">🚪</span>
+    <span>Cerrar sesión</span>
+  </button>
+</aside>
+
+<header class="topbar">
+  <div class="user-badge">
+    <span class="user-badge__avatar" x-text="user.charAt(0).toUpperCase()"></span>
+    <span>Bienvenido, <strong x-text="user"></strong></span>
+  </div>
+</header>

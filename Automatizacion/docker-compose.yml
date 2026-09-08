@@ -1,0 +1,55 @@
+services:
+  vpn-connector:
+    build: .
+    container_name: vpn-connector
+    ports:
+      - "6080:6080"   # noVNC (visualizar el formulario SAML)
+      - "5678:5678"   # n8n (expuesto aquí porque n8n comparte esta red)
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    extra_hosts:
+      - "conecta.mop.gob.cl:200.11.96.162"
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    env_file:
+      - .env
+    environment:
+      VPN_AUTO_CONNECT: "${VPN_AUTO_CONNECT:-true}"
+      VPN_SERVER: "${VPN_SERVER}"
+      VPN_USER: "${VPN_USER}"
+      VPN_PASSWORD: "${VPN_PASSWORD}"
+      VPN_GROUP: "${VPN_GROUP}"
+      CHECK_INTERVAL: "${CHECK_INTERVAL}"
+      CONNECT_TIMEOUT: "${CONNECT_TIMEOUT}"
+    restart: unless-stopped
+
+  n8n:
+    build:
+      context: .
+      dockerfile: Dockerfile.n8n
+    container_name: n8n
+    network_mode: "service:vpn-connector"
+    depends_on:
+      - vpn-connector
+    env_file:
+      - .env
+    environment:
+      N8N_HOST: "0.0.0.0"
+      N8N_PORT: "5678"
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: "${N8N_USER}"
+      N8N_BASIC_AUTH_PASSWORD: "${N8N_PASSWORD}"
+      N8N_ALLOW_EXEC: "true"              # permite nodo Execute Command (Playwright/Tesseract)
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: "/usr/bin/chromium-browser"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./scripts:/scripts                 # scripts Playwright/OCR montados aquí
+      - ./pdfs:/pdfs                       # PDFs capturados
+    restart: unless-stopped
+
+volumes:
+  n8n_data:

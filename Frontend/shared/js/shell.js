@@ -1,0 +1,66 @@
+/**
+ * Componente Alpine del shell de la aplicación. Carga por fetch() los
+ * partials compartidos (sidebar+topbar y footer+bot) e inserta sus nodos
+ * como hijos directos de .app-shell -reemplazando los marcadores <div>-
+ * para que el grid layout de shell.css los posicione correctamente.
+ *
+ * Requiere que la página se sirva por http(s)://, no por file:// (fetch de
+ * archivos locales es bloqueado por CORS en la mayoría de navegadores).
+ */
+function appShell() {
+  return {
+    user: "Usuario",
+    year: new Date().getFullYear(),
+    botOpen: false,
+    activePage: document.body.dataset.page || "",
+
+    async init() {
+      this.user = localStorage.getItem("mop_user") || "Usuario";
+
+      const navNodes = await this.loadPartial(
+        "../../shared/partials/nav.html",
+        document.getElementById("shell-nav")
+      );
+      const chromeNodes = await this.loadPartial(
+        "../../shared/partials/chrome.html",
+        document.getElementById("shell-chrome")
+      );
+
+      [...navNodes, ...chromeNodes].forEach((node) => this.activate(node));
+    },
+
+    async loadPartial(url, marker) {
+      if (!marker) return [];
+      const html = await fetch(url).then((response) => response.text());
+      const template = document.createElement("template");
+      template.innerHTML = html.trim();
+      const nodes = Array.from(template.content.childNodes);
+      nodes.forEach((node) => marker.parentNode.insertBefore(node, marker));
+      marker.remove();
+      return nodes;
+    },
+
+    activate(node) {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+      const links = [node, ...node.querySelectorAll("[data-page]")];
+      links.forEach((link) => {
+        if (link.dataset && link.dataset.page === this.activePage) {
+          link.classList.add("nav__link--active");
+          link.setAttribute("aria-current", "page");
+        }
+      });
+
+      window.Alpine.initTree(node);
+    },
+
+    logout() {
+      localStorage.removeItem("mop_user");
+      window.location.href = "../../index.html";
+    },
+
+    toggleBot() {
+      this.botOpen = !this.botOpen;
+    },
+  };
+}

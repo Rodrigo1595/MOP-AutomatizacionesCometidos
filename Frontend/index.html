@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iniciar sesión - MOP</title>
+  <link rel="stylesheet" href="shared/css/base.css" />
+  <link rel="stylesheet" href="features/auth/login.css" />
+  <script src="features/auth/login.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
+</head>
+<body class="has-shell">
+  <header class="site-header">
+    <div class="site-logo">
+      <img class="site-logo__mark" src="assets/logo_mop.png" alt="Ministerio de Obras Públicas" />
+    </div>
+  </header>
+
+  <div class="login-hero">
+    <main class="card login-card" x-data="loginForm()">
+      <span class="card__badge">Ministerio de Obras Públicas</span>
+      <h1 class="card__title">Iniciar sesión</h1>
+      <p class="card__subtitle">Sistema de Automatización de Cometidos</p>
+
+      <form @submit.prevent="submit()">
+        <div class="field">
+          <label for="usuario">Usuario</label>
+          <input id="usuario" type="text" x-model="usuario" autocomplete="username" placeholder="nombre.apellido" />
+        </div>
+        <div class="field">
+          <label for="clave">Contraseña</label>
+          <input id="clave" type="password" x-model="clave" autocomplete="current-password" placeholder="••••••••" />
+        </div>
+        <p class="form-error" x-text="error"></p>
+        <button type="submit" class="btn btn--primary btn--block">Ingresar</button>
+      </form>
+    </main>
+  </div>
+</body>
+</html>

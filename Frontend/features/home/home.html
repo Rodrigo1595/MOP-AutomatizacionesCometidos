@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bienvenida - MOP</title>
+  <link rel="stylesheet" href="../../shared/css/base.css" />
+  <link rel="stylesheet" href="../../shared/css/shell.css" />
+  <link rel="stylesheet" href="home.css" />
+  <script src="../../shared/js/shell.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
+</head>
+<body class="has-shell" data-page="home" x-data="appShell()" x-init="init()">
+  <div class="app-shell">
+    <div id="shell-nav"></div>
+
+    <main class="main-content">
+      <section class="hero">
+        <h1 class="hero__title">¿Qué necesitas hacer hoy?</h1>
+        <p class="hero__subtitle">Automatiza y supervisa los cometidos del MOP desde un solo lugar.</p>
+      </section>
+
+      <section class="process-grid">
+        <a class="process-card process-card--upload" href="../xls-upload/index.html">
+          <div class="process-card__header">
+            <span class="process-card__icon" aria-hidden="true">📤</span>
+            <h2 class="process-card__title">Subir archivo XLS</h2>
+          </div>
+          <p class="process-card__text">Carga la planilla de cometidos y deja que la automatización procese los datos.</p>
+          <span class="process-card__cta">Comenzar</span>
+        </a>
+        <a class="process-card process-card--dashboard" href="../dashboard/index.html">
+          <div class="process-card__header">
+            <span class="process-card__icon" aria-hidden="true">📊</span>
+            <h2 class="process-card__title">Dashboard de KPIs</h2>
+          </div>
+          <p class="process-card__text">Observa indicadores y métricas clave sobre los cometidos procesados.</p>
+          <span class="process-card__cta">Ver más</span>
+        </a>
+        <a class="process-card process-card--users" href="../users/index.html">
+          <div class="process-card__header">
+            <span class="process-card__icon" aria-hidden="true">👥</span>
+            <h2 class="process-card__title">Mantenedor de usuarios</h2>
+          </div>
+          <p class="process-card__text">Administra los usuarios con acceso al sistema y sus permisos.</p>
+          <span class="process-card__cta">Ver todos</span>
+        </a>
+      </section>
+    </main>
+
+    <div id="shell-chrome"></div>
+  </div>
+</body>
+</html>

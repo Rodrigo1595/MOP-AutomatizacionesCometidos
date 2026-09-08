@@ -1,0 +1,11 @@
+<!--
+  Partial: footer + bot flotante. Se inyecta vía fetch() dentro de
+  shared/js/shell.js como hijos directos de .app-shell.
+-->
+<footer class="footer">
+  <span>Ministerio de Obras Públicas &copy; <span x-text="year"></span></span>
+</footer>
+
+<button type="button" class="bot-fab" @click="toggleBot()" aria-label="Abrir asistente virtual">
+  <span aria-hidden="true">🤖</span>
+</button>
