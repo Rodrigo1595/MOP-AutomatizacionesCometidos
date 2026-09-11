@@ -1,0 +1,15 @@
+# Plantilla para /etc/cloudflared/config.yml en el servidor.
+# Reemplazar <TUNNEL_ID> por el UUID que entrega `cloudflared tunnel create mop-cometidos`.
+# Los puertos deben coincidir con los que publique docker-compose.yml (item 4) en localhost.
+
+tunnel: <TUNNEL_ID>
+credentials-file: /root/.cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: app.simple-cometidos-mop.cl
+    service: http://localhost:8080
+  - hostname: api.simple-cometidos-mop.cl
+    service: http://localhost:3000
+  - hostname: n8n.simple-cometidos-mop.cl
+    service: http://localhost:5678
+  - service: http_status:404
