@@ -30,3 +30,18 @@ Scripts operativos que no pertenecen a un contenedor específico: setup del serv
    ssh ubuntu@<ORACLE_HOST> 'sudo bash -s' < scripts/03-harden-ssh.sh
    ```
    Deshabilita login por password y por `root`. **Antes de cerrar la sesión actual**, abrir una terminal nueva y confirmar que el login por llave sigue funcionando — si algo sale mal, la sesión activa es el único respaldo para revertir (`sudo rm /etc/ssh/sshd_config.d/99-hardening.conf && sudo systemctl reload ssh`).
+
+## Preparar el servidor para el deploy automático (ítem 5, una sola vez)
+
+`deploy.yml` (GitHub Actions) solo copia `docker-compose.yml` al servidor por SCP y hace `docker compose pull && up -d` — los `.env` **nunca viajan por CI**, deben existir de antemano en el servidor:
+
+```bash
+ssh deploy@<ORACLE_HOST>
+mkdir -p ~/mop-cometidos/n8n-workflows
+```
+
+Copiar ahí (con `scp` desde tu máquina, o recreando el contenido a mano con `nano`) los mismos `.env` que ya usaste localmente:
+- `~/mop-cometidos/.env` (raíz)
+- `~/mop-cometidos/n8n-workflows/.env`
+
+El resto de las carpetas que usa `docker-compose.yml` como volúmenes (`n8n-workflows/scripts`, `n8n-workflows/pdfs`) las crea Docker automáticamente si no existen — vacías. Si esas carpetas necesitan contenido real (scripts de Playwright/OCR ya escritos), hay que copiarlos ahí manualmente aparte; el pipeline de deploy no sincroniza código fuente, solo `docker-compose.yml` + imágenes desde GHCR.

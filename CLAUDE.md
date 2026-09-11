@@ -28,7 +28,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - [x] 2. Servidor Oracle: Docker + Compose instalados, usuario no-root, usuario SSH dedicado al deploy con llave propia
 - [x] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md)
 - [x] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch (pendiente probar buildx arm64 del Dockerfile de vpn-connector, ver nota abajo)
-- [ ] 5. GitHub Actions: `ci.yml` (build+test en PR, runner arm64) y `deploy.yml` (build multi-arch → GHCR → SSH deploy a Oracle); branch protection en `main` (CI verde + 1 review)
+- [ ] 5. GitHub Actions: `ci.yml` y `deploy.yml` escritos y validados (falta el primer PR real para probar CI en vivo, y falta branch protection en `main` — pendiente por decisión, ver abajo)
 - [ ] 6. Backups: script `pg_dump` + `rclone` a R2, cron diario 3 AM, restauración de prueba
 - [ ] 7. Secrets en GitHub (`ANTHROPIC_API_KEY`, `ORACLE_HOST`, `ORACLE_SSH_KEY`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`) + PR de prueba end-to-end
 - [ ] 8. Onboarding Roberto/Evelyn: `.env.example` documentado, `docker-compose.override.yml` de desarrollo local, `CONTRIBUTING.md`, agregarlos como colaboradores

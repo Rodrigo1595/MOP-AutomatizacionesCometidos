@@ -5,10 +5,14 @@
 #   4. chatbot Ollama               -> chatbot
 #
 # Uso: cp .env.example .env && cp n8n-workflows/.env.example n8n-workflows/.env
-#      (completar ambos) && docker compose up -d
+#      (completar ambos)
+# - Dev local: docker compose up -d --build (usa los Dockerfiles locales)
+# - Servidor (via deploy.yml): docker compose pull && docker compose up -d
+#   (usa las imagenes ya publicadas en GHCR, sin necesitar el codigo fuente)
 
 services:
   frontend:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/frontend:latest
     build: ./frontend
     container_name: frontend
     ports:
@@ -17,6 +21,7 @@ services:
     mem_limit: 128m
 
   backend:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/backend:latest
     build: ./backend
     container_name: backend
     env_file:
@@ -44,6 +49,7 @@ services:
     mem_limit: 512m
 
   vpn-connector:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/vpn-connector:latest
     build: ./n8n-workflows
     container_name: vpn-connector
     ports:
@@ -64,6 +70,7 @@ services:
     mem_limit: 512m
 
   n8n:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/n8n:latest
     build:
       context: ./n8n-workflows
       dockerfile: Dockerfile.n8n
@@ -88,6 +95,7 @@ services:
     mem_limit: 2048m
 
   chatbot:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/chatbot:latest
     build: ./chatbot
     container_name: chatbot
     environment:

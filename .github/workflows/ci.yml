@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    name: build ${{ matrix.service.name }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        service:
+          - name: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+          - name: backend
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+          - name: chatbot
+            context: ./chatbot
+            dockerfile: ./chatbot/Dockerfile
+          - name: vpn-connector
+            context: ./n8n-workflows
+            dockerfile: ./n8n-workflows/Dockerfile
+          - name: n8n
+            context: ./n8n-workflows
+            dockerfile: ./n8n-workflows/Dockerfile.n8n
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (sin push, solo valida que compila)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          push: false
+          tags: ci-${{ matrix.service.name }}:${{ matrix.arch }}
+
+  compose-validate:
+    name: validar docker-compose.yml
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Crear .env placeholder para validar sintaxis
+        run: |
+          cp .env.example .env
+          cp n8n-workflows/.env.example n8n-workflows/.env
+
+      - name: docker compose config
+        run: docker compose config --quiet
