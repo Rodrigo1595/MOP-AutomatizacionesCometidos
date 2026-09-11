@@ -45,3 +45,7 @@ Copiar ahí (con `scp` desde tu máquina, o recreando el contenido a mano con `n
 - `~/mop-cometidos/n8n-workflows/.env`
 
 El resto de las carpetas que usa `docker-compose.yml` como volúmenes (`n8n-workflows/scripts`, `n8n-workflows/pdfs`) las crea Docker automáticamente si no existen — vacías. Si esas carpetas necesitan contenido real (scripts de Playwright/OCR ya escritos), hay que copiarlos ahí manualmente aparte; el pipeline de deploy no sincroniza código fuente, solo `docker-compose.yml` + imágenes desde GHCR.
+
+## Backups a Cloudflare R2 (ítem 6)
+
+Runbook completo en [docs/backups.md](../docs/backups.md): crear bucket + API token de R2, instalar `rclone`, configurar `backup-postgres.sh` por cron diario a las 3 AM, y probar `restore-postgres.sh`.

@@ -29,7 +29,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - [x] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md)
 - [x] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch (validado: los 5 Dockerfiles compilan en amd64 y arm64 nativos vía ci.yml, PR de prueba #1)
 - [x] 5. GitHub Actions: `ci.yml` validado en vivo (12/12 checks verdes, PR de prueba) y `deploy.yml` escrito. Branch protection en `main` **no se puede forzar** en el plan Free con repo privado (GitHub lo cambió a pago, ni "Branch protection rules" clásico ni "Rulesets" quedan gratis) — se sigue el flujo de PR + review por disciplina propia, sin bloqueo automático de GitHub. Revisar si se justifica GitHub Pro (~US$4/mes) más adelante
-- [ ] 6. Backups: script `pg_dump` + `rclone` a R2, cron diario 3 AM, restauración de prueba
+- [x] 6. Backups: script `pg_dump` + `rclone` a R2 (bucket `mop-cometidos-backup`), cron diario 3 AM configurado — ver [docs/backups.md](docs/backups.md). Falta la prueba real de backup+restauración (bloqueada hasta que el stack esté corriendo en el servidor, ítem 7)
 - [ ] 7. Secrets en GitHub (`ANTHROPIC_API_KEY`, `ORACLE_HOST`, `ORACLE_SSH_KEY`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`) + PR de prueba end-to-end
 - [ ] 8. Onboarding Roberto/Evelyn: `.env.example` documentado, `docker-compose.override.yml` de desarrollo local, `CONTRIBUTING.md`, agregarlos como colaboradores
 
@@ -38,4 +38,4 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - Si EP-05 se fusiona con EP-07/EP-08 (duplicidad detectada en el documento de épicas, sin resolver aún)
 - Si el chatbot valida solo estatus o también otras consultas (alcance del prompt aún no definido)
 - Reforzar la protección de `n8n.simple-cometidos-mop.cl` cuando haya IP de salida fija (VPN del MOP): regla de firewall por IP y/o activar Cloudflare Access (ver nota en docs/cloudflare-setup.md#9)
-- Configurar branch protection en `main` (Settings > Branches en GitHub): require PR + 1 approval, require status checks (los 11 checks de `ci.yml` ya están disponibles para seleccionar tras el PR de prueba #1)
+- Probar backup+restauración real (`backup-postgres.sh` / `restore-postgres.sh`) una vez que el stack esté desplegado en el servidor (ítem 7)
