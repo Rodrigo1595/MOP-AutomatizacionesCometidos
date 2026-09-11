@@ -71,13 +71,18 @@ jobs:
           source: "docker-compose.yml"
           target: "~/mop-cometidos"
 
-      - name: docker compose pull && up -d
+      - name: docker login + pull + up
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
         with:
           host: ${{ secrets.ORACLE_HOST }}
           username: deploy
           key: ${{ secrets.ORACLE_SSH_KEY }}
+          envs: GHCR_TOKEN,GHCR_ACTOR
           script: |
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             cd ~/mop-cometidos
             docker compose pull
             docker compose up -d --remove-orphans
