@@ -1,0 +1,39 @@
+# Contexto del proyecto — Automatización de Cometidos MOP
+
+Proyecto APT (Portafolio de Título, Duoc UC). Rol de quien trabaja en este repo: **Líder de Equipo / DevOps** — la infraestructura y el CI/CD son responsabilidad propia; Roberto y Evelyn solo deben programar (`git clone` → `.env` → `docker compose up`).
+
+## Stack
+
+- **Servidor**: Oracle Cloud Infrastructure, `VM.Standard.A1.Flex` (Ampere A1, **ARM**), 2 OCPU, 12 GB RAM, 200 GB SSD NVMe, Ubuntu 24.04.
+- **4 contenedores Docker**: (1) frontend (Alpine.js + Tailwind, sin build step) + monitor visual noVNC, (2) n8n + Playwright sobre CDP, (3) backend Node.js + PostgreSQL + autenticación (JWT + bcryptjs, **no** `bcrypt` nativo por compilación multi-arch), (4) chatbot Ollama + Llama 3.2 3B autoalojado.
+- **Dominio + Cloudflare**: DNS, proxy/CDN, SSL, WAF, Cloudflare Tunnel (evitar exponer puertos directos). Dominio comprado por el usuario, aún por conectar.
+- **GitHub**: repo privado, monorepo. Runners ARM64 nativos gratis (`ubuntu-24.04-arm`) — evita self-hosted runner en el propio servidor.
+- **Seguridad**: análisis de vulnerabilidades con **Claude Opus 5** (no Fable, por costo), ejecutado en paralelo desde la Semana 5 (shift-left QA), no solo al cierre.
+- **Backups**: `pg_dump` diario vía cron → Cloudflare R2 (rclone), retención 30 días.
+
+## Épicas del backlog (para nombrar ramas: `feature/EP-XX-descripcion`)
+
+EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación TD5 · EP-04 Backend/API/Auth · EP-05 KPIs+Chatbot · EP-06 Gestión de excepciones · EP-07 Dashboard · EP-08 Chatbot IA
+
+## Decisiones clave ya tomadas (no reabrir sin razón nueva)
+
+- Sin Kubernetes — un solo nodo, sobre-ingeniería para este tamaño.
+- Sin Raspberry Pi — todo en el servidor Oracle único.
+- Chatbot autoalojado (Ollama), no GPT-4o mini ni OpenAI — costo y soberanía de datos del MOP.
+- Imágenes Docker multi-arch (`docker buildx`, amd64 + arm64) — el equipo desarrolla en laptops x86, el servidor es ARM; nunca depender de emulación QEMU para desarrollo diario.
+
+## Checklist de infraestructura (orden secuencial)
+
+- [ ] 1. Repositorio: estructura `/frontend /backend /n8n-workflows /docs /scripts`, `.env.example`, `CONTRIBUTING.md`, `README.md`
+- [ ] 2. Servidor Oracle: Docker + Compose instalados, usuario no-root, usuario SSH dedicado al deploy con llave propia
+- [ ] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel
+- [ ] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch
+- [ ] 5. GitHub Actions: `ci.yml` (build+test en PR, runner arm64) y `deploy.yml` (build multi-arch → GHCR → SSH deploy a Oracle); branch protection en `main` (CI verde + 1 review)
+- [ ] 6. Backups: script `pg_dump` + `rclone` a R2, cron diario 3 AM, restauración de prueba
+- [ ] 7. Secrets en GitHub (`ANTHROPIC_API_KEY`, `ORACLE_HOST`, `ORACLE_SSH_KEY`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`) + PR de prueba end-to-end
+- [ ] 8. Onboarding Roberto/Evelyn: `.env.example` documentado, `docker-compose.override.yml` de desarrollo local, `CONTRIBUTING.md`, agregarlos como colaboradores
+
+## Pendiente de decidir / no inventar sin confirmar
+
+- Si EP-05 se fusiona con EP-07/EP-08 (duplicidad detectada en el documento de épicas, sin resolver aún)
+- Si el chatbot valida solo estatus o también otras consultas (alcance del prompt aún no definido)
