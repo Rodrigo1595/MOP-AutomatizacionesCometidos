@@ -27,7 +27,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - [x] 1. Repositorio: estructura `/frontend /backend /n8n-workflows /docs /scripts`, `.env.example`, `CONTRIBUTING.md`, `README.md`
 - [x] 2. Servidor Oracle: Docker + Compose instalados, usuario no-root, usuario SSH dedicado al deploy con llave propia
 - [x] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md)
-- [ ] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch
+- [x] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch (pendiente probar buildx arm64 del Dockerfile de vpn-connector, ver nota abajo)
 - [ ] 5. GitHub Actions: `ci.yml` (build+test en PR, runner arm64) y `deploy.yml` (build multi-arch → GHCR → SSH deploy a Oracle); branch protection en `main` (CI verde + 1 review)
 - [ ] 6. Backups: script `pg_dump` + `rclone` a R2, cron diario 3 AM, restauración de prueba
 - [ ] 7. Secrets en GitHub (`ANTHROPIC_API_KEY`, `ORACLE_HOST`, `ORACLE_SSH_KEY`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`) + PR de prueba end-to-end
@@ -38,3 +38,4 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - Si EP-05 se fusiona con EP-07/EP-08 (duplicidad detectada en el documento de épicas, sin resolver aún)
 - Si el chatbot valida solo estatus o también otras consultas (alcance del prompt aún no definido)
 - Reforzar la protección de `n8n.simple-cometidos-mop.cl` cuando haya IP de salida fija (VPN del MOP): regla de firewall por IP y/o activar Cloudflare Access (ver nota en docs/cloudflare-setup.md#9)
+- `n8n-workflows/Dockerfile` (vpn-connector) instala Chromium desde el PPA `xtradeb/apps` de Launchpad — no confirmado que ese PPA publique paquetes para `arm64`. Falta probar `docker buildx build --platform linux/arm64` de ese Dockerfile antes de depender de él en el servidor Oracle (ARM); si falla, hay que buscar una fuente de Chromium arm64 alternativa (paquete Debian/Ubuntu oficial, o Chromium vía apt de Alpine en otra base image)

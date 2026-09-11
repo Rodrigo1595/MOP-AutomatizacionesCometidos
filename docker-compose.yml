@@ -1,0 +1,103 @@
+# Compose de producción. 4 componentes arquitectónicos, 6 contenedores:
+#   1. frontend                     -> frontend
+#   2. n8n + Playwright sobre CDP   -> vpn-connector + n8n (comparten red, ver n8n-workflows/)
+#   3. backend Node.js + PostgreSQL -> backend + postgres
+#   4. chatbot Ollama               -> chatbot
+#
+# Uso: cp .env.example .env && cp n8n-workflows/.env.example n8n-workflows/.env
+#      (completar ambos) && docker compose up -d
+
+services:
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    mem_limit: 128m
+
+  backend:
+    build: ./backend
+    container_name: backend
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      DB_HOST: postgres
+    depends_on:
+      - postgres
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    mem_limit: 512m
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: "${DB_NAME}"
+      POSTGRES_USER: "${DB_USER}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    mem_limit: 512m
+
+  vpn-connector:
+    build: ./n8n-workflows
+    container_name: vpn-connector
+    ports:
+      - "6080:6080"   # noVNC (visualizar el formulario SAML)
+      - "5678:5678"   # n8n (expuesto aquí porque n8n comparte esta red)
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    extra_hosts:
+      - "conecta.mop.gob.cl:200.11.96.162"
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    env_file:
+      - ./n8n-workflows/.env
+    restart: unless-stopped
+    mem_limit: 512m
+
+  n8n:
+    build:
+      context: ./n8n-workflows
+      dockerfile: Dockerfile.n8n
+    container_name: n8n
+    network_mode: "service:vpn-connector"
+    depends_on:
+      - vpn-connector
+    env_file:
+      - ./n8n-workflows/.env
+    environment:
+      N8N_HOST: "0.0.0.0"
+      N8N_PORT: "5678"
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_ALLOW_EXEC: "true"
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: "/usr/bin/chromium-browser"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows/scripts:/scripts
+      - ./n8n-workflows/pdfs:/pdfs
+    restart: unless-stopped
+    mem_limit: 2048m
+
+  chatbot:
+    build: ./chatbot
+    container_name: chatbot
+    environment:
+      OLLAMA_MODEL: "llama3.2:3b"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    mem_limit: 4096m
+
+volumes:
+  postgres_data:
+  n8n_data:
+  ollama_data:

@@ -4,10 +4,10 @@ HTML5 + CSS + Alpine.js, sin build step ni dependencias que instalar.
 
 ## Cómo levantarlo
 
-Los partials del shell (sidebar, topbar, footer, bot) se cargan con `fetch()`, así que **no se puede abrir con doble clic** (`file://`) — necesita servirse por `http://`. El servidor debe pararse **directamente dentro de esta carpeta** (`Frontend/`), no desde la raíz del repo ni desde una subcarpeta.
+Los partials del shell (sidebar, topbar, footer, bot) se cargan con `fetch()`, así que **no se puede abrir con doble clic** (`file://`) — necesita servirse por `http://`. El servidor debe pararse **directamente dentro de esta carpeta** (`frontend/`), no desde la raíz del repo ni desde una subcarpeta.
 
 ```bash
-cd Frontend
+cd frontend
 python -m http.server 8080   # o: npx serve .
 ```
 
@@ -22,7 +22,7 @@ Abrir `http://localhost:8080`.
 ## Estructura
 
 ```
-Frontend/
+frontend/
 ├── index.html          → login
 ├── assets/              → logo, imágenes
 ├── shared/               → css/js/partials compartidos por todas las features
