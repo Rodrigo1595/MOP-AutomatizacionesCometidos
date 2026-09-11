@@ -1,5 +1,7 @@
 # Automatización de Confección de Cometidos — MOP
 
+[![CI](https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos/actions/workflows/ci.yml/badge.svg)](https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos/actions/workflows/ci.yml)
+
 Proyecto APT (Portafolio de Título) para la Dirección de Vialidad del Ministerio de Obras Públicas, Región de Valparaíso. Automatiza la confección de cometidos, hoy ejecutada manualmente a través de sistemas aislados (RRHH, SSD, Firmador) sin API ni integración entre sí.
 
 ## Tabla de contenido
