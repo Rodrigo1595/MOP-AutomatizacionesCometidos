@@ -28,7 +28,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - [x] 2. Servidor Oracle: Docker + Compose instalados, usuario no-root, usuario SSH dedicado al deploy con llave propia
 - [x] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md)
 - [x] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch (validado: los 5 Dockerfiles compilan en amd64 y arm64 nativos vía ci.yml, PR de prueba #1)
-- [x] 5. GitHub Actions: `ci.yml` validado en vivo (12/12 checks verdes, PR de prueba) y `deploy.yml` escrito — falta configurar branch protection en `main` (ver más abajo)
+- [x] 5. GitHub Actions: `ci.yml` validado en vivo (12/12 checks verdes, PR de prueba) y `deploy.yml` escrito. Branch protection en `main` **no se puede forzar** en el plan Free con repo privado (GitHub lo cambió a pago, ni "Branch protection rules" clásico ni "Rulesets" quedan gratis) — se sigue el flujo de PR + review por disciplina propia, sin bloqueo automático de GitHub. Revisar si se justifica GitHub Pro (~US$4/mes) más adelante
 - [ ] 6. Backups: script `pg_dump` + `rclone` a R2, cron diario 3 AM, restauración de prueba
 - [ ] 7. Secrets en GitHub (`ANTHROPIC_API_KEY`, `ORACLE_HOST`, `ORACLE_SSH_KEY`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`) + PR de prueba end-to-end
 - [ ] 8. Onboarding Roberto/Evelyn: `.env.example` documentado, `docker-compose.override.yml` de desarrollo local, `CONTRIBUTING.md`, agregarlos como colaboradores
