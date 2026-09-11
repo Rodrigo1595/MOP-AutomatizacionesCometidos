@@ -6,7 +6,7 @@ Proyecto APT (Portafolio de Título, Duoc UC). Rol de quien trabaja en este repo
 
 - **Servidor**: Oracle Cloud Infrastructure, `VM.Standard.A1.Flex` (Ampere A1, **ARM**), 2 OCPU, 12 GB RAM, 200 GB SSD NVMe, Ubuntu 24.04.
 - **4 contenedores Docker**: (1) frontend (Alpine.js + Tailwind, sin build step) + monitor visual noVNC, (2) n8n + Playwright sobre CDP, (3) backend Node.js + PostgreSQL + autenticación (JWT + bcryptjs, **no** `bcrypt` nativo por compilación multi-arch), (4) chatbot Ollama + Llama 3.2 3B autoalojado.
-- **Dominio + Cloudflare**: `simple-cometidos-mop.cl`, comprado y agregado a Cloudflare. Subdominios: `app.` (frontend), `api.` (backend), `n8n.` (n8n, protegido con Cloudflare Access). DNS, proxy/CDN, SSL, WAF, Cloudflare Tunnel (evitar exponer puertos directos) — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md).
+- **Dominio + Cloudflare**: `simple-cometidos-mop.cl`, comprado y agregado a Cloudflare. Subdominios: `app.` (frontend), `api.` (backend), `n8n.` (n8n, protegido con Managed Challenge — Cloudflare Access no se activó por pedir tarjeta y no tener IP fija aún). DNS, proxy/CDN, SSL Full Strict, WAF, Cloudflare Tunnel (evitar exponer puertos directos) — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md).
 - **GitHub**: repo privado, monorepo. Runners ARM64 nativos gratis (`ubuntu-24.04-arm`) — evita self-hosted runner en el propio servidor.
 - **Seguridad**: análisis de vulnerabilidades con **Claude Opus 5** (no Fable, por costo), ejecutado en paralelo desde la Semana 5 (shift-left QA), no solo al cierre.
 - **Backups**: `pg_dump` diario vía cron → Cloudflare R2 (rclone), retención 30 días.
@@ -26,7 +26,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 
 - [x] 1. Repositorio: estructura `/frontend /backend /n8n-workflows /docs /scripts`, `.env.example`, `CONTRIBUTING.md`, `README.md`
 - [x] 2. Servidor Oracle: Docker + Compose instalados, usuario no-root, usuario SSH dedicado al deploy con llave propia
-- [ ] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel — dominio comprado y scripts/runbook listos ([docs/cloudflare-setup.md](docs/cloudflare-setup.md)), falta ejecutar los pasos interactivos en el servidor y el dashboard
+- [x] 3. Cloudflare: DNS del dominio, proxy, SSL, WAF, Tunnel — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md)
 - [ ] 4. `docker-compose.yml` de producción: 4 contenedores, `restart: unless-stopped`, `mem_limit` por contenedor, Dockerfiles multi-arch
 - [ ] 5. GitHub Actions: `ci.yml` (build+test en PR, runner arm64) y `deploy.yml` (build multi-arch → GHCR → SSH deploy a Oracle); branch protection en `main` (CI verde + 1 review)
 - [ ] 6. Backups: script `pg_dump` + `rclone` a R2, cron diario 3 AM, restauración de prueba
@@ -37,3 +37,4 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 
 - Si EP-05 se fusiona con EP-07/EP-08 (duplicidad detectada en el documento de épicas, sin resolver aún)
 - Si el chatbot valida solo estatus o también otras consultas (alcance del prompt aún no definido)
+- Reforzar la protección de `n8n.simple-cometidos-mop.cl` cuando haya IP de salida fija (VPN del MOP): regla de firewall por IP y/o activar Cloudflare Access (ver nota en docs/cloudflare-setup.md#9)

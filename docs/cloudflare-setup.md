@@ -8,7 +8,7 @@
 |---|---|---|
 | `app.simple-cometidos-mop.cl` | Frontend (Uploader + monitor noVNC + dashboard + chatbot UI) | Sí |
 | `api.simple-cometidos-mop.cl` | Backend REST | Sí (el navegador le pega directo) |
-| `n8n.simple-cometidos-mop.cl` | n8n UI | Sí, pero detrás de Cloudflare Access |
+| `n8n.simple-cometidos-mop.cl` | n8n UI | Sí, detrás de Managed Challenge (ver ítem 9) |
 | Ollama (chatbot) | — | No. El backend lo consume por red interna de Docker |
 
 La raíz `simple-cometidos-mop.cl` puede quedar sin usar por ahora, o redirigir a `app.` más adelante (Bulk Redirects en el dashboard).
@@ -69,20 +69,25 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
 
 ## 8. WAF (dashboard de Cloudflare, plan Free)
 
-`Security > WAF`:
-- Activar el **Cloudflare Free Managed Ruleset**.
-- Agregar una regla de **Rate Limiting** básica sobre `api.simple-cometidos-mop.cl/auth/*` (ej: 20 requests/min por IP) para mitigar fuerza bruta sobre el login/JWT.
-- Opcional: regla de challenge (Managed Challenge) para países fuera de Chile, si el uso es 100% interno al MOP.
+`Security > Security rules` (Cloudflare renombró "WAF" a esto en el dashboard nuevo):
+- Pestaña `Managed rules` → activar el **Cloudflare Free Managed Ruleset**.
+- `Rate limiting rules > Create rule` — regla `login-brute-force`:
+  - Cuando: URI Path `contains` `/auth` y Hostname `equals` `api.simple-cometidos-mop.cl`
+  - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)
+  - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
 
-## 9. Cloudflare Access para n8n
+## 9. Protección de n8n: Managed Challenge (no Cloudflare Access)
 
-`Zero Trust dashboard > Access > Applications > Add an application > Self-hosted`:
+Cloudflare Access (Zero Trust) pide tarjeta de crédito incluso en el tier gratuito de hasta 50 usuarios — se decidió no activarlo por ahora. Alternativa sin costo ni tarjeta, en `Security > Security rules > Custom rules > Create rule`:
 
-1. Domain: `n8n.simple-cometidos-mop.cl`.
-2. Policy: `Allow` — Include: **Emails** → agregar los correos autorizados (equipo del proyecto; ampliar si el MOP designa administradores de n8n).
-3. Session duration: 24h es razonable para trabajo diario.
+- Nombre: `n8n-managed-challenge`
+- Expresión: `Hostname equals n8n.simple-cometidos-mop.cl`
+- Acción: **Managed Challenge**
+- Status: `Active`
 
-Con esto, cualquiera que entre a `n8n.simple-cometidos-mop.cl` primero pasa por el login de Cloudflare Access (email + código OTP) antes de siquiera ver la pantalla de login de n8n — doble capa.
+Cualquiera que entre a `n8n.simple-cometidos-mop.cl` pasa primero por una verificación tipo captcha invisible de Cloudflare, y recién después llega al login propio de n8n (usuario/password) — que sigue siendo la barrera real de autenticación.
+
+**Pendiente:** cuando el equipo tenga una IP de salida fija (ej. VPN del MOP con IP estática), reemplazar o complementar esto con una regla de firewall que restrinja `n8n.simple-cometidos-mop.cl` a esas IPs — más fuerte que un challenge. También se puede reconsiderar activar Cloudflare Access en ese momento.
 
 ## Notas
 
