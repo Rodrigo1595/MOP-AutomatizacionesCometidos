@@ -41,15 +41,20 @@ access_key_id = <ACCESS_KEY_ID>
 secret_access_key = <SECRET_ACCESS_KEY>
 endpoint = https://<ACCOUNT_ID>.r2.cloudflarestorage.com
 region = auto
+no_check_bucket = true
 EOF
 chmod 600 ~/.config/rclone/rclone.conf
 ```
+
+`no_check_bucket = true` es necesario: sin esto, `rclone copy`/`rcat` fallan con `AccessDenied` porque intentan verificar la existencia del bucket con una llamada que un token scoped-a-bucket (Object Read & Write, no admin) no tiene permiso de hacer — aunque `rclone lsd` (listar) sí funcione sin este flag. Es un problema conocido de rclone + R2 con tokens de bucket específico.
 
 Verificar:
 ```bash
 rclone lsd r2:mop-cometidos-backup
 ```
 (debe correr sin error, aunque el bucket esté vacío)
+
+Nota: R2 no implementa el 100% de la API de S3 — es normal ver un error `NotImplemented` (501) en el primer intento de una subida, que `rclone` resuelve solo reintentando con otro método. No indica un problema real si el segundo intento tiene éxito.
 
 ## 5. Configurar retención de 30 días (lifecycle rule en el dashboard, no en el script)
 
