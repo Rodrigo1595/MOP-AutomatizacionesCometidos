@@ -1,0 +1,16 @@
+# Override de desarrollo local. Docker Compose lo aplica automaticamente
+# junto a docker-compose.yml (sin flags extra) cuando ambos archivos estan
+# en la misma carpeta.
+#
+# Uso: docker compose up -d --build
+# (el --build es importante: fuerza a construir desde el Dockerfile local
+# en vez de intentar usar la imagen ya publicada en GHCR)
+
+services:
+  vpn-connector:
+    environment:
+      VPN_AUTO_CONNECT: "false"
+      # Sin acceso a la VPN del MOP en tu laptop, n8n igual levanta para
+      # desarrollar workflows/UI, pero los nodos que dependen de RRHH/SSD
+      # no van a completar. Probar esas automatizaciones contra el
+      # servidor real.

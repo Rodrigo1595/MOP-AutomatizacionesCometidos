@@ -2,12 +2,16 @@
 
 ## Setup local (Roberto / Evelyn)
 
+Ver [docs/onboarding.md](docs/onboarding.md) para el setup paso a paso y la guía específica de tu épica (EP-02/EP-08 para Roberto, EP-04 para Evelyn).
+
+Resumen rápido:
+
 ```bash
 git clone <url-del-repo>
 cp .env.example .env
-# completar .env con los valores que te entregue el líder de equipo
-# (cada carpeta de componente puede tener su propio .env.example adicional)
-docker compose up
+cp n8n-workflows/.env.example n8n-workflows/.env
+# completar ambos .env
+docker compose up -d --build
 ```
 
 No es necesario configurar Docker, el servidor ni CI/CD — eso es responsabilidad del líder de equipo (DevOps). Si algo falla al levantar el stack, avisar antes de tocar la infraestructura.
@@ -27,14 +31,14 @@ Ejemplo: `feature/EP-02-automatizacion-rrhh`.
 1. Crear la rama desde `main` actualizado.
 2. Commits descriptivos, en español o inglés, consistentes con el resto del historial.
 3. Abrir Pull Request hacia `main`.
-4. `main` tiene branch protection: requiere CI en verde (`ci.yml`) + 1 review antes de mergear.
-5. No hacer push directo a `main`.
+4. `main` **no tiene branch protection forzado por GitHub** (limitación del plan Free en repo privado) — el equipo sigue la regla de CI en verde + 1 review por disciplina propia, no porque GitHub lo bloquee.
+5. No hacer push directo a `main` salvo fixes de infraestructura/CI acordados con el líder de equipo.
 
 ## Variables de entorno y secretos
 
 - Nunca commitear archivos `.env` reales — están en `.gitignore`.
 - Si se agrega una variable nueva, actualizar el `.env.example` correspondiente en el mismo PR.
-- Secretos de despliegue (`ANTHROPIC_API_KEY`, `ORACLE_HOST`, `ORACLE_SSH_KEY`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`) viven solo en GitHub Secrets, nunca en el repo.
+- GitHub Secrets tiene solo `ORACLE_HOST` y `ORACLE_SSH_KEY` (lo que usa `deploy.yml`). `JWT_SECRET`, `N8N_ENCRYPTION_KEY`, `DB_PASSWORD`, `CLOUDFLARE_API_TOKEN` viven únicamente en el `.env` del servidor, nunca pasan por CI ni por el repo.
 
 ## Seguridad
 
