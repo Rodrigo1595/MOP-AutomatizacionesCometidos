@@ -16,7 +16,7 @@ services:
     build: ./frontend
     container_name: frontend
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     restart: unless-stopped
     mem_limit: 128m
 
@@ -32,7 +32,7 @@ services:
     depends_on:
       - postgres
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     restart: unless-stopped
     mem_limit: 512m
 
@@ -53,8 +53,8 @@ services:
     build: ./n8n-workflows
     container_name: vpn-connector
     ports:
-      - "6080:6080"   # noVNC (visualizar el formulario SAML)
-      - "5678:5678"   # n8n (expuesto aquí porque n8n comparte esta red)
+      - "127.0.0.1:6080:6080"   # noVNC (visualizar el formulario SAML)
+      - "127.0.0.1:5678:5678"   # n8n (expuesto aquí porque n8n comparte esta red)
     dns:
       - 8.8.8.8
       - 8.8.4.4

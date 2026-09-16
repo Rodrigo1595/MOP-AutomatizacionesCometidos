@@ -8,6 +8,7 @@ VPN_GROUP="${VPN_GROUP:-MOP-VPN-ACCESS}"
 VPN_AUTO_CONNECT="${VPN_AUTO_CONNECT:-true}"
 CHECK_INTERVAL="${CHECK_INTERVAL:-15}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-90}"
+VNC_PASSWORD="${VNC_PASSWORD:-}"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -44,10 +45,28 @@ start_vpn() {
 log "=== Contenedor iniciado. Servidor VPN: $VPN_SERVER ==="
 
 # Display virtual + noVNC
+# Limpiar locks de una sesion anterior: con `restart: unless-stopped` Docker
+# reinicia el MISMO contenedor (mismo filesystem) tras un crash o reboot del
+# host, y un lock viejo de Xvfb deja el display :99 sin poder levantar,
+# rompiendo noVNC en silencio hasta que alguien recree el contenedor a mano.
+rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+
 Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
 export DISPLAY=:99
-sleep 2
-x11vnc -display :99 -nopw -listen 0.0.0.0 -forever -shared >/tmp/x11vnc.log 2>&1 &
+
+waited=0
+while [ ! -e /tmp/.X11-unix/X99 ] && [ "$waited" -lt 15 ]; do
+    sleep 1
+    waited=$((waited + 1))
+done
+if [ ! -e /tmp/.X11-unix/X99 ]; then
+    log "ERROR: Xvfb no levantó el display :99 tras ${waited}s. Ver /tmp/xvfb.log"
+fi
+if [ -z "$VNC_PASSWORD" ]; then
+    VNC_PASSWORD=$(head -c 16 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)
+    log "VNC_PASSWORD no seteado en .env, generando uno aleatorio para esta sesión: ${VNC_PASSWORD}"
+fi
+x11vnc -display :99 -passwd "$VNC_PASSWORD" -listen 0.0.0.0 -forever -shared >/tmp/x11vnc.log 2>&1 &
 websockify --web=/usr/share/novnc 6080 localhost:5900 >/tmp/novnc.log 2>&1 &
 
 # Escritorio Openbox
