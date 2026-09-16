@@ -4,12 +4,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     openconnect \
-    python3 \
-    python3-pip \
     xvfb \
     x11vnc \
-    novnc \
-    websockify \
+    python3 \
+    python3-pip \
     openbox \
     pcmanfm \
     tint2 \
@@ -44,8 +42,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     procps \
-    software-properties-common \
+    gnupg \
     && rm -rf /var/lib/apt/lists/*
+
+# websockify + noVNC via pip/tarball en vez de los paquetes apt (novnc,
+# websockify) -- esos arrastran python3-oslo.config (libreria de config de
+# OpenStack, sin relacion) y versiones de numpy/PIL congeladas desde 2022.
+# Via pip obtenemos versiones actuales, parcheadas.
+RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel \
+    && pip3 install --no-cache-dir websockify==0.13.0 \
+    && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz \
+        | tar xz -C /usr/share \
+    && mv /usr/share/noVNC-1.7.0 /usr/share/novnc
 
 # Chromium nativo (sin snap) — agrega el PPA manualmente sin gpg-agent
 RUN curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x5301FA4FD93244FBC6F6149982BB6851C64F6880" \
