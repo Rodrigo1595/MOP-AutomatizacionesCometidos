@@ -9,6 +9,7 @@
 | `app.simple-cometidos-mop.cl` | Frontend (Uploader + monitor noVNC + dashboard + chatbot UI) | Sí |
 | `api.simple-cometidos-mop.cl` | Backend REST | Sí (el navegador le pega directo) |
 | `n8n.simple-cometidos-mop.cl` | n8n UI | Sí, detrás de Managed Challenge (ver ítem 9) |
+| `monitor.simple-cometidos-mop.cl` | noVNC (ver navegador Playwright en vivo) | Sí, detrás de Managed Challenge + password propio de VNC (ver ítem 9) |
 | Ollama (chatbot) | — | No. El backend lo consume por red interna de Docker |
 
 La raíz `simple-cometidos-mop.cl` puede quedar sin usar por ahora, o redirigir a `app.` más adelante (Bulk Redirects en el dashboard).
@@ -47,6 +48,7 @@ Copiar [scripts/cloudflared-config.example.yml](../scripts/cloudflared-config.ex
 sudo cloudflared tunnel route dns mop-cometidos app.simple-cometidos-mop.cl
 sudo cloudflared tunnel route dns mop-cometidos api.simple-cometidos-mop.cl
 sudo cloudflared tunnel route dns mop-cometidos n8n.simple-cometidos-mop.cl
+sudo cloudflared tunnel route dns mop-cometidos monitor.simple-cometidos-mop.cl
 ```
 
 Esto crea automáticamente los CNAME proxied (naranja) en Cloudflare apuntando al tunnel. No hace falta tocar la sección DNS del dashboard a mano.
@@ -76,20 +78,22 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
   - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)
   - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
 
-## 9. Protección de n8n: Managed Challenge (no Cloudflare Access)
+## 9. Protección de n8n y del monitor: Managed Challenge (no Cloudflare Access)
 
 Cloudflare Access (Zero Trust) pide tarjeta de crédito incluso en el tier gratuito de hasta 50 usuarios — se decidió no activarlo por ahora. Alternativa sin costo ni tarjeta, en `Security > Security rules > Custom rules > Create rule`:
 
-- Nombre: `n8n-managed-challenge`
-- Expresión: `Hostname equals n8n.simple-cometidos-mop.cl`
+- Nombre: `n8n-managed-challenge` (cubre ambos hostnames, el nombre quedó del original)
+- Expresión: `Hostname is in {n8n.simple-cometidos-mop.cl, monitor.simple-cometidos-mop.cl}` (operador `Hostname is in`, no `equals` — con `equals` + `and` la regla nunca matchea nada porque un request no puede tener dos hostnames a la vez; usar `is in` u `or` entre condiciones)
 - Acción: **Managed Challenge**
 - Status: `Active`
 
-Cualquiera que entre a `n8n.simple-cometidos-mop.cl` pasa primero por una verificación tipo captcha invisible de Cloudflare, y recién después llega al login propio de n8n (usuario/password) — que sigue siendo la barrera real de autenticación.
+Cualquiera que entre a esos hostnames pasa primero por una verificación tipo captcha invisible de Cloudflare, y recién después llega al login real (n8n) o al password de VNC (monitor) — que siguen siendo la barrera real de autenticación.
 
-**Pendiente:** cuando el equipo tenga una IP de salida fija (ej. VPN del MOP con IP estática), reemplazar o complementar esto con una regla de firewall que restrinja `n8n.simple-cometidos-mop.cl` a esas IPs — más fuerte que un challenge. También se puede reconsiderar activar Cloudflare Access en ese momento.
+**Pendiente:** cuando el equipo tenga una IP de salida fija (ej. VPN del MOP con IP estática), reemplazar o complementar esto con una regla de firewall que restrinja estos hostnames a esas IPs — más fuerte que un challenge. También se puede reconsiderar activar Cloudflare Access en ese momento.
 
 ## Notas
 
 - El archivo de credenciales del tunnel (`/root/.cloudflared/<TUNNEL_ID>.json`) y `cert.pem` viven solo en el servidor — no se commitean ni se copian al repo.
 - Si se reinstala el servidor, hay que repetir los pasos 2-6 (el tunnel y sus credenciales son por-servidor).
+- **Los puertos de `docker-compose.yml` deben publicarse solo en `127.0.0.1`** (ej. `127.0.0.1:6080:6080`), nunca en `0.0.0.0` — de lo contrario quedan alcanzables directo por IP si el firewall de Oracle llegara a permitirlos, saltándose el Tunnel por completo.
+- El monitor noVNC (`monitor.`) es lento por naturaleza al pasar por el Tunnel (protocolo VNC es "chatty", más saltos de red que en LAN) — se mitigó bajando la resolución de Xvfb y, sobre todo, subiendo `mem_limit` de `vpn-connector` (512m dejaba el contenedor al 83% de uso con Chromium abierto, causando lentitud adicional por presión de memoria). Verificar con `docker stats <container>` antes de asumir que es solo la red.
