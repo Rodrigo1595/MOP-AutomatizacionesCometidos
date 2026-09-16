@@ -36,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: docker/setup-buildx-action@v3
+
       - name: Build (sin push, solo valida que compila)
         uses: docker/build-push-action@v6
         with:
@@ -43,6 +45,8 @@ jobs:
           file: ${{ matrix.service.dockerfile }}
           push: false
           tags: ci-${{ matrix.service.name }}:${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.service.name }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}-${{ matrix.arch }}
 
   compose-validate:
     name: validar docker-compose.yml
