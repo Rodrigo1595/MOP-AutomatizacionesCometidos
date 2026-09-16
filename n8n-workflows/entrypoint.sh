@@ -51,7 +51,10 @@ log "=== Contenedor iniciado. Servidor VPN: $VPN_SERVER ==="
 # rompiendo noVNC en silencio hasta que alguien recree el contenedor a mano.
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 
-Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
+# Resolucion/color reducidos (era 1280x800x24) para bajar el volumen de
+# datos por frame de VNC -- ayuda con la latencia al verlo a traves del
+# Tunnel de Cloudflare, aunque no la elimina del todo.
+Xvfb :99 -screen 0 1024x768x16 >/tmp/xvfb.log 2>&1 &
 export DISPLAY=:99
 
 waited=0

@@ -67,7 +67,8 @@ services:
     env_file:
       - ./n8n-workflows/.env
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 2048m  # Xvfb + Chromium + escritorio + x11vnc; 512m quedaba
+                      # al 83% de uso con Chromium abierto (ver docker stats)
 
   n8n:
     image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/n8n:latest
