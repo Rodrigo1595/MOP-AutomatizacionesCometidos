@@ -18,3 +18,13 @@ services:
       # desarrollar workflows/UI, pero los nodos que dependen de RRHH/SSD
       # no van a completar. Probar esas automatizaciones contra el
       # servidor real.
+
+  n8n:
+    environment:
+      # n8n trae "Execute Command" deshabilitado por defecto (lista interna
+      # NODES_EXCLUDE). Se habilita solo en local para poder correr los
+      # scripts de Playwright/OCR desde un workflow. NO tocar el compose de
+      # producción con esto: ejecutar comandos de shell desde n8n es
+      # peligroso en un n8n expuesto a internet (hoy protegido solo con
+      # Managed Challenge, sin Cloudflare Access todavía).
+      NODES_EXCLUDE: "[]"
