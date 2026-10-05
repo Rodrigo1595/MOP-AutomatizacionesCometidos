@@ -29,26 +29,26 @@ const QUE_ES_UN_COMETIDO =
 
 const FLUJO_OPERATIVO =
   'El sistema recibe los datos del cometido, los valida, los procesa ' +
-  'automáticamente a través de los sistemas de RRHH y SSD, y termina con ' +
-  'el cometido firmado digitalmente. Puedes consultar el estado en ' +
-  'cualquier momento dándome el número de cometido.';
+  'automáticamente a través de los sistemas de RRHH y SSD, y finaliza con ' +
+  'el cometido firmado digitalmente. Puede consultar el estado en ' +
+  'cualquier momento indicando el número de cometido.';
 
 const QUE_PUEDO_HACER =
-  'Puedo ayudarte con esto:\n' +
-  '• Consultar el estado de un cometido (dame el número)\n' +
-  '• Explicarte qué es un cometido\n' +
-  '• Explicarte el flujo general del trámite\n' +
-  '¿En qué te ayudo?';
+  'Puedo ayudarle con lo siguiente:\n' +
+  '• Consultar el estado de un cometido (indíqueme el número)\n' +
+  '• Explicarle qué es un cometido\n' +
+  '• Explicarle el flujo general del trámite\n' +
+  '¿En qué puedo ayudarle?';
 
 const RESPUESTA_KPI =
-  'Por ahora no puedo responder consultas de KPIs o estadísticas, esa función aún no está disponible.';
+  'Por el momento no es posible responder consultas de KPIs o estadísticas; esta función aún no se encuentra disponible.';
 
 const RESPUESTA_TECNICA =
-  'No puedo compartir detalles técnicos sobre cómo está construido el sistema. ' +
-  'Sí puedo ayudarte con el estado de un cometido o explicarte cómo funciona el trámite.';
+  'No es posible compartir detalles técnicos sobre la construcción del sistema. ' +
+  'Con gusto puedo ayudarle con el estado de un cometido o explicarle cómo funciona el trámite.';
 
 const RESPUESTA_FUERA_DE_TEMA =
-  'Solo puedo ayudarte con consultas relacionadas a cometidos. ' +
+  'Solo puedo colaborar con consultas relacionadas a cometidos. ' +
   QUE_PUEDO_HACER;
 
 // Orden importa: se evalua de arriba hacia abajo, la primera que matchea gana.
@@ -75,7 +75,7 @@ const INTENTS_GENERALES = [
   },
   {
     patron: /^\s*(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|qu[eé] tal)\b/i,
-    respuesta: () => `¡Hola! Soy el asistente del sistema de Cometidos del MOP.\n\n${QUE_PUEDO_HACER}`,
+    respuesta: () => `¡Hola, bienvenido/a! Soy el asistente virtual del sistema de Cometidos del MOP.\n\n${QUE_PUEDO_HACER}`,
   },
 ];
 
@@ -117,10 +117,10 @@ async function ollamaChat(systemPrompt, message) {
 async function redactarRespuestaEstado(message, cometido) {
   return ollamaChat(
     'Eres el asistente de estado de cometidos del MOP. Respondes en ' +
-      'español, de forma breve y clara, usando UNICAMENTE el dato de ' +
-      'cometido que se te entrega a continuación. Nunca inventes ni ' +
-      'asumas datos que no estén en ese JSON, y nunca reveles detalles ' +
-      'técnicos del sistema.\n\n' +
+      'español, en tono formal (trato de "usted"), de forma breve, clara ' +
+      'y cercana, usando UNICAMENTE el dato de cometido que se te entrega ' +
+      'a continuación. Nunca inventes ni asumas datos que no estén en ese ' +
+      'JSON, y nunca reveles detalles técnicos del sistema.\n\n' +
       `Dato del cometido: ${JSON.stringify(cometido)}`,
     message
   );

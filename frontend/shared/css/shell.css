@@ -301,6 +301,7 @@
   border-bottom-left-radius: 0.2rem;
   font-size: 0.85rem;
   line-height: 1.4;
+  white-space: pre-line;
 }
 
 .bot-chat__message--bot {
