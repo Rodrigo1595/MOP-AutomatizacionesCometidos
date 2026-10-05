@@ -12,4 +12,6 @@ ingress:
     service: http://localhost:3000
   - hostname: n8n.simple-cometidos-mop.cl
     service: http://localhost:5678
+  - hostname: monitor.simple-cometidos-mop.cl
+    service: http://localhost:6080
   - service: http_status:404

@@ -17,4 +17,8 @@ if ! ollama list | grep -q "${MODEL%%:*}"; then
   ollama pull "${MODEL}"
 fi
 
-wait "$SERVER_PID"
+echo "Iniciando servicio de chat (EP-08)..."
+node /app/server.js &
+CHAT_PID=$!
+
+wait "$SERVER_PID" "$CHAT_PID"

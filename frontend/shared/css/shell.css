@@ -301,12 +301,21 @@
   border-bottom-left-radius: 0.2rem;
   font-size: 0.85rem;
   line-height: 1.4;
+  white-space: pre-line;
 }
 
 .bot-chat__message--bot {
   background-color: var(--color-white);
   border: 1px solid var(--color-bordes);
   color: var(--color-parrafos);
+}
+
+.bot-chat__message--user {
+  margin-left: auto;
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.2rem;
 }
 
 .bot-chat__footer {
