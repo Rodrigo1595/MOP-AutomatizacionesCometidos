@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sistema de Seguimiento de Documentos</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 6rem auto; padding: 0 1rem; color: #15418c; text-align: center; }
+    .placeholder { border: 2px dashed #9ca3af; border-radius: 0.5rem; padding: 2rem; color: #6b7280; }
+    button { margin-top: 1.5rem; background: #15418c; color: #fff; border: none; padding: 0.4rem 1.2rem; font-size: 0.85rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="placeholder">
+    <p><strong>PLACEHOLDER — pantalla posterior al login de SSD</strong></p>
+    <p>No se ha capturado aún. Reemplazar cuando se sepa qué muestra el sistema después de autenticarse.</p>
+  </div>
+  <button id="logout" type="button">Cerrar sesión</button>
+  <script>
+    document.getElementById("logout").addEventListener("click", () => {
+      localStorage.removeItem("ssd_mock_user");
+      window.location.href = "index.html";
+    });
+  </script>
+</body>
+</html>

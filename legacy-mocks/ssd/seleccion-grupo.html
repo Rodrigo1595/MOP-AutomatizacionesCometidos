@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sistema Seguimiento de Documentos</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: Arial, Helvetica, sans-serif; background: #fff; }
+
+    .header { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1rem; }
+    .header .logo-placeholder {
+      width: 64px;
+      height: 64px;
+      background: #d9d9d9;
+      border: 1px solid #aaa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.55rem;
+      color: #777;
+      text-align: center;
+    }
+    .header h1 {
+      font-size: 1.3rem;
+      color: #15418c;
+      margin: 0;
+      font-weight: bold;
+    }
+
+    .panel {
+      width: 410px;
+      border: 1px solid #0b2548;
+      background: linear-gradient(135deg, #16365f 0%, #0c2037 55%, #16365f 100%);
+      position: relative;
+      overflow: hidden;
+      color: #fff;
+      padding: 0.9rem 1rem 0;
+      min-height: 200px;
+    }
+
+    .panel .watermark {
+      position: absolute;
+      right: 0.5rem;
+      bottom: 0.5rem;
+      font-size: 2.6rem;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .usuario-line { font-weight: bold; font-size: 0.95rem; margin-bottom: 1rem; }
+
+    .grupo-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 2.5rem; }
+    .grupo-row label { font-weight: bold; font-size: 0.9rem; }
+    .grupo-row select { font-size: 0.8rem; padding: 0.15rem; min-width: 220px; }
+
+    .footer-title {
+      position: relative;
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.85);
+      padding: 0.6rem 0;
+    }
+
+    .placeholder-note {
+      max-width: 410px;
+      font-size: 0.65rem;
+      color: #999;
+      margin-top: 0.75rem;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo-placeholder">GOBIERNO<br />DE CHILE</div>
+    <h1>Sistema Seguimiento de Documentos</h1>
+  </div>
+
+  <div class="panel">
+    <div class="usuario-line" id="usuarioLine">Usuario: USUARIO DE PRUEBA</div>
+
+    <div class="grupo-row">
+      <label for="selGrupo">Grupo</label>
+      <select id="selGrupo">
+        <option value="bienes">AREA DE BIENES DRV V</option>
+        <option value="soporte">AREA DE SOPORTE TECNOLOGICO DRV V REGION</option>
+        <option value="rrhh">UNIDAD DE RECURSOS HUMANOS Y ADMINISTRACION DRV V REGION</option>
+      </select>
+    </div>
+
+    <div class="footer-title">Sistema Seguimiento Documentos</div>
+    <div class="watermark">DOH</div>
+  </div>
+
+  <div class="placeholder-note">
+    Clon de desarrollo reconstruido desde una captura de pantalla (no se pudo acceder al HTML real
+    — el contenedor no tiene la VPN conectada). El fondo con foto de tranque/represa se reemplazó
+    por un degradé. Ver legacy-mocks/README.md.
+  </div>
+
+  <script src="seleccion-grupo.js"></script>
+</body>
+</html>

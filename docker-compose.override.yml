@@ -18,3 +18,13 @@ services:
       # desarrollar workflows/UI, pero los nodos que dependen de RRHH/SSD
       # no van a completar. Probar esas automatizaciones contra el
       # servidor real.
+
+  # Clones estáticos de RRHH/SSD/Firmador para demos y para probar los
+  # scripts de Playwright de EP-02 sin depender de la VPN real. Solo
+  # desarrollo local -- no se agrega a docker-compose.yml ni a ci.yml
+  # porque no se despliega en el servidor. Ver legacy-mocks/README.md.
+  legacy-mocks:
+    build: ./legacy-mocks
+    container_name: legacy-mocks
+    ports:
+      - "8090:80"
