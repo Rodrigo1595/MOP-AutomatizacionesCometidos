@@ -19,6 +19,11 @@ function appShell() {
     botOpen: false,
     menuOpen: false,
     activePage: document.body.dataset.page || "",
+    chatMessages: [
+      { from: "bot", text: "¡Hola! Soy el asistente virtual del sistema de Cometidos. Pregúntame por el estado de un cometido (ej: \"¿cómo va el cometido 123?\")." },
+    ],
+    chatInput: "",
+    chatSending: false,
 
     async init() {
       this.user = localStorage.getItem("mop_user") || "Usuario";
@@ -65,6 +70,46 @@ function appShell() {
 
     toggleBot() {
       this.botOpen = !this.botOpen;
+    },
+
+    apiBase() {
+      // Local dev: backend en localhost:3000. Producción: api.<dominio>,
+      // derivado del hostname actual (app.<dominio> -> api.<dominio>) para
+      // no hardcodear el dominio en el JS.
+      if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+        return "http://localhost:3000";
+      }
+      return `${location.protocol}//${location.hostname.replace(/^app\./, "api.")}`;
+    },
+
+    async sendChatMessage() {
+      const text = this.chatInput.trim();
+      if (!text || this.chatSending) return;
+
+      this.chatMessages.push({ from: "user", text });
+      this.chatInput = "";
+      this.chatSending = true;
+
+      try {
+        const res = await fetch(`${this.apiBase()}/api/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text }),
+        });
+        const data = await res.json();
+        this.chatMessages.push({
+          from: "bot",
+          text: data.reply || data.error || "No pude procesar tu consulta, intenta de nuevo.",
+        });
+      } catch (err) {
+        this.chatMessages.push({ from: "bot", text: "No pude conectarme al asistente, intenta de nuevo." });
+      } finally {
+        this.chatSending = false;
+        this.$nextTick(() => {
+          const body = document.querySelector(".bot-chat__body");
+          if (body) body.scrollTop = body.scrollHeight;
+        });
+      }
     },
 
     toggleMenu() {

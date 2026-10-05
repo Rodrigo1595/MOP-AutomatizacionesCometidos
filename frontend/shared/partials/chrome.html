@@ -22,14 +22,21 @@
   </header>
 
   <div class="bot-chat__body">
-    <p class="bot-chat__message bot-chat__message--bot">
-      ¡Hola! Soy el asistente virtual del sistema de Cometidos. Muy pronto podré ayudarte con tus consultas.
-    </p>
+    <template x-for="(msg, index) in chatMessages" :key="index">
+      <p class="bot-chat__message" :class="msg.from === 'user' ? 'bot-chat__message--user' : 'bot-chat__message--bot'" x-text="msg.text"></p>
+    </template>
+    <p class="bot-chat__message bot-chat__message--bot" x-show="chatSending" x-cloak>Escribiendo...</p>
   </div>
 
-  <form class="bot-chat__footer" @submit.prevent>
-    <input type="text" class="bot-chat__input" placeholder="Escribe tu mensaje..." disabled />
-    <button type="submit" class="bot-chat__send" disabled aria-label="Enviar mensaje">➤</button>
+  <form class="bot-chat__footer" @submit.prevent="sendChatMessage()">
+    <input
+      type="text"
+      class="bot-chat__input"
+      placeholder="Escribe tu mensaje..."
+      x-model="chatInput"
+      :disabled="chatSending"
+    />
+    <button type="submit" class="bot-chat__send" :disabled="chatSending || !chatInput.trim()" aria-label="Enviar mensaje">➤</button>
   </form>
 </div>
 

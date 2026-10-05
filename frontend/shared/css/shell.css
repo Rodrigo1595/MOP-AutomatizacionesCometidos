@@ -309,6 +309,14 @@
   color: var(--color-parrafos);
 }
 
+.bot-chat__message--user {
+  margin-left: auto;
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.2rem;
+}
+
 .bot-chat__footer {
   display: flex;
   gap: 0.5rem;
