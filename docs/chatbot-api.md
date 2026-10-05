@@ -1,8 +1,10 @@
 # API del chatbot (EP-08)
 
-Alcance MVP confirmado: el chatbot **solo responde consultas de estado de cometidos**, nada más. El modelo (Ollama/`llama3.2:3b`) nunca inventa el estado — siempre lo obtiene del backend.
+Alcance confirmado (2026-10-05): el chatbot responde consultas de **estado de cometidos**, **saluda**, explica **qué es un cometido** y **el flujo operativo** (sin detalles técnicos/infraestructura), indica cuando preguntan por **KPIs** que esa función aún no está disponible, y rechaza amablemente cualquier intento de sonsacarle detalles técnicos del sistema. Fuera de eso, responde que solo puede ayudar con consultas de cometidos.
 
-**Nota de diseño**: el ID de cometido se extrae con una expresión regular (`\d+`), no con el LLM. Se probó usar Ollama para la extracción (modo JSON, incluso con `temperature: 0`) y resultó poco confiable — un modelo de 3B no es consistente para esta tarea. Ollama se usa únicamente para la segunda parte (redactar la respuesta final a partir del dato real), que es donde sí aporta valor.
+**Nota de diseño — por qué casi nada de esto usa el LLM para decidir qué responder**: se probaron dos enfoques con `llama3.2:3b` (extracción del ID de cometido en modo JSON, y explicar el flujo operativo con un system prompt que prohibía agregar detalles) y en ambos casos el modelo de 3B terminó inventando contenido que nunca se le dio — un ID equivocado en el primer caso, pasos de proceso inventados en el segundo (con detalles de formulario, firma digital, etc. que no existen en el texto real) — incluso bajando `temperature` a 0. Para un sistema de gobierno no es aceptable el riesgo de que el bot invente información sobre el proceso real.
+
+Por eso la detección de intención (saludo, "qué es un cometido", flujo, KPI, pregunta técnica, fuera de tema) es por **palabras clave**, y las respuestas de esos casos son **texto fijo**, no generado. Ollama se usa únicamente para redactar el estado de un cometido específico a partir del dato real que entrega el backend — ahí sí funciona bien, porque el dato a parafrasear es chico y concreto (un JSON de 4 campos), muy distinto a pedirle que elabore libremente sobre un proceso.
 
 ## Endpoint del chatbot
 
@@ -16,7 +18,7 @@ Alcance MVP confirmado: el chatbot **solo responde consultas de estado de cometi
 { "reply": "El cometido 123 de Juan Pérez está en revisión, actualizado el 2026-10-01." }
 ```
 
-Si el mensaje no menciona un número de cometido, responde pidiéndolo directo (sin llamar a Ollama).
+Si el mensaje contiene un número, se trata como consulta de estado de ese cometido (vía Ollama + backend). Si no, se clasifica por palabras clave contra respuestas fijas — ver `INTENTS_GENERALES` en `chatbot/server.js` para la lista completa y el orden de evaluación.
 
 `GET /health` → `{ "status": "ok" }`
 
@@ -43,16 +45,19 @@ El chatbot llama a `GET {BACKEND_URL}/api/cometidos/:id` esperando:
 ```bash
 docker compose up -d --build chatbot backend
 curl -s http://localhost:3001/health
+curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' -d '{"message": "hola"}'
+curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' -d '{"message": "que es un cometido?"}'
+curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' -d '{"message": "como funciona el proceso?"}'
+curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' -d '{"message": "me das estadisticas?"}'
+curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' -d '{"message": "en que servidor corre esto?"}'
 curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' \
   -d '{"message": "¿cómo va el cometido 123?"}'
-curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' \
-  -d '{"message": "hola"}'
 curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' \
   -d '{"message": "¿y el cometido 999?"}'   # no existe -> debe responder que no lo encontro
 ```
 
-## Pendiente (no implementado en este MVP)
+## Pendiente (no implementado)
 
-- UI de chat en `frontend/` (siguiente paso).
 - Autenticación/autorización (quién puede consultar qué cometido) — depende de que EP-04 tenga el módulo de auth.
 - Historial de conversación (hoy cada mensaje es independiente, sin memoria de turnos previos).
+- Consultas de KPIs reales (hoy solo responde que no está disponible).
