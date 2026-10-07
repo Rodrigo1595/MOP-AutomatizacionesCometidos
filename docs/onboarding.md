@@ -38,7 +38,7 @@ docker compose ps
 Carpeta: [`n8n-workflows/`](../n8n-workflows/). El contenedor `n8n` corre en la misma red que `vpn-connector` (comparten `network_mode`), con Playwright preinstalado apuntando a Chromium vía CDP.
 
 - UI de n8n en local: `http://localhost:5678` (usuario/password los que pusiste en `n8n-workflows/.env`, claves `N8N_BASIC_AUTH_USER`/`N8N_BASIC_AUTH_PASSWORD` — aunque n8n hoy usa su propio sistema de cuentas, esas variables quedan como referencia histórica, el primer arranque te pide crear un usuario admin directo en la UI).
-- Monitor visual (noVNC, para ver el navegador controlado por Playwright): `http://localhost:6080`.
+- Monitor visual (noVNC, para ver el navegador controlado por Playwright): `http://localhost:6080` (cualquier ruta redirige a `/vnc_lite.html`).
 - Scripts de Playwright/OCR: `n8n-workflows/scripts/` (montado como volumen `/scripts` dentro del contenedor).
 - **Sin la VPN real conectada**, los nodos que necesitan llegar a RRHH/SSD (dominio `conecta.mop.gob.cl`) no van a completar en tu laptop — desarrolla la lógica del workflow y pruébala contra el servidor cuando esté lista, o pide acceso temporal a la VPN si necesitas iterar rápido contra los sistemas reales.
 - `n8n-workflows/Dockerfile` (el de `vpn-connector`) instala Chromium desde un PPA de Launchpad — ya validado que compila en amd64 y arm64 vía CI, no debería darte problemas al reconstruir localmente.
