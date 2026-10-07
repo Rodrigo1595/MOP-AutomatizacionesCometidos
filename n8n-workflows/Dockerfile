@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     x11vnc \
     python3 \
     python3-pip \
+    nginx-light \
     openbox \
     pcmanfm \
     tint2 \
@@ -64,6 +65,7 @@ RUN curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x5301FA4F
     && apt-get install -y --no-install-recommends chromium \
     && rm -rf /var/lib/apt/lists/*
 
+COPY novnc-nginx.conf /etc/nginx/novnc.conf
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 

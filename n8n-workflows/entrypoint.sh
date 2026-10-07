@@ -70,7 +70,10 @@ if [ -z "$VNC_PASSWORD" ]; then
     log "VNC_PASSWORD no seteado en .env, generando uno aleatorio para esta sesión: ${VNC_PASSWORD}"
 fi
 x11vnc -display :99 -passwd "$VNC_PASSWORD" -listen 0.0.0.0 -forever -shared >/tmp/x11vnc.log 2>&1 &
-websockify --web=/usr/share/novnc 6080 localhost:5900 >/tmp/novnc.log 2>&1 &
+# websockify solo como puente WebSocket->VNC en 127.0.0.1:6081; nginx (6080)
+# es el unico que atiende hacia afuera y redirige todo a /vnc_lite.html.
+websockify 127.0.0.1:6081 localhost:5900 >/tmp/novnc.log 2>&1 &
+nginx -c /etc/nginx/novnc.conf >/tmp/nginx.log 2>&1 &
 
 # Escritorio Openbox
 mkdir -p /root/Desktop

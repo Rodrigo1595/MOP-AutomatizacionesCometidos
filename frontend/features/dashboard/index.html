@@ -6,18 +6,139 @@
   <title>Dashboard KPIs - MOP</title>
   <link rel="stylesheet" href="../../shared/css/base.css" />
   <link rel="stylesheet" href="../../shared/css/shell.css" />
+  <link rel="stylesheet" href="../users/users.css" />
+  <link rel="stylesheet" href="dashboard.css" />
   <script src="../../shared/js/shell.js" defer></script>
+  <script src="dashboard.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
-<body class="has-shell" data-page="dashboard" x-data="appShell()" x-init="init()">
+<body class="has-shell" data-page="dashboard" x-data="appShell()">
   <div class="app-shell">
     <div id="shell-nav"></div>
 
     <main class="main-content">
-      <div class="placeholder-panel">
-        <div class="placeholder-panel__icon" aria-hidden="true">📊</div>
-        <h1 class="placeholder-panel__title">Dashboard de KPIs</h1>
-        <p class="placeholder-panel__text">Esta sección estará disponible próximamente. Aquí podrás observar los indicadores clave de los cometidos procesados.</p>
+      <div class="page-wrap" x-data="dashboardPage()">
+
+        <div class="page-head">
+          <div>
+            <h1 class="page-head__title">Dashboard de KPIs <span class="demo-tag">Maqueta</span></h1>
+            <p class="page-head__subtitle">Indicadores clave de los cometidos procesados. Datos de ejemplo.</p>
+          </div>
+          <div class="page-head__actions">
+            <select class="select" x-model.number="rangeDays" aria-label="Período">
+              <template x-for="r in ranges" :key="r.value"><option :value="r.value" :selected="r.value === rangeDays" x-text="r.label"></option></template>
+            </select>
+          </div>
+        </div>
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <template x-for="k in kpis" :key="k.label">
+            <div class="kpi">
+              <div class="kpi__label" x-text="k.label"></div>
+              <div class="kpi__value" x-text="k.value"></div>
+              <div class="kpi__delta" x-show="k.delta" :class="k.delta && k.delta.good ? 'kpi__delta--good' : 'kpi__delta--bad'" x-text="k.delta ? fmtDelta(k.delta) : ''"></div>
+            </div>
+          </template>
+        </div>
+
+        <div class="panel-grid">
+          <!-- Volumen en el tiempo -->
+          <section class="panel panel--two-thirds">
+            <h2 class="panel__title">Cometidos procesados en el tiempo</h2>
+            <p class="panel__hint">Cantidad por período; la parte roja corresponde a cometidos con excepción o rechazados.</p>
+            <div class="vchart">
+              <div class="vchart__axis">
+                <template x-for="t in chart.ticks" :key="t"><span x-text="t"></span></template>
+              </div>
+              <div class="vchart__plot">
+                <template x-for="b in chart.bars" :key="b.label">
+                  <div class="vchart__col" :title="b.label + ': ' + b.total + ' cometidos (' + b.exc + ' con excepción)'">
+                    <div class="vchart__bar" :style="{ height: b.h + '%' }">
+                      <div class="vchart__exc" :style="{ height: b.excPct + '%' }"></div>
+                    </div>
+                    <span class="vchart__label" x-text="b.label"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div class="legend">
+              <span class="legend__item"><span class="dot" style="background:#006FB3"></span>Procesados</span>
+              <span class="legend__item"><span class="dot" style="background:#FE6565"></span>Con excepción / rechazados</span>
+            </div>
+          </section>
+
+          <!-- Estado -->
+          <section class="panel panel--third">
+            <h2 class="panel__title">Estado de los cometidos</h2>
+            <p class="panel__hint">Distribución en el período.</p>
+            <div class="donut-wrap">
+              <div class="donut" :style="{ background: donut }">
+                <div class="donut__center"><strong x-text="rows.length"></strong><span>cometidos</span></div>
+              </div>
+              <ul class="donut-legend">
+                <template x-for="e in porEstado" :key="e.key">
+                  <li>
+                    <span class="dot" :style="{ background: e.color }"></span>
+                    <span x-text="e.label"></span>
+                    <b x-text="e.count + ' (' + e.pct.toFixed(0) + '%)'"></b>
+                  </li>
+                </template>
+              </ul>
+            </div>
+          </section>
+
+          <!-- Tiempo por etapa -->
+          <section class="panel">
+            <h2 class="panel__title">Tiempo promedio por etapa</h2>
+            <p class="panel__hint">Minutos que toma cada sistema legacy automatizado.</p>
+            <template x-for="e in porEtapa" :key="e.label">
+              <div class="hbar">
+                <div class="hbar__top"><span x-text="e.label"></span><b x-text="e.min.toFixed(1) + ' min'"></b></div>
+                <div class="hbar__track"><div class="hbar__fill" :style="{ width: e.pct + '%', background: e.color }"></div></div>
+              </div>
+            </template>
+          </section>
+
+          <!-- Excepciones -->
+          <section class="panel">
+            <h2 class="panel__title">Excepciones por tipo</h2>
+            <p class="panel__hint">Principales causas que requieren gestión manual.</p>
+            <template x-for="e in porExcepcion" :key="e.label">
+              <div class="hbar">
+                <div class="hbar__top"><span x-text="e.label"></span><b x-text="e.count"></b></div>
+                <div class="hbar__track"><div class="hbar__fill" :style="{ width: e.pct + '%', background: '#FE6565' }"></div></div>
+              </div>
+            </template>
+            <p class="panel__hint" x-show="porExcepcion.length === 0">Sin excepciones en el período.</p>
+          </section>
+
+          <!-- Últimos cometidos -->
+          <section class="panel panel--wide">
+            <h2 class="panel__title">Últimos cometidos</h2>
+            <p class="panel__hint">Los 8 más recientes del período seleccionado.</p>
+            <div class="table-card" style="border:none">
+              <table class="table">
+                <thead>
+                  <tr><th>N°</th><th>Fecha</th><th>Solicitante</th><th>Unidad</th><th>Monto</th><th>Estado</th></tr>
+                </thead>
+                <tbody>
+                  <template x-for="c in recientes" :key="c.id">
+                    <tr>
+                      <td x-text="'#' + c.id"></td>
+                      <td x-text="date(c.fecha)"></td>
+                      <td x-text="c.solicitante"></td>
+                      <td x-text="c.unidad"></td>
+                      <td x-text="money(c.monto)"></td>
+                      <td><span class="badge badge--estado" :style="{ background: estados[c.estado].color }" x-text="estados[c.estado].label"></span></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
       </div>
     </main>
 
