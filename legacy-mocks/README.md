@@ -234,8 +234,10 @@ ver cualquier botón existente como referencia).
 
 ## Cómo levantarlo
 
-Ya está agregado como servicio `legacy-mocks` en `docker-compose.override.yml`
-(solo desarrollo local, no se despliega en el servidor):
+Es el servicio `legacy-mocks` de `docker-compose.yml` (desde el 2026-10-07 **también se
+despliega en el servidor**, porque la automatización de la demo corre sobre estas páginas):
+n8n llega a él por la red de Docker como `http://legacy-mocks` y en el host queda en
+`127.0.0.1:8090` (solo para depurar, no sale por el Tunnel de Cloudflare).
 
 ```bash
 docker compose up -d --build legacy-mocks

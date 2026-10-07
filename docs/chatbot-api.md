@@ -38,7 +38,7 @@ El chatbot llama a `GET {BACKEND_URL}/api/cometidos/:id` esperando:
 - `404` si el cometido no existe.
 - `estado` es un string libre por ahora (ej. `en_revision`, `aprobado`, `rechazado`) — si EP-04 define un enum/catálogo de estados, avisar para ajustar el prompt de redacción del chatbot.
 
-**Hoy este endpoint es un mock** en `backend/server.js` (3 cometidos de ejemplo en memoria, IDs `123`/`456`/`789`), para que EP-08 se pueda desarrollar sin esperar a EP-04. Evelyn reemplaza el mock por la consulta real a Postgres **manteniendo esta misma forma de respuesta** — así el chatbot no necesita ningún cambio cuando el backend real esté listo, solo cambiar `BACKEND_URL` si corresponde.
+**Cómo lo resuelve el backend hoy:** busca primero en PostgreSQL por `numero_cometido` (los cometidos que procesó la automatización de n8n, y el historial de ejemplo) y, si el ID no está en la BD, cae al mock de 3 cometidos de ejemplo en memoria (`123`/`456`/`789`). En ambos casos la forma de respuesta es la de arriba, así que el chatbot no necesita cambios. Un cometido real recién procesado queda con `estado: "en_firma"` (flujo de firma creado en Firmador).
 
 ## Probar localmente
 

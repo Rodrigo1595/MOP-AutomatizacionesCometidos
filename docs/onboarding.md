@@ -39,7 +39,7 @@ Carpeta: [`n8n-workflows/`](../n8n-workflows/). El contenedor `n8n` corre en la 
 
 - UI de n8n en local: `http://localhost:5678` (usuario/password los que pusiste en `n8n-workflows/.env`, claves `N8N_BASIC_AUTH_USER`/`N8N_BASIC_AUTH_PASSWORD` — aunque n8n hoy usa su propio sistema de cuentas, esas variables quedan como referencia histórica, el primer arranque te pide crear un usuario admin directo en la UI).
 - Monitor visual (noVNC, para ver el navegador controlado por Playwright): `http://localhost:6080` (cualquier ruta redirige a `/vnc_lite.html`).
-- Scripts de Playwright/OCR: `n8n-workflows/scripts/` (montado como volumen `/scripts` dentro del contenedor).
+- Scripts de Playwright/OCR: `n8n-workflows/scripts/`. En local se montan como volumen `/scripts` (el override los trae del repo, así editas sin reconstruir); **en producción van dentro de la imagen** de n8n, porque el deploy solo copia `docker-compose.yml` al servidor. Workflows de n8n versionados en `n8n-workflows/workflows/` (se importan y publican solos al arrancar). Flujo completo de la demo en [e2e-demo.md](e2e-demo.md).
 - **Sin la VPN real conectada**, los nodos que necesitan llegar a RRHH/SSD (dominio `conecta.mop.gob.cl`) no van a completar en tu laptop — desarrolla la lógica del workflow y pruébala contra el servidor cuando esté lista, o pide acceso temporal a la VPN si necesitas iterar rápido contra los sistemas reales.
 - `n8n-workflows/Dockerfile` (el de `vpn-connector`) instala Chromium desde un PPA de Launchpad — ya validado que compila en amd64 y arm64 vía CI, no debería darte problemas al reconstruir localmente.
 
@@ -53,7 +53,7 @@ Carpeta: [`chatbot/`](../chatbot/) — hoy es un Dockerfile base (Ollama + `entr
 
 ## Evelyn — EP-04 (Backend Centralizado y API REST)
 
-Carpeta: [`backend/`](../backend/) — hoy tiene un placeholder mínimo (`server.js` con Node puro, sin framework, solo un healthcheck en `/health`). Reemplázalo por la app real; el `Dockerfile` y el `docker-compose.yml` ya están armados para lo que sea que pongas ahí, mientras:
+Carpeta: [`backend/`](../backend/) — hoy es un backend mínimo (Node puro + `pg`, sin framework) con PostgreSQL, proxy hacia n8n, KPIs y consulta de cometidos (ver [`backend/README.md`](../backend/README.md)); **aún sin autenticación ni usuarios en BD**, que es lo que falta de EP-04. Puedes crecer sobre esa base o reemplazarla; el `Dockerfile` y el `docker-compose.yml` ya están armados para lo que sea que pongas ahí, mientras:
 - Siga escuchando en el puerto `3000` (o cambia `EXPOSE`/el mapeo de puerto en `docker-compose.yml` si necesitas otro, avisa para que lo actualice también en `scripts/cloudflared-config.example.yml` y el Tunnel).
 - El `Dockerfile` siga siendo `node:20-alpine` (o compatible arm64/amd64 — evita imágenes con binarios nativos sin verificar soporte arm64 antes de depender de ellos).
 
@@ -61,7 +61,7 @@ Conexión a Postgres: el contenedor `postgres` está en la misma red Docker, alc
 
 - Auth: JWT + `bcryptjs` (ver convenciones arriba) — el secret vive en `JWT_SECRET` de tu `.env`.
 - Épica de referencia completa: EP-04 en `README.md` — "API REST en Node.js y base de datos PostgreSQL, tabla de usuarios, módulo de autenticación, mantenedor de usuarios".
-- Cuando tengas el esquema de base de datos, agrega las migraciones/seeds a `backend/` y documenta cómo correrlas en `backend/README.md` (hoy está vacío).
+- Las tablas `ejecuciones` y `cometidos` se crean solas al arrancar (`CREATE TABLE IF NOT EXISTS` en `backend/server.js`). Cuando agregues usuarios/auth, migra a migraciones explícitas y documéntalo en `backend/README.md`.
 
 ## Dudas / bloqueos
 
