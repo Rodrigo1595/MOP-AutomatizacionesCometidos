@@ -1,7 +1,7 @@
 // EP-08: chatbot del sistema de Cometidos. Alcance (confirmado 2026-10-05):
 // estado de cometidos, saludar, explicar que es un cometido, explicar el
 // flujo operativo (sin detalles tecnicos/infraestructura), y avisar que las
-// consultas de KPIs aun no estan disponibles (sin inventar numeros).
+// consultas de KPIs se derivan al Dashboard (sin inventar numeros).
 //
 // Deteccion de intencion por palabras clave, NO por LLM, para todo lo que
 // no sea redactar el estado de un cometido especifico. Se probaron dos
@@ -41,7 +41,9 @@ const QUE_PUEDO_HACER =
   '¿En qué puedo ayudarle?';
 
 const RESPUESTA_KPI =
-  'Por el momento no es posible responder consultas de KPIs o estadísticas; esta función aún no se encuentra disponible.';
+  'Por el momento no puedo responder consultas de KPIs o estadísticas por este medio. ' +
+  'Puede revisar los indicadores en la sección "Dashboard KPIs" del menú, ' +
+  'que actualmente muestra datos de ejemplo.';
 
 const RESPUESTA_TECNICA =
   'No es posible compartir detalles técnicos sobre la construcción del sistema. ' +
