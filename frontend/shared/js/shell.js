@@ -41,7 +41,9 @@ function appShell() {
     },
 
     async loadPartial(url, marker) {
-      if (!marker) return [];
+      // Alpine llama a init() solo; si igual llegara a ejecutarse dos veces,
+      // el marcador ya fue reemplazado y no hay nada que insertar.
+      if (!marker || !marker.parentNode) return [];
       const html = await fetch(url).then((response) => response.text());
       const template = document.createElement("template");
       template.innerHTML = html.trim();
