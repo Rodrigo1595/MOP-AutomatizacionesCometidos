@@ -1,5 +1,20 @@
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const VALID_EXTENSIONS = /\.(xls|xlsx)$/i;
+// El botón "Descargar template" genera un .csv (ver downloadTemplate más
+// abajo) -- hay que aceptarlo también, si no el usuario no puede resubir su
+// propia plantilla sin cambiarle la extensión a mano.
+const VALID_EXTENSIONS = /\.(xls|xlsx|csv)$/i;
+
+// Llamada directa navegador -> n8n (sin pasar por el backend, que todavía
+// no tiene endpoint de subida). Local: webhook de tu n8n en localhost:5678.
+// TODO(producción): cuando se decida la arquitectura final con Rodrigo,
+// esto probablemente deba pasar por el backend en vez de llamar a n8n
+// directo desde el navegador (hoy expondría la URL del webhook al público).
+function n8nWebhookUrl() {
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    return "http://localhost:5678/webhook/subir-cometidos";
+  }
+  return `${location.protocol}//n8n.${location.hostname.replace(/^app\./, "")}/webhook/subir-cometidos`;
+}
 
 function xlsUploader() {
   return {
@@ -9,7 +24,9 @@ function xlsUploader() {
     errors: [],
     warnings: [],
     success: false,
+    saving: false,
     saved: false,
+    saveError: "",
 
     get canSave() {
       return this.file && !this.validating && this.errors.length === 0;
@@ -28,6 +45,7 @@ function xlsUploader() {
       if (!selected) return;
       this.file = selected;
       this.saved = false;
+      this.saveError = "";
       this.validate();
     },
 
@@ -62,12 +80,30 @@ function xlsUploader() {
       this.warnings = [];
       this.success = false;
       this.saved = false;
+      this.saveError = "";
       this.$refs.fileInput.value = "";
     },
 
-    save() {
-      if (!this.canSave) return;
-      this.saved = true;
+    async save() {
+      if (!this.canSave || this.saving) return;
+
+      this.saving = true;
+      this.saveError = "";
+
+      const formData = new FormData();
+      formData.append("archivo", this.file, this.file.name);
+
+      try {
+        const res = await fetch(n8nWebhookUrl(), { method: "POST", body: formData });
+        if (!res.ok) throw new Error(`El servidor respondió ${res.status}`);
+        this.saved = true;
+      } catch (err) {
+        this.saveError =
+          "No se pudo iniciar la automatización (¿está corriendo tu n8n local y el workflow con el Webhook activo?). " +
+          "Detalle: " + err.message;
+      } finally {
+        this.saving = false;
+      }
     },
 
     formatSize(bytes) {

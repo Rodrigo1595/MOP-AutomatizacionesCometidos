@@ -421,6 +421,9 @@ tbody td {
   flex-shrink: 0;
 }
 
+.pasos-card.actual { background: linear-gradient(135deg, #7fd6e0, #4fb8c7); color: #0f3a40; }
+.pasos-card.pendiente { background: #e3e5ec; color: #4a4d5c; }
+
 .pasos-card .num {
   display: inline-flex;
   width: 22px;
@@ -498,4 +501,90 @@ tbody td {
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+.badge.iniciado { background: #8b8fa3; }
+.hidden { display: none; }
+
+.paso-dots { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+.paso-dots .dots { display: flex; gap: 0.25rem; }
+.paso-dots .dots span {
+  width: 10px; height: 10px; border-radius: 50%; background: #e3e5ec;
+}
+.paso-dots .dots span.on { background: #3ac569; }
+.paso-dots button {
+  background: none; border: none; color: #8b8fa3; cursor: pointer; padding: 0;
+}
+
+/* --- Enviar Documento a Flujo (Creación de Flujo) ----------------------- */
+
+.flujo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+
+.flujo-field { margin-bottom: 1.1rem; }
+.flujo-field label {
+  display: block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em;
+  text-transform: uppercase; color: #6b6f82; margin-bottom: 0.35rem;
+}
+.flujo-field input[type="text"],
+.flujo-field input[type="number"],
+.flujo-field select,
+.flujo-field textarea {
+  width: 100%; padding: 0.55rem 0.7rem; border: 1px solid #d9dbe3;
+  border-radius: 0.4rem; font-size: 0.9rem; font-family: inherit;
+}
+.flujo-field.confirmado input,
+.flujo-field.confirmado select {
+  background: #eafbf0; border-color: #3ac569;
+}
+.flujo-field-row { display: flex; gap: 0.5rem; align-items: flex-end; }
+.flujo-field-row .flujo-field { flex: 1; margin-bottom: 0; }
+
+.checkbox-field { display: flex; gap: 0.6rem; margin-bottom: 1.1rem; }
+.checkbox-field input { margin-top: 0.2rem; }
+.checkbox-field p { margin: 0; font-size: 0.8rem; color: #6b6f82; }
+
+.file-drop {
+  border: 1px dashed #d9dbe3; border-radius: 0.4rem; overflow: hidden;
+  margin-bottom: 0.5rem; position: relative;
+}
+.file-drop-label {
+  background: #a52a2a; color: #fff; text-align: center; padding: 0.6rem;
+  font-size: 0.85rem; cursor: pointer;
+}
+.file-drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-selected {
+  display: none; align-items: center; gap: 0.6rem; background: #fdf3d9;
+  padding: 0.6rem 0.75rem; font-size: 0.85rem; color: #4a4d5c;
+}
+.file-selected.visible { display: flex; }
+.file-selected .nombre { flex: 1; word-break: break-all; }
+.file-hint { font-size: 0.75rem; color: #9699a6; margin: 0 0 1.1rem; }
+
+.persona-add { background: #f8f9fb; border-radius: 0.5rem; padding: 1.25rem; }
+.persona-add h3 { margin: 0 0 1rem; font-size: 1rem; color: #2b2c40; }
+.persona-add-row { display: flex; gap: 0.75rem; align-items: flex-end; }
+.persona-add-row .flujo-field { flex: 1; margin-bottom: 0; }
+.persona-add-row .flujo-field.rol { max-width: 110px; }
+
+.btn-agregar {
+  background: #3ac569; color: #fff; border: none; border-radius: 0.4rem;
+  padding: 0.55rem 1rem; font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+}
+
+.responsables-list { margin: 1rem 0 0; padding: 0; list-style: none; }
+.responsables-list li {
+  display: flex; justify-content: space-between; background: #fff;
+  border: 1px solid #e3e5ec; border-radius: 0.4rem; padding: 0.5rem 0.75rem;
+  margin-bottom: 0.4rem; font-size: 0.82rem; color: #4a4d5c;
+}
+
+.btn-crear-flujo {
+  background: #696cff; color: #fff; border: none; border-radius: 0.4rem;
+  padding: 0.65rem 1.5rem; font-size: 0.9rem; cursor: pointer; margin-top: 0.5rem;
+}
+
+/* Modal "Importante" (confirmar creación de flujo) */
+.modal .oficina-partes-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin: 1.25rem 0; }
+.modal .oficina-partes-grid .flujo-field { margin-bottom: 0; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
+.modal-actions .btn-secondary { background: #8b8fa3; }
 

@@ -78,7 +78,7 @@ mkdir -p /root/Desktop
 cat > /root/Desktop/chromium.desktop << 'EOF'
 [Desktop Entry]
 Name=Chromium
-Exec=chromium --no-sandbox --disable-dev-shm-usage
+Exec=chromium --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0
 Icon=chromium
 Type=Application
 Terminal=false
@@ -130,6 +130,25 @@ openbox &
 sleep 1
 pcmanfm --desktop --profile default &
 tint2 >/tmp/tint2.log 2>&1 &
+
+# Chromium con depuración remota activada y visible en el escritorio desde
+# el arranque -- así la automatización de n8n (CDP_URL=http://localhost:9222)
+# se conecta a ESTE navegador en vez de abrir uno invisible, y se puede ver
+# la automatización moviéndose en vivo a través de noVNC.
+chromium --no-sandbox --disable-dev-shm-usage \
+    --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 \
+    --start-maximized "about:blank" >/tmp/chromium.log 2>&1 &
+
+waited=0
+while ! curl -fs http://localhost:9222/json/version >/dev/null 2>&1 && [ "$waited" -lt 15 ]; do
+    sleep 1
+    waited=$((waited + 1))
+done
+if curl -fs http://localhost:9222/json/version >/dev/null 2>&1; then
+    log "Chromium con depuración remota listo en el puerto 9222."
+else
+    log "ADVERTENCIA: Chromium no respondió en el puerto 9222 tras ${waited}s. Ver /tmp/chromium.log"
+fi
 
 log "noVNC disponible en http://localhost:6080/vnc.html"
 

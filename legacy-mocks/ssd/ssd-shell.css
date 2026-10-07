@@ -1,0 +1,183 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.82rem;
+  color: #15213a;
+  background: #fff;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  background: #fff;
+  padding: 0.75rem 1rem;
+  border-bottom: 2px solid #15418c;
+}
+
+.topbar-left { display: flex; flex-direction: column; color: #15418c; }
+.topbar-left strong { font-size: 1.1rem; }
+
+.topbar-right { text-align: right; font-size: 0.78rem; line-height: 1.4; }
+.topbar-right .label { font-weight: bold; margin-right: 0.3rem; }
+
+.ssd-nav {
+  display: flex;
+  background: #15418c;
+  color: #fff;
+  font-size: 0.82rem;
+}
+
+.nav-item {
+  position: relative;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.nav-item:hover { background: #1d5bb8; }
+
+.nav-dropdown {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: #fff;
+  color: #15213a;
+  min-width: 220px;
+  box-shadow: 0 0.3rem 1rem rgba(0, 0, 0, 0.2);
+  z-index: 20;
+}
+
+.nav-dropdown.open { display: block; }
+
+.nav-dropdown a {
+  display: block;
+  padding: 0.5rem 0.9rem;
+  color: #15213a;
+  text-decoration: none;
+  font-size: 0.8rem;
+}
+
+.nav-dropdown a:hover { background: #eef3fb; }
+
+.banner {
+  background: #daf5df;
+  color: #1f6b2c;
+  padding: 0.5rem 1rem;
+  font-size: 0.78rem;
+}
+
+.content-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  padding: 1.25rem;
+}
+
+.section-title {
+  background: #15418c;
+  color: #fff;
+  padding: 0.4rem 0.75rem;
+  font-weight: bold;
+  font-size: 0.82rem;
+}
+
+.section-body { padding: 0.75rem 0.25rem; line-height: 1.5; }
+.section-body h3 { font-size: 0.85rem; color: #15418c; }
+.section-body a { color: #15418c; }
+
+.placeholder-note {
+  font-size: 0.68rem;
+  color: #8a8f99;
+  padding: 0.75rem 1.25rem 1.5rem;
+}
+
+/* --- Formulario "Creación de Nuevos Documentos" ------------------------- */
+
+.form-panel { padding: 0 1.25rem 1.5rem; }
+
+.form-section-title {
+  background: #15418c;
+  color: #fff;
+  padding: 0.4rem 0.75rem;
+  font-weight: bold;
+  font-size: 0.82rem;
+  margin-top: 0.75rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #e3e8f0;
+  position: relative;
+}
+
+.form-row label { font-weight: bold; }
+.form-row .opcional { color: #c0392b; font-weight: bold; font-size: 0.72rem; margin-left: 0.4rem; }
+
+.form-row input[type="text"],
+.form-row input[type="number"],
+.form-row select {
+  width: 100%;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid #a9b2c3;
+  font-size: 0.8rem;
+  font-family: inherit;
+}
+
+.radio-row { padding: 0.5rem 0.75rem; font-size: 0.82rem; }
+.radio-row label { margin-right: 1.5rem; }
+
+.autocomplete-list {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 220px;
+  right: 0;
+  background: #fff;
+  border: 1px solid #a9b2c3;
+  box-shadow: 0 0.3rem 0.8rem rgba(0, 0, 0, 0.15);
+  z-index: 10;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.autocomplete-list.open { display: block; }
+
+.autocomplete-list div {
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.autocomplete-list div:hover { background: #eef3fb; }
+
+.distribucion-row { display: flex; gap: 0.75rem; align-items: center; }
+.distribucion-row input[type="text"] { flex: 1; }
+
+.btn-ssd {
+  background: #15418c;
+  color: #fff;
+  border: none;
+  padding: 0.35rem 1rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.btn-grabar {
+  background: #15418c;
+  color: #fff;
+  border: none;
+  padding: 0.5rem 1.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  margin: 1rem 0.75rem;
+}
+
+.relacionados-row { display: flex; gap: 0.75rem; align-items: center; }

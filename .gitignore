@@ -6,6 +6,14 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
+# PDFs generados por las automatizaciones de n8n-workflows (volumen ./n8n-workflows/pdfs)
+n8n-workflows/pdfs/*
+!n8n-workflows/pdfs/.gitkeep
+
+# CSV subido en caliente por el webhook de n8n (frontend -> n8n), se
+# sobreescribe en cada ejecución -- no es código fuente.
+n8n-workflows/scripts/uploaded-cometidos.csv
+
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 

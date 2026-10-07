@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Crear Cometido Individual :: Sistema de Recursos Humanos</title>
+  <link rel="stylesheet" href="shell.css" />
+</head>
+<body>
+  <div id="rrhhHeader"></div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>Creación Cometido Individual</span>
+      <button class="close-btn" id="btnCerrar" title="Cerrar">&times;</button>
+    </div>
+    <div class="panel-body">
+      <div class="search-field">
+        <div class="form-field">
+          <label for="rutFuncionario">Rut Funcionario:</label>
+          <input type="text" id="rutFuncionario" placeholder="Rut del funcionario sin dv" autocomplete="off" />
+        </div>
+        <button class="btn-primary" id="btnBuscarFuncionario" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          Buscar Funcionario
+        </button>
+      </div>
+
+      <div class="form-field">
+        <label for="nombreFuncionario">Nombre Funcionario:</label>
+        <input type="text" id="nombreFuncionario" disabled />
+      </div>
+
+      <div class="form-field">
+        <label for="calidadJuridica">Calidad Jurídica:</label>
+        <input type="text" id="calidadJuridica" disabled />
+      </div>
+
+      <div class="form-field">
+        <label for="grado">Grado:</label>
+        <input type="text" id="grado" disabled />
+      </div>
+
+      <div class="form-field">
+        <label for="centroCosto">Centro de Costo Funcionario:</label>
+        <input type="text" id="centroCosto" disabled />
+      </div>
+    </div>
+  </div>
+
+  <div id="rrhhFooter"></div>
+
+  <div class="placeholder-note">
+    Clon de desarrollo reconstruido desde una captura de pantalla (URL real:
+    <code>https://personal.mop.gob.cl/Viatico/FormCreaViatico</code>). "Buscar Funcionario"
+    rellena los campos con datos de ejemplo (no hay backend real detrás). El resto del formulario
+    (después de buscar al funcionario) todavía no se ha capturado. Ver legacy-mocks/README.md.
+  </div>
+
+  <script src="shell.js"></script>
+  <script src="crear-cometido-individual.js"></script>
+</body>
+</html>

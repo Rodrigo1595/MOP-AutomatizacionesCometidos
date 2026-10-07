@@ -28,3 +28,13 @@ services:
       # peligroso en un n8n expuesto a internet (hoy protegido solo con
       # Managed Challenge, sin Cloudflare Access todavía).
       NODES_EXCLUDE: "[]"
+
+  # Clones estáticos de RRHH/SSD/Firmador para demos y para probar los
+  # scripts de Playwright de EP-02 sin depender de la VPN real. Solo
+  # desarrollo local -- no se agrega a docker-compose.yml ni a ci.yml
+  # porque no se despliega en el servidor. Ver legacy-mocks/README.md.
+  legacy-mocks:
+    build: ./legacy-mocks
+    container_name: legacy-mocks
+    ports:
+      - "8090:80"

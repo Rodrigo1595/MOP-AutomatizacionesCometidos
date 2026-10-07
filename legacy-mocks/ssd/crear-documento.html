@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Menu Oficina de Partes</title>
+  <link rel="stylesheet" href="ssd-shell.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <strong>Dirección de Vialidad</strong>
+      <span>Sistema de Seguimiento de Documentos</span>
+    </div>
+    <div class="topbar-right">
+      <div><span class="label">Usuario:</span><span id="usuarioNombre"></span></div>
+      <div><span class="label">Unidad:</span>OF_PARTES_DRV V</div>
+      <div><span class="label">Región:</span>V REGION DE VALPARAISO</div>
+    </div>
+  </div>
+
+  <nav class="ssd-nav">
+    <div class="nav-item" id="entradaToggle">Entrada
+      <div class="nav-dropdown" id="entradaDropdown">
+        <a href="#" data-noop>Ingreso</a>
+        <a href="crear-documento.html">Crear Nuevos Documentos</a>
+        <a href="#" data-noop>Derivar</a>
+        <a href="#" data-noop>ReAsignar Derivaciones</a>
+        <a href="#" data-noop>Scannear Documentos</a>
+      </div>
+    </div>
+    <div class="nav-item" data-noop>Salida</div>
+    <div class="nav-item" data-noop>Mantención</div>
+    <div class="nav-item" data-noop>Consulta</div>
+    <div class="nav-item" data-noop>Informes</div>
+    <div class="nav-item" data-noop>Ayuda</div>
+    <div class="nav-item" id="salirLink">Salir</div>
+  </nav>
+
+  <div class="form-panel">
+    <div class="form-section-title">CREACION DE NUEVOS DOCUMENTOS</div>
+    <div class="radio-row">
+      <label><input type="radio" name="tipoNumeracion" id="radioATramite" checked /> A Trámite</label>
+      <label><input type="radio" name="tipoNumeracion" id="radioNumerar" /> Numerar =&gt; "El Documento será Numerado por esta dependencia y NO por la Oficina de Partes"</label>
+    </div>
+
+    <div class="form-section-title">Datos del Nuevo Documento</div>
+
+    <div class="form-row">
+      <label for="firmadoPor">Firmado / Originado por:</label>
+      <input type="text" id="firmadoPor" autocomplete="off" />
+      <div class="autocomplete-list" id="firmadoPorList"></div>
+    </div>
+    <div class="form-row">
+      <label for="datosRemitente">Datos remitente<span class="opcional">* OPCIONAL</span></label>
+      <input type="text" id="datosRemitente" autocomplete="off" />
+    </div>
+    <div class="form-row">
+      <label for="destinatario">Destinatario:</label>
+      <input type="text" id="destinatario" autocomplete="off" />
+      <div class="autocomplete-list" id="destinatarioList"></div>
+    </div>
+    <div class="form-row">
+      <label for="datosDestinatario">Datos Destinatario:<span class="opcional">* OPCIONAL</span></label>
+      <input type="text" id="datosDestinatario" autocomplete="off" />
+    </div>
+    <div class="form-row">
+      <label for="tipoDocto">Tipo Docto.:</label>
+      <select id="tipoDocto">
+        <option>OFICIO</option>
+        <option>ORDEN DE SALIDA</option>
+        <option>ORDEN DE SERVICIO</option>
+        <option>OTROS</option>
+        <option>PLANILLA PROPIO PECULIO</option>
+        <option>PROVIDENCIAS</option>
+        <option>RECIBOS</option>
+        <option>RECURSO DE RECONSIDERACIÓN</option>
+        <option>RECURSO DE REPOSICIÓN</option>
+        <option>RESOLUCIÓN COMETIDO DE SERVICIO</option>
+        <option>RESOLUCIÓN EXENTA</option>
+        <option>RESOLUCION EXENTA DE PERSONAL</option>
+        <option>RESOLUCIÓN EXENTA DE PERSONAL ELECTRÓNICA</option>
+        <option>RESOLUCIÓN EXENTA ELECTRÓNICA</option>
+        <option>RESOLUCION EXENTA RA</option>
+        <option>RESOLUCIÓN TOMA DE RAZÓN</option>
+        <option>RESOLUCION TOMA DE RAZÓN ELECTRÓNICA</option>
+        <option>SOLICITUD</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="contratoSafi">N° Contrato SAFI</label>
+      <input type="text" id="contratoSafi" autocomplete="off" />
+    </div>
+    <div class="form-row">
+      <label for="materia">Materia</label>
+      <input type="text" id="materia" autocomplete="off" />
+    </div>
+
+    <div class="form-section-title">Otros Datos</div>
+
+    <div class="form-row">
+      <label for="preparadoPor">Preparado por :<span class="opcional">* OPCIONAL</span></label>
+      <input type="text" id="preparadoPor" autocomplete="off" />
+    </div>
+    <div class="form-row">
+      <label for="enviadoA">Enviado a:</label>
+      <input type="text" id="enviadoA" autocomplete="off" />
+      <div class="autocomplete-list" id="enviadoAList"></div>
+    </div>
+    <div class="form-row">
+      <label for="numeroInterno">N° Interno</label>
+      <input type="text" id="numeroInterno" value="29" />
+    </div>
+    <div class="form-row">
+      <label for="observaciones">Observaciones</label>
+      <input type="text" id="observaciones" autocomplete="off" />
+    </div>
+
+    <div class="form-section-title">Lista Distribucion</div>
+    <div class="form-row">
+      <label for="distribucionNombre">Nombre</label>
+      <div class="distribucion-row">
+        <input type="text" id="distribucionNombre" autocomplete="off" />
+        <label><input type="radio" name="tipoDistribucion" checked /> Grupo</label>
+        <label><input type="radio" name="tipoDistribucion" id="radioPersonas" checked /> Personas</label>
+        <button class="btn-ssd" id="btnAgregarDistribucion" type="button">Agregar</button>
+      </div>
+    </div>
+    <ul id="distribucionList" style="margin: 0 0 0 220px; padding-left: 1rem; font-size: 0.78rem"></ul>
+
+    <div class="form-section-title">Agregar Documentos relacionados</div>
+    <div class="form-row">
+      <label for="procesoRelacionado">N° Proceso</label>
+      <div class="relacionados-row">
+        <input type="text" id="procesoRelacionado" autocomplete="off" />
+      </div>
+    </div>
+    <div class="form-row">
+      <label for="relacion">Relación</label>
+      <div class="relacionados-row">
+        <select id="relacion">
+          <option>ANTECEDENTES</option>
+        </select>
+        <button class="btn-ssd" id="btnAgregarRelacionado" type="button">Agregar</button>
+      </div>
+    </div>
+    <ul id="relacionadosList" style="margin: 0 0 0 220px; padding-left: 1rem; font-size: 0.78rem"></ul>
+
+    <button class="btn-grabar" id="btnGrabar" type="button">Grabar</button>
+  </div>
+
+  <div class="placeholder-note">
+    Clon de desarrollo reconstruido desde capturas de pantalla (URL real:
+    <code>https://ssd.mop.gov.cl/frameset_op.asp</code>, "Entrada &gt; Crear Nuevos Documentos").
+    Las listas de "Firmado / Originado por", "Destinatario" y "Enviado a" son autocompletados con
+    las opciones visibles en la captura real (nombres de unidades, no de personas). "N° Interno"
+    viene precargado en 29, igual que en la captura. Al presionar "Grabar" se genera un N° de
+    Proceso aleatorio de 8 dígitos (igual formato que el real, ej. <code>20408456</code>) y se
+    muestra el mismo mensaje que el sistema real ("El Numero de Proceso es:..."); el documento
+    creado queda guardado para que <code>Firmador &gt; Enviar Documento a Flujo</code> lo pueda
+    encontrar por ese número (ver <code>firmador/creacion-flujo.js</code>).
+  </div>
+
+  <script src="crear-documento.js"></script>
+</body>
+</html>

@@ -12,7 +12,8 @@ RUN apk add --no-cache \
     ttf-freefont \
     python3 \
     py3-pip \
-    tini
+    tini \
+    su-exec
 
 RUN npm install -g n8n playwright
 
@@ -22,9 +23,14 @@ ENV N8N_USER_FOLDER=/home/node/.n8n
 
 RUN mkdir -p /home/node/.n8n && chown -R node:node /home/node
 
-USER node
+COPY entrypoint-n8n.sh /usr/local/bin/entrypoint-n8n.sh
+RUN chmod +x /usr/local/bin/entrypoint-n8n.sh
+
+# Nota: sin `USER node` acá -- el entrypoint necesita arrancar como root para
+# poder arreglar los permisos de los bind mounts (/pdfs, /scripts) antes de
+# bajar privilegios él mismo con `su-exec node`. Ver entrypoint-n8n.sh.
 WORKDIR /home/node
 EXPOSE 5678
 
-ENTRYPOINT ["tini", "--"]
+ENTRYPOINT ["tini", "--", "/usr/local/bin/entrypoint-n8n.sh"]
 CMD ["n8n"]
