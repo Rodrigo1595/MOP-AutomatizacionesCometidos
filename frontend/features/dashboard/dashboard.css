@@ -1,0 +1,270 @@
+/* Estilos exclusivos del dashboard de KPIs. Reutiliza .page-head, .stat, .table y .badge de users.css. */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.kpi {
+  padding: 1.1rem 1.25rem;
+  background-color: var(--color-white);
+  border: 1px solid var(--color-bordes);
+  border-top: 4px solid var(--color-primary);
+  border-radius: 0.5rem;
+}
+
+.kpi:nth-child(2) { border-top-color: var(--color-green); }
+.kpi:nth-child(3) { border-top-color: var(--color-orange); }
+.kpi:nth-child(4) { border-top-color: var(--color-secondary); }
+.kpi:nth-child(5) { border-top-color: var(--color-purple); }
+
+.kpi__label {
+  color: var(--color-parrafos);
+  font-size: 0.8rem;
+}
+
+.kpi__value {
+  margin: 0.2rem 0;
+  color: var(--color-titulos);
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.kpi__delta {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.kpi__delta--good { color: #1f6b4a; }
+.kpi__delta--bad { color: #b03a3a; }
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.panel {
+  grid-column: span 6;
+  padding: 1.25rem;
+  background-color: var(--color-white);
+  border: 1px solid var(--color-bordes);
+  border-radius: 0.5rem;
+}
+
+.panel--wide { grid-column: span 12; }
+.panel--two-thirds { grid-column: span 8; }
+.panel--third { grid-column: span 4; }
+
+.panel__title {
+  margin: 0 0 0.25rem;
+  color: var(--color-titulos);
+  font-size: 1rem;
+}
+
+.panel__hint {
+  margin: 0 0 1rem;
+  color: var(--color-gray-b);
+  font-size: 0.8rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  color: var(--color-parrafos);
+  font-size: 0.8rem;
+}
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dot {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Gráfico de barras (HTML/CSS) */
+.vchart {
+  display: flex;
+  gap: 0.5rem;
+  height: 240px;
+}
+
+.vchart__axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: 1.4rem;
+  color: var(--color-gray-b);
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.vchart__plot {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 0.3rem;
+  border-bottom: 1px solid var(--color-bordes);
+  background-image: linear-gradient(var(--color-neutral) 1px, transparent 1px);
+  background-size: 100% 25%;
+  background-position: 0 0;
+  background-repeat: repeat-y;
+  background-origin: content-box;
+  padding-bottom: 1.4rem;
+  position: relative;
+}
+
+.vchart__col {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+.vchart__bar {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 70%;
+  max-width: 36px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--color-primary);
+  overflow: hidden;
+  transition: height 0.3s ease;
+}
+
+.vchart__exc {
+  background-color: var(--color-secondary);
+}
+
+.vchart__label {
+  position: absolute;
+  bottom: -1.4rem;
+  color: var(--color-gray-b);
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
+/* Donut */
+.donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+
+.donut {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+}
+
+.donut::after {
+  content: "";
+  position: absolute;
+  inset: 28px;
+  border-radius: 50%;
+  background-color: var(--color-white);
+}
+
+.donut__center {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.donut__center strong {
+  color: var(--color-titulos);
+  font-size: 1.6rem;
+}
+
+.donut__center span {
+  color: var(--color-gray-b);
+  font-size: 0.75rem;
+}
+
+.donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.donut-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.donut-legend b {
+  margin-left: auto;
+  padding-left: 1rem;
+  color: var(--color-titulos);
+}
+
+/* Barras horizontales */
+.hbar {
+  margin-bottom: 0.85rem;
+}
+
+.hbar__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.hbar__top b {
+  color: var(--color-titulos);
+  white-space: nowrap;
+}
+
+.hbar__track {
+  height: 0.6rem;
+  border-radius: 999px;
+  background-color: var(--color-neutral);
+  overflow: hidden;
+}
+
+.hbar__fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.badge--estado {
+  color: var(--color-white);
+}
+
+@media (max-width: 900px) {
+  .panel,
+  .panel--two-thirds,
+  .panel--third {
+    grid-column: span 12;
+  }
+}
