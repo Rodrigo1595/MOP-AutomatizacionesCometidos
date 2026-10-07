@@ -30,6 +30,8 @@ services:
       PORT: "3000"
       DB_HOST: postgres
       CHATBOT_URL: "http://chatbot:3001"
+      # n8n comparte la red de vpn-connector, por eso el host es ese servicio.
+      N8N_WEBHOOK_URL: "http://vpn-connector:5678/webhook/subir-cometidos"
     depends_on:
       - postgres
     ports:
@@ -92,14 +94,34 @@ services:
       # -- hay que declarar explícitamente las carpetas que sí queremos
       # permitir (los volúmenes montados más abajo).
       N8N_RESTRICT_FILE_ACCESS_TO: "/scripts;/pdfs"
+      # Execute Command viene deshabilitado en n8n 2.x. Se habilita porque el
+      # workflow "Subir cometidos" ejecuta /scripts/cometido-completo.js
+      # (Playwright). RIESGO ASUMIDO por el lider del equipo (2026-10-07, para
+      # la demo): n8n esta expuesto a internet y hoy solo lo protegen el Managed
+      # Challenge de Cloudflare + su login. PENDIENTE endurecer despues de la
+      # demo (Cloudflare Access / regla por IP, o un ejecutor aparte).
+      NODES_EXCLUDE: "[]"
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
       PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: "/usr/bin/chromium-browser"
     volumes:
       - n8n_data:/home/node/.n8n
-      - ./n8n-workflows/scripts:/scripts
-      - ./n8n-workflows/pdfs:/pdfs
+      # /scripts y /workflows vienen DENTRO de la imagen (el deploy solo copia
+      # docker-compose.yml al servidor, no el codigo): ver Dockerfile.n8n.
+      - pdfs_data:/pdfs
     restart: unless-stopped
     mem_limit: 2048m
+
+  legacy-mocks:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/legacy-mocks:latest
+    build: ./legacy-mocks
+    container_name: legacy-mocks
+    # Clones de RRHH/SSD/Firmador sobre los que corre la automatizacion
+    # mientras no haya acceso a los sistemas reales. n8n llega por la red
+    # de Docker (http://legacy-mocks); el puerto local es solo para depurar.
+    ports:
+      - "127.0.0.1:8090:80"
+    restart: unless-stopped
+    mem_limit: 64m
 
   chatbot:
     image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/chatbot:latest
@@ -120,4 +142,5 @@ services:
 volumes:
   postgres_data:
   n8n_data:
+  pdfs_data:
   ollama_data:

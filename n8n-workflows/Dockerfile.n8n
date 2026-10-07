@@ -23,6 +23,11 @@ ENV N8N_USER_FOLDER=/home/node/.n8n
 
 RUN mkdir -p /home/node/.n8n && chown -R node:node /home/node
 
+# Scripts de Playwright y workflows de n8n dentro de la imagen: el deploy a
+# produccion solo copia docker-compose.yml al servidor, asi que no se pueden
+# montar desde el repo.
+COPY scripts /scripts
+COPY workflows /workflows
 COPY entrypoint-n8n.sh /usr/local/bin/entrypoint-n8n.sh
 RUN chmod +x /usr/local/bin/entrypoint-n8n.sh
 

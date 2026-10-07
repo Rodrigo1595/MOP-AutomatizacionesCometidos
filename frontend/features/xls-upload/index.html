@@ -98,11 +98,40 @@
 
         <div class="uploader__footer">
           <button type="button" class="btn btn--primary" :disabled="!canSave || saving" @click="save()">
-            <span x-show="!saving">Guardar</span>
+            <span x-show="!saving">Guardar e iniciar automatización</span>
             <span x-show="saving" x-cloak>Guardando...</span>
           </button>
-          <p class="uploader__saved" x-show="saved" x-cloak>Archivo guardado correctamente. Automatización iniciada en n8n.</p>
           <p class="uploader__error" x-show="saveError" x-cloak x-text="saveError"></p>
+        </div>
+
+        <div class="run" x-show="run" x-cloak>
+          <div class="run__head">
+            <span class="run__dot" :class="'run__dot--' + (run && run.estado)" aria-hidden="true"></span>
+            <strong x-text="run ? 'Ejecución #' + run.id + ': ' + runLabel() : ''"></strong>
+          </div>
+          <p class="run__hint" x-show="runActive">
+            El archivo se validó y n8n inició el proceso. Puedes observarlo en vivo en el monitor y en las ejecuciones de n8n.
+          </p>
+          <p class="uploader__error" x-show="run && run.error" x-text="run && run.error"></p>
+          <div class="run__links">
+            <a class="btn btn--ghost" :href="links.monitor" target="_blank" rel="noopener">Abrir monitor</a>
+            <a class="btn btn--ghost" :href="links.n8n" target="_blank" rel="noopener">Abrir ejecuciones de n8n</a>
+            <a class="btn btn--ghost" href="../dashboard/index.html">Ver dashboard</a>
+          </div>
+          <table class="run__table" x-show="run && run.filas.length">
+            <thead><tr><th>Funcionario</th><th>N° proceso</th><th>N° cometido</th><th>N° expediente</th><th>Resultado</th></tr></thead>
+            <tbody>
+              <template x-for="f in (run ? run.filas : [])" :key="f.numero_cometido || f.rut">
+                <tr>
+                  <td x-text="f.solicitante || f.rut"></td>
+                  <td x-text="f.numero_proceso || '-'"></td>
+                  <td x-text="f.numero_cometido || '-'"></td>
+                  <td x-text="f.numero_expediente || '-'"></td>
+                  <td :class="f.estado === 'excepcion' ? 'run__bad' : 'run__good'" x-text="f.estado === 'excepcion' ? (f.excepcion || 'Con excepción') : 'En flujo de firma'"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
         </div>
       </section>
     </main>

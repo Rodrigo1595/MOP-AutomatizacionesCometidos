@@ -1,10 +1,22 @@
-// Placeholder minimo hasta que EP-04 (Backend/API/Auth) tenga codigo real.
-// Reemplazar por la app definitiva sin tocar el docker-compose.yml raiz
-// (misma imagen node:20-alpine, mismo CMD/puerto).
+// Backend minimo del sistema de Cometidos (EP-04 acotado para la demo).
+// Hace cuatro cosas, sin framework ni auth todavia:
+//   1. Recibe el archivo subido desde el frontend y lo reenvia a n8n por la
+//      red interna (el navegador NO llama a n8n: n8n.<dominio> esta detras de
+//      un Managed Challenge de Cloudflare que bloquea fetch() desde JS).
+//   2. Recibe de n8n (puerto interno 3002, NO publicado) el resultado de cada
+//      ejecucion y lo guarda en PostgreSQL.
+//   3. Entrega los cometidos para el dashboard de KPIs (GET /api/kpis).
+//   4. Responde GET /api/cometidos/:id al chatbot (contrato en
+//      docs/chatbot-api.md), primero desde la BD y luego desde el mock.
+// Pendiente (EP-04 completo): autenticacion JWT, usuarios en BD, roles.
 const http = require('http');
+const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 3000;
+const INTERNAL_PORT = process.env.INTERNAL_PORT || 3002;
 const CHATBOT_URL = process.env.CHATBOT_URL || 'http://chatbot:3001';
+const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL || 'http://vpn-connector:5678/webhook/subir-cometidos';
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 // El frontend (app.simple-cometidos-mop.cl) y el backend (api.) son
 // subdominios distintos -> origenes distintos para CORS. Se permite la
@@ -12,17 +24,135 @@ const CHATBOT_URL = process.env.CHATBOT_URL || 'http://chatbot:3001';
 const ALLOWED_ORIGINS = [
   'https://app.simple-cometidos-mop.cl',
   'http://localhost:8080',
+  'http://127.0.0.1:8080',
 ];
 
-// Mock de GET /api/cometidos/:id para que el chatbot (EP-08) pueda
-// desarrollarse sin esperar a EP-04. Contrato documentado en
-// docs/chatbot-api.md -- Evelyn reemplaza esto por la consulta real a
-// Postgres manteniendo la misma forma de respuesta.
+// Mock heredado de EP-08: sigue respondiendo estos 3 IDs si no estan en la BD.
 const COMETIDOS_MOCK = {
   '123': { id: '123', estado: 'en_revision', fecha_actualizacion: '2026-10-01', solicitante: 'Juan Pérez' },
   '456': { id: '456', estado: 'aprobado', fecha_actualizacion: '2026-09-28', solicitante: 'María González' },
   '789': { id: '789', estado: 'rechazado', fecha_actualizacion: '2026-09-20', solicitante: 'Pedro Soto' },
 };
+
+const pool = new Pool({
+  host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT || 5432),
+  // Si DB_NAME/DB_USER vienen vacios, el contenedor postgres usa sus defaults ('postgres').
+  database: process.env.DB_NAME || 'postgres',
+  user: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD,
+  max: 5,
+});
+pool.on('error', (err) => console.error('Error en el pool de PostgreSQL:', err.message));
+
+// --- Base de datos -------------------------------------------------------
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS ejecuciones (
+    id          SERIAL PRIMARY KEY,
+    archivo     TEXT,
+    estado      TEXT NOT NULL DEFAULT 'en_proceso',
+    creada      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    terminada   TIMESTAMPTZ,
+    duracion_ms INTEGER,
+    error       TEXT
+  );
+  CREATE TABLE IF NOT EXISTS cometidos (
+    id                SERIAL PRIMARY KEY,
+    ejecucion_id      INTEGER REFERENCES ejecuciones(id) ON DELETE SET NULL,
+    origen            TEXT NOT NULL,
+    fecha             TIMESTAMPTZ NOT NULL,
+    rut               TEXT,
+    solicitante       TEXT,
+    unidad            TEXT,
+    numero_proceso    TEXT,
+    numero_cometido   TEXT,
+    numero_expediente TEXT,
+    estado            TEXT NOT NULL,
+    monto             INTEGER,
+    min_rrhh          REAL,
+    min_ssd           REAL,
+    min_firma         REAL,
+    min_total         REAL,
+    excepcion         TEXT
+  );
+  CREATE INDEX IF NOT EXISTS cometidos_fecha_idx ON cometidos (fecha);
+  CREATE INDEX IF NOT EXISTS cometidos_numero_idx ON cometidos (numero_cometido);
+`;
+
+// RNG determinista (mulberry32): el historial de ejemplo es el mismo en cada
+// base nueva, y asi la demo es reproducible.
+function seededRandom(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const TIPOS_EXCEPCION = [
+  'Datos del funcionario no coinciden (RRHH)',
+  'Centro de costo inválido (SSD)',
+  'Monto excede tope de viático',
+  'Error de firma digital (Firmador)',
+  'Fechas de comisión inconsistentes',
+];
+
+// Historial de ejemplo para que el dashboard tenga contexto: las ejecuciones
+// reales de n8n se suman a esto y se distinguen por la columna `origen`.
+async function sembrarEjemplo() {
+  const { rows } = await pool.query("SELECT count(*)::int AS n FROM cometidos WHERE origen = 'ejemplo'");
+  if (rows[0].n > 0) return;
+
+  const rnd = seededRandom(20261013);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const unidades = ['Vialidad', 'Obras Hidráulicas', 'Arquitectura', 'Gabinete Ministro', 'Aeropuertos', 'Finanzas'];
+  const nombres = ['Juan Pérez', 'María González', 'Pedro Soto', 'Valentina Muñoz', 'Diego Contreras', 'Francisca Núñez', 'Camila Rojas', 'Andrés Vidal'];
+  const now = Date.now();
+
+  for (let i = 0; i < 320; i++) {
+    // Mas actividad reciente: rnd^1.4 sesga hacia 0 dias de antiguedad.
+    const dias = Math.floor(Math.pow(rnd(), 1.4) * 180);
+    const r = rnd();
+    let estado = 'firmado';
+    if (dias < 4 && r < 0.6) estado = 'en_proceso';
+    else if (r > 0.97) estado = 'rechazado';
+    else if (r > 0.88) estado = 'excepcion';
+    else if (r > 0.82) estado = 'en_revision';
+
+    const rrhh = 2 + rnd() * 4, ssd = 3 + rnd() * 6, firma = 1 + rnd() * 3;
+    await pool.query(
+      `INSERT INTO cometidos (origen, fecha, solicitante, unidad, numero_cometido, estado, monto,
+                              min_rrhh, min_ssd, min_firma, min_total, excepcion)
+       VALUES ('ejemplo', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        new Date(now - dias * 86400000 - rnd() * 86400000),
+        pick(nombres), pick(unidades), String(1000 + i), estado,
+        Math.round(40 + rnd() * 460) * 1000,
+        rrhh, ssd, firma, rrhh + ssd + firma,
+        estado === 'excepcion' || estado === 'rechazado' ? pick(TIPOS_EXCEPCION) : null,
+      ]
+    );
+  }
+  console.log('BD: historial de ejemplo sembrado (320 cometidos).');
+}
+
+async function iniciarBd() {
+  for (let intento = 1; ; intento++) {
+    try {
+      await pool.query(SCHEMA);
+      await sembrarEjemplo();
+      console.log('BD lista.');
+      return;
+    } catch (err) {
+      console.error(`BD no disponible (intento ${intento}): ${err.message}`);
+      await new Promise((r) => setTimeout(r, Math.min(intento * 2000, 10000)));
+    }
+  }
+}
+
+// --- Utilidades HTTP -----------------------------------------------------
 
 function setCors(req, res) {
   const origin = req.headers.origin;
@@ -34,6 +164,27 @@ function setCors(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
+function json(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(data));
+}
+
+function leerJson(req, limite = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > limite) { reject(new Error('Body demasiado grande')); req.destroy(); }
+    });
+    req.on('end', () => {
+      try { resolve(body ? JSON.parse(body) : {}); } catch (err) { reject(err); }
+    });
+    req.on('error', reject);
+  });
+}
+
+// --- Handlers ------------------------------------------------------------
+
 async function proxyChat(req, res) {
   let body = '';
   req.on('data', (chunk) => { body += chunk; });
@@ -44,54 +195,199 @@ async function proxyChat(req, res) {
         headers: { 'Content-Type': 'application/json' },
         body,
       });
-      const data = await chatbotRes.text();
       res.writeHead(chatbotRes.status, { 'Content-Type': 'application/json' });
-      res.end(data);
+      res.end(await chatbotRes.text());
     } catch (err) {
       console.error('Error al reenviar a chatbot:', err);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'El asistente no está disponible, intenta de nuevo.' }));
+      json(res, 502, { error: 'El asistente no está disponible, intenta de nuevo.' });
     }
   });
 }
 
-const server = http.createServer((req, res) => {
-  setCors(req, res);
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok' }));
-    return;
-  }
-
-  if (req.url === '/api/chat' && req.method === 'POST') {
-    proxyChat(req, res);
-    return;
-  }
-
-  const cometidoMatch = req.url.match(/^\/api\/cometidos\/([^/]+)$/);
-  if (cometidoMatch) {
-    const cometido = COMETIDOS_MOCK[cometidoMatch[1]];
-    if (!cometido) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Cometido no encontrado' }));
-      return;
+async function getCometido(res, id) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT numero_cometido, estado, fecha, solicitante FROM cometidos
+       WHERE numero_cometido = $1 ORDER BY origen = 'n8n' DESC, fecha DESC LIMIT 1`,
+      [id]
+    );
+    if (rows[0]) {
+      const c = rows[0];
+      return json(res, 200, {
+        id: c.numero_cometido,
+        estado: c.estado,
+        fecha_actualizacion: c.fecha.toISOString().slice(0, 10),
+        solicitante: c.solicitante,
+      });
     }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(cometido));
-    return;
+  } catch (err) {
+    console.error('Consulta de cometido fallo, uso el mock:', err.message);
+  }
+  const mock = COMETIDOS_MOCK[id];
+  if (!mock) return json(res, 404, { error: 'Cometido no encontrado' });
+  json(res, 200, mock);
+}
+
+async function getKpis(res, url) {
+  const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 180, 1), 365);
+  // Se entregan las filas del periodo (el frontend calcula los indicadores): son
+  // pocas centenas y asi el calculo del dashboard queda en un solo lugar.
+  const { rows } = await pool.query(
+    `SELECT id, origen, fecha, solicitante, unidad, numero_cometido, estado, monto,
+            min_rrhh, min_ssd, min_firma, min_total, excepcion
+     FROM cometidos WHERE fecha >= now() - ($1 || ' days')::interval
+     ORDER BY fecha DESC LIMIT 2000`,
+    [String(days * 2)] // doble ventana: periodo actual + anterior (para las variaciones)
+  );
+  json(res, 200, {
+    generado: new Date().toISOString(),
+    reales: rows.filter((r) => r.origen === 'n8n').length,
+    cometidos: rows,
+  });
+}
+
+// POST /api/subir-cometidos?nombre=archivo.csv
+// Crea la ejecucion y reenvia el multipart tal cual a n8n (sin parsearlo).
+async function subirCometidos(req, res, url) {
+  const largo = Number(req.headers['content-length'] || 0);
+  if (!largo || largo > MAX_UPLOAD_BYTES) {
+    req.resume();
+    return json(res, largo ? 413 : 411, { error: 'Archivo vacío o excede el máximo de 10MB.' });
   }
 
-  res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Backend MOP Cometidos - placeholder (EP-04 pendiente)');
+  const nombre = (url.searchParams.get('nombre') || 'archivo').slice(0, 200);
+  let ejecucionId;
+  try {
+    const { rows } = await pool.query('INSERT INTO ejecuciones (archivo) VALUES ($1) RETURNING id', [nombre]);
+    ejecucionId = rows[0].id;
+  } catch (err) {
+    console.error('No se pudo crear la ejecucion:', err.message);
+    req.resume();
+    return json(res, 503, { error: 'Base de datos no disponible.' });
+  }
+
+  const destino = new URL(N8N_WEBHOOK_URL);
+  destino.searchParams.set('ejecucion', ejecucionId);
+
+  const falla = async (mensaje, err) => {
+    console.error(`Reenvio a n8n fallo (ejecucion ${ejecucionId}):`, err ? err.message : mensaje);
+    await pool.query("UPDATE ejecuciones SET estado = 'error', terminada = now(), error = $2 WHERE id = $1", [ejecucionId, mensaje]).catch(() => {});
+    if (!res.headersSent) json(res, 502, { error: 'No se pudo iniciar la automatización en n8n.', ejecucionId });
+  };
+
+  const proxyReq = http.request(
+    destino,
+    { method: 'POST', headers: { 'Content-Type': req.headers['content-type'], 'Content-Length': largo }, timeout: 15000 },
+    (proxyRes) => {
+      proxyRes.resume();
+      if (proxyRes.statusCode >= 200 && proxyRes.statusCode < 300) {
+        json(res, 202, { ejecucionId, estado: 'en_proceso' });
+      } else {
+        falla(`n8n respondió ${proxyRes.statusCode} (¿workflow publicado y activo?)`);
+      }
+    }
+  );
+  proxyReq.on('timeout', () => proxyReq.destroy(new Error('timeout')));
+  proxyReq.on('error', (err) => falla('No se pudo conectar con n8n.', err));
+  req.pipe(proxyReq);
+}
+
+async function getEjecucion(res, id) {
+  const ej = await pool.query('SELECT * FROM ejecuciones WHERE id = $1', [id]);
+  if (!ej.rows[0]) return json(res, 404, { error: 'Ejecución no encontrada' });
+  const filas = await pool.query(
+    `SELECT rut, solicitante, numero_proceso, numero_cometido, numero_expediente, estado, excepcion
+     FROM cometidos WHERE ejecucion_id = $1 ORDER BY id`,
+    [id]
+  );
+  json(res, 200, { ...ej.rows[0], filas: filas.rows });
+}
+
+// POST /internal/ejecuciones/:id/resultado  (solo red interna, puerto 3002)
+// Cuerpo: { ok, duracionMs, error?, resultado: <stdout JSON de cometido-completo.js> }
+async function guardarResultado(req, res, id) {
+  const data = await leerJson(req);
+  const r = data.resultado || {};
+  const filas = Array.isArray(r.filas) ? r.filas : r.modo === 'single' ? [r] : [];
+  const duracionMs = Number(data.duracionMs) || null;
+  const minPorFila = duracionMs && filas.length ? duracionMs / 60000 / filas.length : null;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ej = await client.query('SELECT id FROM ejecuciones WHERE id = $1', [id]);
+    if (!ej.rows[0]) { await client.query('ROLLBACK'); return json(res, 404, { error: 'Ejecución no encontrada' }); }
+
+    for (const f of filas) {
+      await client.query(
+        `INSERT INTO cometidos (ejecucion_id, origen, fecha, rut, solicitante, unidad, numero_proceso,
+                                numero_cometido, numero_expediente, estado, min_total, excepcion)
+         VALUES ($1, 'n8n', now(), $2, $3, 'Vialidad Valparaíso', $4, $5, $6, $7, $8, $9)`,
+        [
+          id, f.rut || null, f.nombre || null, f.numeroProceso || null, f.numeroCometido || null,
+          f.numeroExpediente || null, f.ok ? 'en_firma' : 'excepcion', minPorFila,
+          f.ok ? null : (f.error || 'Error no especificado').slice(0, 300),
+        ]
+      );
+    }
+
+    const exitoso = data.ok !== false && filas.length > 0 && filas.every((f) => f.ok);
+    const errorGlobal = exitoso ? null : (data.error || r.error || (filas.find((f) => !f.ok) || {}).error || 'La automatización terminó con errores.');
+    await client.query(
+      'UPDATE ejecuciones SET estado = $2, terminada = now(), duracion_ms = $3, error = $4 WHERE id = $1',
+      [id, exitoso ? 'terminada' : 'con_errores', duracionMs, errorGlobal && errorGlobal.slice(0, 500)]
+    );
+    await client.query('COMMIT');
+    json(res, 200, { ok: true, filas: filas.length });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// --- Servidores ----------------------------------------------------------
+
+const publico = http.createServer(async (req, res) => {
+  setCors(req, res);
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+
+  const url = new URL(req.url, 'http://localhost');
+  try {
+    if (url.pathname === '/health') return json(res, 200, { status: 'ok' });
+    if (url.pathname === '/api/chat' && req.method === 'POST') return proxyChat(req, res);
+    if (url.pathname === '/api/subir-cometidos' && req.method === 'POST') return await subirCometidos(req, res, url);
+    if (url.pathname === '/api/kpis' && req.method === 'GET') return await getKpis(res, url);
+
+    const ej = url.pathname.match(/^\/api\/ejecuciones\/(\d+)$/);
+    if (ej && req.method === 'GET') return await getEjecucion(res, Number(ej[1]));
+
+    const cometido = url.pathname.match(/^\/api\/cometidos\/([^/]+)$/);
+    if (cometido && req.method === 'GET') return await getCometido(res, decodeURIComponent(cometido[1]));
+
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Backend MOP Cometidos');
+  } catch (err) {
+    console.error(`Error en ${req.method} ${url.pathname}:`, err);
+    if (!res.headersSent) json(res, 500, { error: 'Error interno del servidor.' });
+  }
 });
 
-server.listen(PORT, () => {
-  console.log(`Backend placeholder escuchando en :${PORT}`);
+// Puerto interno: lo usa n8n por la red de Docker. No esta en `ports:` del
+// compose, asi que no es alcanzable desde internet ni desde el Tunnel.
+const interno = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const m = url.pathname.match(/^\/internal\/ejecuciones\/(\d+)\/resultado$/);
+  try {
+    if (m && req.method === 'POST') return await guardarResultado(req, res, Number(m[1]));
+    json(res, 404, { error: 'Not found' });
+  } catch (err) {
+    console.error('Error en callback interno:', err);
+    if (!res.headersSent) json(res, 500, { error: 'Error interno del servidor.' });
+  }
 });
+
+publico.listen(PORT, () => console.log(`Backend escuchando en :${PORT} (interno :${INTERNAL_PORT})`));
+interno.listen(INTERNAL_PORT);
+iniciarBd();
