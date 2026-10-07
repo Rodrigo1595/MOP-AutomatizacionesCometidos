@@ -1,6 +1,6 @@
 # API del chatbot (EP-08)
 
-Alcance confirmado (2026-10-05): el chatbot responde consultas de **estado de cometidos**, **saluda**, explica **qué es un cometido** y **el flujo operativo** (sin detalles técnicos/infraestructura), indica cuando preguntan por **KPIs** que esa función aún no está disponible, y rechaza amablemente cualquier intento de sonsacarle detalles técnicos del sistema. Fuera de eso, responde que solo puede ayudar con consultas de cometidos.
+Alcance confirmado (2026-10-05): el chatbot responde consultas de **estado de cometidos**, **saluda**, explica **qué es un cometido** y **el flujo operativo** (sin detalles técnicos/infraestructura), cuando preguntan por **KPIs** los deriva a la sección Dashboard KPIs (que hoy muestra datos de ejemplo) sin dar cifras, y rechaza amablemente cualquier intento de sonsacarle detalles técnicos del sistema. Fuera de eso, responde que solo puede ayudar con consultas de cometidos.
 
 **Nota de diseño — por qué casi nada de esto usa el LLM para decidir qué responder**: se probaron dos enfoques con `llama3.2:3b` (extracción del ID de cometido en modo JSON, y explicar el flujo operativo con un system prompt que prohibía agregar detalles) y en ambos casos el modelo de 3B terminó inventando contenido que nunca se le dio — un ID equivocado en el primer caso, pasos de proceso inventados en el segundo (con detalles de formulario, firma digital, etc. que no existen en el texto real) — incluso bajando `temperature` a 0. Para un sistema de gobierno no es aceptable el riesgo de que el bot invente información sobre el proceso real.
 
@@ -60,4 +60,4 @@ curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' \
 
 - Autenticación/autorización (quién puede consultar qué cometido) — depende de que EP-04 tenga el módulo de auth.
 - Historial de conversación (hoy cada mensaje es independiente, sin memoria de turnos previos).
-- Consultas de KPIs reales (hoy solo responde que no está disponible).
+- Consultas de KPIs reales (hoy solo deriva al Dashboard KPIs, sin dar cifras).
