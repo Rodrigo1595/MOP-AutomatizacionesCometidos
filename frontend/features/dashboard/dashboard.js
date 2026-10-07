@@ -1,14 +1,15 @@
 /**
- * Dashboard de KPIs (maqueta funcional, EP-07).
- * Genera cometidos de ejemplo con un RNG con semilla fija (los números son
- * los mismos en cada carga, útil para una demo) y calcula todos los
- * indicadores sobre el período elegido. Al integrar el backend, reemplazar
- * generarCometidos() por un fetch a la API; el resto del cálculo se mantiene.
+ * Dashboard de KPIs (EP-07).
+ * Lee los cometidos de GET /api/kpis (historial de ejemplo + ejecuciones reales
+ * de n8n, distinguidos por `origen`) y calcula los indicadores sobre el período
+ * elegido. Si el backend no responde, cae a un historial de ejemplo local
+ * generado con un RNG de semilla fija y lo avisa en pantalla.
  */
 const DAY_MS = 86400000;
 
 const ESTADOS = {
   firmado: { label: "Firmado", color: "#2D717C" },
+  en_firma: { label: "En flujo de firma", color: "#8A5CD6" },
   en_proceso: { label: "En proceso", color: "#006FB3" },
   en_revision: { label: "En revisión", color: "#FFA11B" },
   excepcion: { label: "Con excepción", color: "#FE6565" },
@@ -65,11 +66,23 @@ function generarCometidos() {
       minRrhh: rrhh,
       minSsd: ssd,
       minFirma: firma,
+      minTotal: rrhh + ssd + firma,
+      origen: "ejemplo",
       excepcion: estado === "excepcion" || estado === "rechazado" ? pick(TIPOS_EXCEPCION) : null,
     });
   }
   return lista.sort((a, b) => b.fecha - a.fecha);
 }
+
+// Mismo origen del backend: local -> :3000, producción -> api.<dominio>.
+function apiBase() {
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    return "http://localhost:3000";
+  }
+  return `${location.protocol}//${location.hostname.replace(/^app\./, "api.")}`;
+}
+
+const REFRESH_MS = 10000;
 
 const fmtInt = (n) => Math.round(n).toLocaleString("es-CL");
 const fmtDate = (d) => d.toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit" });
@@ -79,6 +92,10 @@ function dashboardPage() {
   return {
     estados: ESTADOS,
     all: [],
+    source: "cargando", // "api" | "local"
+    reales: 0,
+    updatedAt: "",
+    refreshTimer: null,
     rangeDays: 90,
     ranges: [
       { value: 30, label: "Últimos 30 días" },
@@ -87,8 +104,41 @@ function dashboardPage() {
     ],
     now: Date.now(),
 
-    init() {
-      this.all = generarCometidos();
+    async init() {
+      await this.load();
+      this.refreshTimer = setInterval(() => this.load(), REFRESH_MS);
+    },
+
+    async load() {
+      try {
+        const res = await fetch(`${apiBase()}/api/kpis?days=180`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        this.all = data.cometidos.map((c) => ({
+          id: c.numero_cometido || c.id,
+          fecha: new Date(c.fecha),
+          solicitante: c.solicitante || "-",
+          unidad: c.unidad || "-",
+          estado: c.estado,
+          monto: c.monto || 0,
+          minRrhh: c.min_rrhh,
+          minSsd: c.min_ssd,
+          minFirma: c.min_firma,
+          minTotal: c.min_total,
+          excepcion: c.excepcion,
+          origen: c.origen,
+        }));
+        this.reales = data.reales;
+        this.source = "api";
+      } catch (err) {
+        if (this.source !== "api") {
+          this.all = generarCometidos();
+          this.reales = 0;
+          this.source = "local";
+        }
+      }
+      this.now = Date.now();
+      this.updatedAt = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     },
 
     get rows() {
@@ -105,11 +155,10 @@ function dashboardPage() {
     kpisOf(list) {
       const total = list.length;
       const terminados = list.filter((c) => c.estado !== "en_proceso");
-      const firmados = list.filter((c) => c.estado === "firmado").length;
+      const firmados = list.filter((c) => c.estado === "firmado" || c.estado === "en_firma").length;
       const conExc = list.filter((c) => c.estado === "excepcion" || c.estado === "rechazado").length;
-      const mins = list.length
-        ? list.reduce((s, c) => s + c.minRrhh + c.minSsd + c.minFirma, 0) / list.length
-        : 0;
+      const conTiempo = list.filter((c) => c.minTotal != null);
+      const mins = conTiempo.length ? conTiempo.reduce((s, c) => s + c.minTotal, 0) / conTiempo.length : 0;
       return {
         total,
         exito: terminados.length ? (firmados / terminados.length) * 100 : 0,
@@ -150,7 +199,7 @@ function dashboardPage() {
       this.rows.forEach((c) => {
         const i = Math.min(n - 1, Math.floor((c.fecha.getTime() - start) / size));
         out[i].total++;
-        if (c.estado === "firmado") out[i].ok++;
+        if (c.estado === "firmado" || c.estado === "en_firma") out[i].ok++;
         if (c.estado === "excepcion" || c.estado === "rechazado") out[i].exc++;
       });
       return out;
@@ -191,8 +240,12 @@ function dashboardPage() {
 
     // --- tiempo por etapa ----------------------------------------------
     get porEtapa() {
-      const n = this.rows.length || 1;
-      const sum = (k) => this.rows.reduce((s, c) => s + c[k], 0) / n;
+      // Las ejecuciones reales de n8n no desglosan el tiempo por sistema: se promedia
+      // solo sobre los cometidos que sí lo tienen.
+      const sum = (k) => {
+        const con = this.rows.filter((c) => c[k] != null);
+        return con.length ? con.reduce((s, c) => s + c[k], 0) / con.length : 0;
+      };
       const etapas = [
         { label: "RRHH", min: sum("minRrhh"), color: "#006FB3" },
         { label: "SSD", min: sum("minSsd"), color: "#2D717C" },

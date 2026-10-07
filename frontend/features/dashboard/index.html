@@ -21,8 +21,13 @@
 
         <div class="page-head">
           <div>
-            <h1 class="page-head__title">Dashboard de KPIs <span class="demo-tag">Maqueta</span></h1>
-            <p class="page-head__subtitle">Indicadores clave de los cometidos procesados. Datos de ejemplo.</p>
+            <h1 class="page-head__title">Dashboard de KPIs</h1>
+            <p class="page-head__subtitle">
+              Indicadores clave de los cometidos procesados.
+              <span x-show="source === 'api'" x-cloak>Historial de ejemplo más <strong x-text="reales"></strong> cometido(s) procesado(s) por la automatización.</span>
+              <span x-show="source === 'local'" x-cloak>Sin conexión con el backend: se muestran solo datos de ejemplo.</span>
+              <span x-show="updatedAt" x-cloak>Actualizado <span x-text="updatedAt"></span>.</span>
+            </p>
           </div>
           <div class="page-head__actions">
             <select class="select" x-model.number="rangeDays" aria-label="Período">
