@@ -2,24 +2,96 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>Sistema de Seguimiento de Documentos</title>
-  <style>
-    body { font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 6rem auto; padding: 0 1rem; color: #15418c; text-align: center; }
-    .placeholder { border: 2px dashed #9ca3af; border-radius: 0.5rem; padding: 2rem; color: #6b7280; }
-    button { margin-top: 1.5rem; background: #15418c; color: #fff; border: none; padding: 0.4rem 1.2rem; font-size: 0.85rem; cursor: pointer; }
-  </style>
+  <title>Menu Oficina de Partes</title>
+  <link rel="stylesheet" href="ssd-shell.css" />
 </head>
 <body>
-  <div class="placeholder">
-    <p><strong>PLACEHOLDER — pantalla posterior al login de SSD</strong></p>
-    <p>No se ha capturado aún. Reemplazar cuando se sepa qué muestra el sistema después de autenticarse.</p>
+  <div class="topbar">
+    <div class="topbar-left">
+      <strong>Dirección de Vialidad</strong>
+      <span>Sistema de Seguimiento de Documentos</span>
+    </div>
+    <div class="topbar-right">
+      <div><span class="label">Usuario:</span><span id="usuarioNombre"></span></div>
+      <div><span class="label">Unidad:</span>OF_PARTES_DRV V</div>
+      <div><span class="label">Región:</span>V REGION DE VALPARAISO</div>
+    </div>
   </div>
-  <button id="logout" type="button">Cerrar sesión</button>
-  <script>
-    document.getElementById("logout").addEventListener("click", () => {
-      localStorage.removeItem("ssd_mock_user");
-      window.location.href = "index.html";
-    });
-  </script>
+
+  <nav class="ssd-nav">
+    <div class="nav-item" id="entradaToggle">Entrada
+      <div class="nav-dropdown" id="entradaDropdown">
+        <a href="#" data-noop>Ingreso</a>
+        <a href="crear-documento.html">Crear Nuevos Documentos</a>
+        <a href="#" data-noop>Derivar</a>
+        <a href="#" data-noop>ReAsignar Derivaciones</a>
+        <a href="#" data-noop>Scannear Documentos</a>
+      </div>
+    </div>
+    <div class="nav-item" data-noop>Salida</div>
+    <div class="nav-item" data-noop>Mantención</div>
+    <div class="nav-item" data-noop>Consulta</div>
+    <div class="nav-item" data-noop>Informes</div>
+    <div class="nav-item" data-noop>Ayuda</div>
+    <div class="nav-item" id="salirLink">Salir</div>
+  </nav>
+
+  <div class="banner">
+    Si tiene problemas con los tipos de documentos, por favor comunicarse con el oficial de
+    partes de nivel central de su servicio, presentando la inquietud.
+  </div>
+
+  <div class="content-grid">
+    <div>
+      <div class="section-title">Novedades</div>
+      <div class="section-body">
+        <h3>CIRCULAR DEL SUBSECRETARIO INSTRUYE CREACIÓN DE NUEVAS SERIES DOCUMENTALES DE PERSONAL DESDE EL 1 DE ENERO</h3>
+        <p>
+          En relación con la implementación del Sistema de Información y Control de la
+          Administración del Estado, SIAPER por parte de la Contraloría General de la República,
+          conforme a la instrucción emanada por Resolución N° 908 de 01 de Agosto de 2011 del
+          Organismo Fiscalizador, se han creado en el Sistema de Seguimientos de Documentos dos
+          nuevas Series Documentales Oficiales, Decreto Exento de Personal y Resolución Exenta de
+          Personal.
+        </p>
+        <p>
+          La numeración de estos nuevos Documentos Oficiales de Personal, será realizada en la
+          actual plataforma del Sistema de Seguimiento de Documentos SSD, de la misma forma en
+          que se numeran todos los documentos Oficiales de esta Secretaría de Estado.
+        </p>
+      </div>
+    </div>
+    <div>
+      <div class="section-title">Información de Importancia</div>
+      <div class="section-body">
+        <p>
+          <a href="#" data-noop><strong>Eliminación de Cookies y Archivos Temporales de Internet:</strong></a>
+        </p>
+        <p>
+          Esta acción libera las páginas Web que se almacenan por defecto en la memoria del PC.
+          Su eliminación permite la actualización de las mismas para recargar cualquier cambio
+          efectuado en el Sistema. Para llevar a cabo este procedimiento debe seleccionar:
+          <a href="#" data-noop>Descargar Manual</a>.
+        </p>
+        <p><a href="#" data-noop><strong>En caso de mensaje de saturación de Sistema:</strong></a></p>
+        <p>
+          El SSD trabaja con una cantidad importante de usuarios diarios, por este mismo motivo,
+          hay procesos que no terminan su labor por motivos de saturación enviando un código de
+          evento al usuario. Cuando esto suceda, el usuario debe reintentar el procedimiento para
+          que el Sistema se refresque y logre entregar el servicio requerido.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="placeholder-note">
+    Clon de desarrollo reconstruido desde capturas de pantalla (URL real:
+    <code>https://ssd.mop.gov.cl/frameset_op.asp</code>). El "Usuario" muestra el que se tipeó en
+    el login (<code>ssd_mock_user</code>), no el usuario real de la captura. Del menú "Entrada"
+    solo "Crear Nuevos Documentos" está implementado (ver más abajo); el resto queda como no-op
+    porque no se capturaron esas pantallas.
+  </div>
+
+  <script src="home.js"></script>
 </body>
 </html>

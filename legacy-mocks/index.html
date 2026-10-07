@@ -4,23 +4,103 @@
   <meta charset="UTF-8" />
   <title>Legacy mocks — RRHH / SSD / Firmador</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1rem; color: #1f2937; }
-    h1 { font-size: 1.25rem; }
-    ul { line-height: 2; }
-    .nota { background: #fef3c7; border: 1px solid #fde68a; padding: 0.75rem 1rem; border-radius: 0.5rem; margin-top: 2rem; font-size: 0.9rem; }
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 3rem auto; padding: 0 1rem; color: #1f2937; }
+    h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+    p.lead { color: #6b7280; margin-top: 0; }
+
+    .sistema {
+      border: 1px solid #e3e5ec;
+      border-radius: 0.5rem;
+      margin-bottom: 1.25rem;
+      overflow: hidden;
+    }
+    .sistema-header {
+      background: #f4f5f9;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sistema-header h2 { font-size: 1.05rem; margin: 0; }
+    .sistema-header a.entrada {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #fff;
+      background: #1a6fd9;
+      padding: 0.35rem 0.8rem;
+      border-radius: 0.3rem;
+      text-decoration: none;
+    }
+    .sistema-body { padding: 0.75rem 1.25rem 1.1rem; }
+    .sistema-body ul { margin: 0.4rem 0 0; padding-left: 1.2rem; line-height: 1.9; }
+    .sistema-body a { color: #15418c; }
+
+    .nota {
+      background: #fef3c7;
+      border: 1px solid #fde68a;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      margin-top: 2rem;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
   <h1>Legacy mocks — EP-02</h1>
-  <p>Clones de desarrollo de los sistemas que automatiza EP-02.</p>
-  <ul>
-    <li><a href="/rrhh/">RRHH</a></li>
-    <li><a href="/ssd/">SSD</a></li>
-    <li><a href="/firmador/">Firmador</a></li>
-  </ul>
+  <p class="lead">Clones de desarrollo de RRHH, SSD y Firmador para demos y para probar los scripts de Playwright sin depender de la VPN real. Ver <code>legacy-mocks/README.md</code> para el detalle de cada uno (qué está confirmado contra el HTML real y qué es suposición).</p>
+
+  <div class="sistema">
+    <div class="sistema-header">
+      <h2>Firmador</h2>
+      <a class="entrada" href="/firmador/">Entrar →</a>
+    </div>
+    <div class="sistema-body">
+      Login + flujo completo capturado con Playwright (no requiere VPN).
+      <ul>
+        <li><a href="/firmador/index.html">Login</a></li>
+        <li><a href="/firmador/home.html">Inicio</a></li>
+        <li><a href="/firmador/mis-expedientes.html">Mis Expedientes</a> (con modales Pasos/Comentarios/Ver Adjuntos/Bitácora)</li>
+        <li><a href="/firmador/bandeja-busqueda.html">Bandeja Búsqueda</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sistema">
+    <div class="sistema-header">
+      <h2>RRHH</h2>
+      <a class="entrada" href="/rrhh/">Entrar →</a>
+    </div>
+    <div class="sistema-body">
+      Login + flujo de creación de cometido, reconstruidos desde capturas (requiere VPN, no se pudo automatizar la captura).
+      <ul>
+        <li><a href="/rrhh/index.html">Login</a></li>
+        <li><a href="/rrhh/home.html">Inicio</a></li>
+        <li><a href="/rrhh/crear-cometido-individual.html">Viáticos → Crear Cometido Individual</a></li>
+        <li><a href="/rrhh/consulta-datos-funcionario.html">Consulta Datos Funcionario</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sistema">
+    <div class="sistema-header">
+      <h2>SSD</h2>
+      <a class="entrada" href="/ssd/">Entrar →</a>
+    </div>
+    <div class="sistema-body">
+      Login + selección de grupo, reconstruidos desde capturas (requiere VPN).
+      <ul>
+        <li><a href="/ssd/index.html">Login</a></li>
+        <li><a href="/ssd/seleccion-grupo.html">Selección de Grupo</a></li>
+        <li><a href="/ssd/home.html">Inicio (placeholder, falta capturar)</a></li>
+      </ul>
+    </div>
+  </div>
+
   <div class="nota">
-    Placeholder — reemplazar cada carpeta por la copia real una vez que haya
-    acceso a la VPN y credenciales. Ver <code>legacy-mocks/README.md</code>.
+    Esto es un clon de desarrollo, no el sistema real — pensado para demos y para que los scripts
+    de Playwright de EP-02 tengan algo estable contra qué correr. Lo marcado como "placeholder" en
+    cada README/página todavía no se ha visto en el sistema real.
   </div>
 </body>
 </html>

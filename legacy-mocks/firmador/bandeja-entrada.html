@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Firma MOP — Bandeja Entrada</title>
+  <link rel="stylesheet" href="shell.css" />
+</head>
+<body>
+  <div id="appShell" data-active="flujo"></div>
+
+  <main>
+    <h1 class="page-title">Bandeja Entrada</h1>
+    <p style="color: #9699a6; font-size: 0.85rem; margin-top: -0.75rem">Flujo/ Bandeja Entrada</p>
+
+    <div class="panel">
+      <div class="filters-bar">
+        <span>Filtros de Búsqueda</span>
+        <button class="icon-btn" title="Exportar" data-noop>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </button>
+      </div>
+      <div class="search-row">
+        <span>Búsqueda General:</span>
+        <input type="text" placeholder="" />
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>N° Expediente</th>
+            <th>Nombre</th>
+            <th>Descripción</th>
+            <th>Tipo Documento</th>
+            <th>Estado Expediente</th>
+            <th>Fecha Creación</th>
+            <th>Paso</th>
+            <th>Responsable Paso</th>
+            <th>Sistema Origen</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="bandejaEntradaBody"></tbody>
+      </table>
+    </div>
+
+    <div id="bitacoraInline"></div>
+
+    <div class="placeholder-note">
+      Clon de desarrollo reconstruido desde captura de pantalla (URL real:
+      <code>https://firmador.mop.gob.cl/Flujo/Bandeja_Entrada</code>). La fila "Resolución
+      Autoriza Propio Peculio" es un ejemplo genérico — la captura real mostraba el apellido de
+      un funcionario real que no se reprodujo acá. El botón "Bitácora" de esta bandeja muestra las
+      tarjetas de "Interacciones del flujo" (igual contenido que el modal "Pasos" de Mis
+      Expedientes) desplegadas debajo de la tabla, igual que en la captura real — a diferencia de
+      Mis Expedientes, acá no es un modal. Si acabás de crear un flujo en "Enviar Documento a
+      Flujo", aparece arriba de la tabla con tus propios datos.
+    </div>
+  </main>
+
+  <script src="shell.js"></script>
+  <script src="bandeja-entrada.js"></script>
+</body>
+</html>

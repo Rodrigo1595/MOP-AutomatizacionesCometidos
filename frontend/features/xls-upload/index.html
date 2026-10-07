@@ -40,7 +40,7 @@
             type="file"
             class="dropzone__input"
             x-ref="fileInput"
-            accept=".xls,.xlsx"
+            accept=".xls,.xlsx,.csv"
             @change="handleSelect($event)"
             hidden
           />
@@ -49,7 +49,7 @@
             <div class="dropzone__empty">
               <span class="dropzone__icon" aria-hidden="true">📄</span>
               <p class="dropzone__text"><strong>Arrastra tu archivo XLS aquí</strong> o haz clic para seleccionarlo</p>
-              <p class="dropzone__hint">Formatos permitidos: .xls, .xlsx — tamaño máximo 10MB</p>
+              <p class="dropzone__hint">Formatos permitidos: .xls, .xlsx, .csv — tamaño máximo 10MB</p>
             </div>
           </template>
 
@@ -97,8 +97,12 @@
         </div>
 
         <div class="uploader__footer">
-          <button type="button" class="btn btn--primary" :disabled="!canSave" @click="save()">Guardar</button>
-          <p class="uploader__saved" x-show="saved" x-cloak>Archivo guardado correctamente.</p>
+          <button type="button" class="btn btn--primary" :disabled="!canSave || saving" @click="save()">
+            <span x-show="!saving">Guardar</span>
+            <span x-show="saving" x-cloak>Guardando...</span>
+          </button>
+          <p class="uploader__saved" x-show="saved" x-cloak>Archivo guardado correctamente. Automatización iniciada en n8n.</p>
+          <p class="uploader__error" x-show="saveError" x-cloak x-text="saveError"></p>
         </div>
       </section>
     </main>

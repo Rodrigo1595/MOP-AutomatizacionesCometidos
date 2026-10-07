@@ -2,16 +2,125 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>RRHH (mock)</title>
+  <title>Acceso :: Sistema de Recursos Humanos</title>
+  <link rel="stylesheet" href="shell.css" />
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 6rem auto; padding: 0 1rem; color: #1f2937; text-align: center; }
-    .placeholder { border: 2px dashed #9ca3af; border-radius: 0.5rem; padding: 2rem; color: #6b7280; }
+    .login-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2rem;
+      padding: 2.5rem 3rem;
+      min-height: 420px;
+    }
+
+    .illustration-placeholder {
+      flex: 1;
+      max-width: 560px;
+      height: 340px;
+      border: 2px dashed #d9dbe3;
+      border-radius: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #9699a6;
+      font-size: 0.85rem;
+      background: linear-gradient(135deg, #f4f6fb, #e9edf7);
+    }
+
+    .login-card {
+      width: 320px;
+      border: 1px solid #e3e5ec;
+      border-radius: 0.3rem;
+      box-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.08);
+      flex-shrink: 0;
+    }
+
+    .login-card-header {
+      background: #f4f5f9;
+      padding: 0.75rem 1.25rem;
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: #1f2937;
+      border-bottom: 1px solid #e3e5ec;
+    }
+
+    .login-card-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+    .login-card-body label { font-weight: 700; font-size: 0.85rem; display: block; margin-bottom: 0.35rem; }
+    .login-card-body input {
+      width: 100%;
+      padding: 0.5rem 0.6rem;
+      border: 1px solid #ccd0db;
+      border-radius: 0.25rem;
+      font-size: 0.85rem;
+      background: #eef2fa;
+    }
+
+    .btn-login {
+      background: #1a6fd9;
+      color: #fff;
+      border: none;
+      border-radius: 0.25rem;
+      padding: 0.55rem 1rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      align-self: flex-start;
+    }
+
+    .login-error { color: #c0392b; font-size: 0.8rem; min-height: 1rem; }
   </style>
 </head>
 <body>
-  <div class="placeholder">
-    <p><strong>PLACEHOLDER — RRHH</strong></p>
-    <p>Reemplazar por la copia real del sistema (HTML/CSS) una vez que haya acceso vía VPN. Ver <code>legacy-mocks/README.md</code>.</p>
+  <header class="app-header">
+    <h1>Sistema de Recursos Humanos</h1>
+    <div class="bienvenido">
+      <div class="nombre">Bienvenido(a):</div>
+    </div>
+  </header>
+  <div class="accent-bar"><span class="blue"></span><span class="red"></span></div>
+
+  <div class="login-wrapper">
+    <div class="illustration-placeholder">[ ilustración ]</div>
+
+    <div class="login-card">
+      <div class="login-card-header">Acceso a Sistema</div>
+      <div class="login-card-body">
+        <div>
+          <label for="usuario">Usuario :</label>
+          <input type="text" id="usuario" autocomplete="off" />
+        </div>
+        <div>
+          <label for="password">Password :</label>
+          <input type="password" id="password" autocomplete="off" />
+        </div>
+        <div class="login-error" id="loginError"></div>
+        <button class="btn-login" id="btnIniciarSesion" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg>
+          Iniciar sesión
+        </button>
+      </div>
+    </div>
   </div>
+
+  <footer class="app-footer">
+    Ministerio de Obras Públicas | Gobierno de Chile<br />
+    Subdivisión de Tecnologías de la Información y Telecomunicaciones<br />
+    Sitio Producción – V 3.0.0 – 26 Marzo 2024
+  </footer>
+  <div class="accent-bar"><span class="blue"></span><span class="red"></span></div>
+
+  <div class="placeholder-note">
+    Clon de desarrollo reconstruido desde una captura de pantalla (URL real:
+    <code>https://personal.mop.gob.cl</code>). La ilustración decorativa de la izquierda se
+    reemplazó por un placeholder (no se tiene el asset real). El campo Usuario venía precargado
+    con el nombre de un funcionario real en la captura — se dejó vacío acá. Ver
+    legacy-mocks/README.md.
+  </div>
+
+  <script src="index.js"></script>
 </body>
 </html>

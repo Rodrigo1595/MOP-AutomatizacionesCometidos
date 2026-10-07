@@ -38,10 +38,10 @@
       <div style="position: relative">
         <button class="subnav-item ${active === "flujo" ? "active" : ""}" id="flujoToggle">${ICON_TABLE} Flujo ${ICON_CHEVRON}</button>
         <div class="dropdown" id="flujoDropdown">
-          <a href="#" data-noop>Bandeja Entrada</a>
+          <a href="bandeja-entrada.html">Bandeja Entrada</a>
           <a href="#" data-noop>Bandeja Salida</a>
           <a href="#" data-noop>Bandeja Finalizados</a>
-          <a href="#" data-noop>Enviar Documento a Flujo</a>
+          <a href="creacion-flujo.html">Enviar Documento a Flujo</a>
         </div>
       </div>
     </nav>
