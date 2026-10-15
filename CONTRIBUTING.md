@@ -33,6 +33,13 @@ Ejemplo: `feature/EP-02-automatizacion-rrhh`.
 3. Abrir Pull Request hacia `main`.
 4. `main` **no tiene branch protection forzado por GitHub** (limitación del plan Free en repo privado) — el equipo sigue la regla de CI en verde + 1 review por disciplina propia, no porque GitHub lo bloquee.
 5. No hacer push directo a `main` salvo fixes de infraestructura/CI acordados con el líder de equipo.
+6. CI y deploy son **selectivos por servicio**: solo se construye y redespliega la imagen cuya carpeta cambió (rutas en [`.github/filters.yml`](.github/filters.yml)). Si un Dockerfile empieza a copiar un archivo nuevo, agregarlo ahí en el mismo PR.
+
+## Deploy manual y actualizaciones de imágenes base
+
+Como el deploy ya no hace un `pull` general, las imágenes de terceros no se actualizan solas:
+- **Reconstruir/redesplegar a mano**: Actions → *Deploy* → *Run workflow*, con `servicios` = `todos` o una lista (ej. `chatbot` para traer una base nueva de `ollama/ollama`).
+- **PostgreSQL** (`postgres:16-alpine`, sin build propio): en el servidor, `docker compose -f docker-compose.yml pull postgres && docker compose -f docker-compose.yml up -d postgres`, idealmente justo después del backup diario.
 
 ## Variables de entorno y secretos
 
