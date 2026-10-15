@@ -1,0 +1,38 @@
+# Rutas que alimentan cada imagen, para construir/desplegar solo lo que cambio.
+# Lo usan ci.yml y deploy.yml (dorny/paths-filter). Los nombres de servicio
+# deben coincidir con .github/servicios.json y con docker-compose.yml.
+#
+# Mantener alineado con los COPY de cada Dockerfile: si un Dockerfile empieza a
+# copiar un archivo nuevo y no esta aqui, un cambio en ese archivo NO se despliega.
+
+frontend:
+  - 'frontend/**'
+backend:
+  - 'backend/**'
+chatbot:
+  - 'chatbot/**'
+legacy-mocks:
+  - 'legacy-mocks/**'
+
+# n8n-workflows/ tiene dos imagenes con el mismo contexto: se separan por los
+# archivos que copia cada Dockerfile, para no reiniciar la VPN por un cambio de workflow.
+n8n:
+  - 'n8n-workflows/Dockerfile.n8n'
+  - 'n8n-workflows/entrypoint-n8n.sh'
+  - 'n8n-workflows/scripts/**'
+  - 'n8n-workflows/workflows/**'
+vpn-connector:
+  - 'n8n-workflows/Dockerfile'
+  - 'n8n-workflows/entrypoint.sh'
+  - 'n8n-workflows/novnc-nginx.conf'
+
+# No son imagenes: compose -> redesplegar sin construir; pipeline -> construir
+# todo (en deploy.yml); ci -> construir todo solo en ci.yml.
+compose:
+  - 'docker-compose.yml'
+pipeline:
+  - '.github/workflows/deploy.yml'
+  - '.github/filters.yml'
+  - '.github/servicios.json'
+ci:
+  - '.github/workflows/ci.yml'

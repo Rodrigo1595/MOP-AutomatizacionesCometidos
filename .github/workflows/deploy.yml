@@ -7,6 +7,13 @@ on:
       - "docs/**"
       - "**/*.md"
       - "LICENSE"
+  # Redeploy manual (ej. para traer una base nueva de Ollama o reconstruir todo).
+  workflow_dispatch:
+    inputs:
+      servicios:
+        description: 'Servicios a construir y desplegar: "todos" o lista separada por espacios (ej: "chatbot backend")'
+        required: true
+        default: todos
 
 concurrency:
   group: deploy-production
@@ -20,30 +27,74 @@ env:
   IMAGE_BASE: ghcr.io/rodrigo1595/mop-automatizacionescometidos
 
 jobs:
+  # Solo se construye y despliega lo que cambio (rutas en .github/filters.yml).
+  # Antes se publicaban las 6 imagenes en cada push y el servidor recreaba
+  # todos los contenedores (chatbot, n8n y la VPN incluidos) sin necesidad.
+  changes:
+    name: detectar servicios cambiados
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      matrix: ${{ steps.seleccion.outputs.matrix }}
+      services: ${{ steps.seleccion.outputs.services }}
+      deploy: ${{ steps.seleccion.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filtro
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          filters: .github/filters.yml
+
+      - name: Armar matriz
+        id: seleccion
+        env:
+          EVENTO: ${{ github.event_name }}
+          PEDIDOS: ${{ inputs.servicios }}
+          CAMBIOS: ${{ steps.filtro.outputs.changes || '[]' }}
+          PIPELINE: ${{ steps.filtro.outputs.pipeline }}
+          COMPOSE: ${{ steps.filtro.outputs.compose }}
+        run: |
+          set -euo pipefail
+          TODOS=$(jq -c '[.[].name]' .github/servicios.json)
+          DEPLOY=false
+          if [ "$EVENTO" = "workflow_dispatch" ]; then
+            DEPLOY=true
+            if [ "$PEDIDOS" = "todos" ]; then
+              SEL="$TODOS"
+            else
+              SEL=$(jq -cn --arg p "$PEDIDOS" '$p | split("[ ,]+"; null) | map(select(length > 0))')
+              DESCONOCIDOS=$(jq -cn --argjson s "$SEL" --argjson t "$TODOS" '$s - $t')
+              if [ "$DESCONOCIDOS" != "[]" ]; then
+                echo "::error::Servicios desconocidos: $DESCONOCIDOS (validos: $TODOS)"
+                exit 1
+              fi
+            fi
+          elif [ "$PIPELINE" = "true" ]; then
+            SEL="$TODOS"   # cambio la forma de construir: se reconstruye todo
+          else
+            SEL="$CAMBIOS" # incluye "compose"/"pipeline", que no estan en la tabla y se descartan
+          fi
+
+          MATRIX=$(jq -c --argjson sel "$SEL" '[.[] | select(.name | IN($sel[]))]' .github/servicios.json)
+          SERVICES=$(jq -r '[.[].name] | join(" ")' <<<"$MATRIX")
+          if [ -n "$SERVICES" ] || [ "$COMPOSE" = "true" ]; then DEPLOY=true; fi
+
+          echo "Servicios a construir: ${SERVICES:-ninguno} | deploy: $DEPLOY"
+          {
+            echo "matrix=$MATRIX"
+            echo "services=$SERVICES"
+            echo "deploy=$DEPLOY"
+          } >> "$GITHUB_OUTPUT"
+
   build-and-push:
     name: build+push ${{ matrix.service.name }} (arm64)
+    needs: changes
+    if: needs.changes.outputs.matrix != '[]'
     runs-on: ubuntu-24.04-arm
     strategy:
       matrix:
-        service:
-          - name: frontend
-            context: ./frontend
-            dockerfile: ./frontend/Dockerfile
-          - name: backend
-            context: ./backend
-            dockerfile: ./backend/Dockerfile
-          - name: chatbot
-            context: ./chatbot
-            dockerfile: ./chatbot/Dockerfile
-          - name: vpn-connector
-            context: ./n8n-workflows
-            dockerfile: ./n8n-workflows/Dockerfile
-          - name: n8n
-            context: ./n8n-workflows
-            dockerfile: ./n8n-workflows/Dockerfile.n8n
-          - name: legacy-mocks
-            context: ./legacy-mocks
-            dockerfile: ./legacy-mocks/Dockerfile
+        service: ${{ fromJSON(needs.changes.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +119,9 @@ jobs:
 
   deploy:
     name: deploy a Oracle
-    needs: build-and-push
+    needs: [changes, build-and-push]
+    # Corre tambien si el build se salto (solo cambio docker-compose.yml).
+    if: ${{ !cancelled() && needs.changes.outputs.deploy == 'true' && needs.build-and-push.result != 'failure' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
@@ -87,16 +140,22 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_ACTOR: ${{ github.actor }}
+          SERVICES: ${{ needs.changes.outputs.services }}
         with:
           host: ${{ secrets.ORACLE_HOST }}
           username: deploy
           key: ${{ secrets.ORACLE_SSH_KEY }}
-          envs: GHCR_TOKEN,GHCR_ACTOR
+          envs: GHCR_TOKEN,GHCR_ACTOR,SERVICES
           script: |
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             cd ~/mop-cometidos
             # -f explicito: nunca aplicar un docker-compose.override.yml (trae
             # el usuario demo y un JWT_SECRET de desarrollo).
-            docker compose -f docker-compose.yml pull
+            # Solo se bajan las imagenes reconstruidas: un `pull` general tambien
+            # traeria postgres:16-alpine y lo reiniciaria si upstream publico un parche.
+            if [ -n "$SERVICES" ]; then
+              docker compose -f docker-compose.yml pull $SERVICES
+            fi
+            # `up -d` solo recrea los contenedores cuya imagen o config cambio.
             docker compose -f docker-compose.yml up -d --remove-orphans
             docker image prune -f

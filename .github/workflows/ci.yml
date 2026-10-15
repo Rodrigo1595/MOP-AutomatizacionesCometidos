@@ -9,32 +9,43 @@ on:
       - "LICENSE"
 
 jobs:
+  # Solo se validan las imagenes cuyas rutas cambiaron (.github/filters.yml,
+  # compartido con deploy.yml). Si cambia el pipeline, se validan todas.
+  changes:
+    name: detectar servicios cambiados
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      services: ${{ steps.seleccion.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filtro
+        with:
+          filters: .github/filters.yml
+
+      - name: Armar matriz
+        id: seleccion
+        env:
+          CAMBIOS: ${{ steps.filtro.outputs.changes }}
+          TODO: ${{ steps.filtro.outputs.pipeline == 'true' || steps.filtro.outputs.ci == 'true' }}
+        run: |
+          set -euo pipefail
+          if [ "$TODO" = "true" ]; then SEL=$(jq -c '[.[].name]' .github/servicios.json); else SEL="$CAMBIOS"; fi
+          SERVICES=$(jq -c --argjson sel "$SEL" '[.[] | select(.name | IN($sel[]))]' .github/servicios.json)
+          echo "Servicios a validar: $(jq -r '[.[].name] | join(" ")' <<<"$SERVICES")"
+          echo "services=$SERVICES" >> "$GITHUB_OUTPUT"
+
   build:
     name: build ${{ matrix.service.name }} (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        service:
-          - name: frontend
-            context: ./frontend
-            dockerfile: ./frontend/Dockerfile
-          - name: backend
-            context: ./backend
-            dockerfile: ./backend/Dockerfile
-          - name: chatbot
-            context: ./chatbot
-            dockerfile: ./chatbot/Dockerfile
-          - name: vpn-connector
-            context: ./n8n-workflows
-            dockerfile: ./n8n-workflows/Dockerfile
-          - name: n8n
-            context: ./n8n-workflows
-            dockerfile: ./n8n-workflows/Dockerfile.n8n
-          - name: legacy-mocks
-            context: ./legacy-mocks
-            dockerfile: ./legacy-mocks/Dockerfile
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
         include:
           - arch: amd64
             runner: ubuntu-24.04

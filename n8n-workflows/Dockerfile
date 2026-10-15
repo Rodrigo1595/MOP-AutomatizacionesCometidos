@@ -1,3 +1,5 @@
+# Si agregas un COPY de un archivo nuevo, agregalo tambien en .github/filters.yml
+# (si no, un cambio en ese archivo no dispara build ni deploy de esta imagen).
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
