@@ -42,7 +42,7 @@ Se crea sola al arrancar (reintenta hasta que PostgreSQL responda):
 ## Autenticación
 Solución provisoria, simple pero real: la protección está en el backend (el frontend estático solo redirige).
 - `AUTH_USERS="usuario:salt:hash,otro:salt:hash"` — contraseñas con scrypt (`crypto` de Node, sin dependencias).
-  Generar cada entrada con `node scripts/hash-password.js <usuario> <clave>` (o `docker compose exec backend node scripts/hash-password.js ...`).
+  Generar cada entrada con `node backend/scripts/hash-password.js <usuario>` desde la raíz del repo (pide la clave dos veces sin mostrarla; funciona en PowerShell y bash) o `docker compose exec backend node scripts/hash-password.js <usuario>`.
 - El token dura 8 h y va firmado con `JWT_SECRET`. No hay revocación: para sacar a alguien se quita de `AUTH_USERS`
   (sus tokens dejan de valer al reiniciar) o se cambia `JWT_SECRET` (cierra todas las sesiones).
 - **Falla cerrado**: si falta `JWT_SECRET` (o es corto) o `AUTH_USERS` está vacío, el login responde `503` y todo `/api/*` `401`.

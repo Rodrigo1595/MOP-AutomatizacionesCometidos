@@ -7,7 +7,7 @@
 // puede mantenerse al cambiar lo de adentro.
 //
 // Formato de AUTH_USERS: "usuario:salt:hash,usuario2:salt:hash" (hex, scrypt).
-// Generar cada entrada con: node scripts/hash-password.js <usuario> <clave>
+// Generar cada entrada con: node scripts/hash-password.js <usuario> (pide la clave)
 const crypto = require('crypto');
 const { promisify } = require('util');
 
