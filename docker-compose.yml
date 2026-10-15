@@ -129,7 +129,7 @@ services:
     container_name: chatbot
     environment:
       OLLAMA_MODEL: "llama3.2:3b"
-      BACKEND_URL: "http://backend:3000"
+      BACKEND_URL: "http://backend:3002"
     depends_on:
       - backend
     ports:

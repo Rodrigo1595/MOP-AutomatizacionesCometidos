@@ -1,0 +1,74 @@
+/**
+ * Sesión del frontend. El backend valida usuario/clave en POST /api/login y
+ * entrega un token que se manda en `Authorization: Bearer` a todo /api/*.
+ * La protección real está en el backend: sin token válido no hay datos.
+ *
+ * Se carga SIN defer en el <head> de cada página, para redirigir al login
+ * antes de pintar nada si no hay sesión. La página de login lo carga con el
+ * atributo data-login-page (no redirige, solo usa apiBase()).
+ *
+ * El token vive en sessionStorage: se borra al cerrar el navegador.
+ */
+const AUTH_TOKEN_KEY = "mop_token";
+const AUTH_USER_KEY = "mop_user";
+const AUTH_IS_LOGIN_PAGE = document.currentScript.hasAttribute("data-login-page");
+// Las features viven todas en features/<feature>/, el login en la raíz.
+const AUTH_LOGIN_URL = AUTH_IS_LOGIN_PAGE ? "index.html" : "../../index.html";
+const AUTH_HOME_URL = "features/home/home.html";
+
+// Local: backend en :3000. Producción: api.<dominio> (app.<dominio> -> api.<dominio>).
+function apiBase() {
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    return "http://localhost:3000";
+  }
+  return `${location.protocol}//${location.hostname.replace(/^app\./, "api.")}`;
+}
+
+function storageGet(key) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+// Token presente y no expirado. La firma solo la puede verificar el backend;
+// esto es para no mostrar páginas con una sesión ya vencida.
+function sessionToken() {
+  const token = storageGet(AUTH_TOKEN_KEY);
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return payload.exp * 1000 > Date.now() ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+function sessionUser() {
+  return storageGet(AUTH_USER_KEY) || "Usuario";
+}
+
+function startSession({ token, usuario }) {
+  sessionStorage.setItem(AUTH_TOKEN_KEY, token);
+  sessionStorage.setItem(AUTH_USER_KEY, usuario);
+}
+
+function endSession() {
+  try {
+    sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    sessionStorage.removeItem(AUTH_USER_KEY);
+  } catch { /* storage bloqueado: igual se vuelve al login */ }
+  location.replace(AUTH_LOGIN_URL);
+}
+
+// fetch() al backend con el token. Un 401 (token vencido o revocado) cierra la sesión.
+async function authFetch(path, options = {}) {
+  const headers = new Headers(options.headers);
+  headers.set("Authorization", `Bearer ${sessionToken()}`);
+  const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
+  if (res.status === 401) endSession();
+  return res;
+}
+
+if (AUTH_IS_LOGIN_PAGE) {
+  if (sessionToken()) location.replace(AUTH_HOME_URL);
+} else if (!sessionToken()) {
+  endSession();
+}

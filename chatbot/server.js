@@ -20,7 +20,8 @@ const http = require('http');
 const PORT = process.env.PORT || 3001;
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2:3b';
-const BACKEND_URL = process.env.BACKEND_URL || 'http://backend:3000';
+// Puerto interno del backend (sin token): el publico :3000 exige sesion.
+const BACKEND_URL = process.env.BACKEND_URL || 'http://backend:3002';
 
 const QUE_ES_UN_COMETIDO =
   'Un cometido es la solicitud y rendición de los viáticos/gastos asociados ' +

@@ -15,7 +15,12 @@ Abrir `http://localhost:8080`.
 
 ## Flujo
 
-1. **Login** (`index.html`) — usuario/contraseña no vacíos (mock, sin backend aún; guarda el nombre en `localStorage`).
+1. **Login** (`index.html`) — valida contra el backend (`POST /api/login`) y guarda el token en `sessionStorage`
+   (se borra al cerrar el navegador). En local: usuario `demo`, clave `demo-cometidos` (ver `docker-compose.override.yml`).
+   Necesita el backend corriendo en `localhost:3000`.
+   [`shared/js/auth.js`](shared/js/auth.js) va **sin `defer`** en el `<head>` de cada página: si no hay sesión vigente redirige
+   al login antes de pintar, y `authFetch()` agrega el token a cada llamada y vuelve al login ante un `401`.
+   Página nueva = incluir ese script; llamada nueva al backend = usar `authFetch("/api/...")`, no `fetch` directo.
 2. Redirige a **Bienvenida** (`features/home/home.html`), con acceso a Subir XLS, Dashboard KPIs y Mantenedor de usuarios.
 3. "Cerrar sesión" en el menú vuelve al login.
 

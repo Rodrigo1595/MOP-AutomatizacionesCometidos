@@ -74,14 +74,6 @@ function generarCometidos() {
   return lista.sort((a, b) => b.fecha - a.fecha);
 }
 
-// Mismo origen del backend: local -> :3000, producción -> api.<dominio>.
-function apiBase() {
-  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-    return "http://localhost:3000";
-  }
-  return `${location.protocol}//${location.hostname.replace(/^app\./, "api.")}`;
-}
-
 const REFRESH_MS = 10000;
 
 const fmtInt = (n) => Math.round(n).toLocaleString("es-CL");
@@ -111,7 +103,7 @@ function dashboardPage() {
 
     async load() {
       try {
-        const res = await fetch(`${apiBase()}/api/kpis?days=180`);
+        const res = await authFetch("/api/kpis?days=180");
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         this.all = data.cometidos.map((c) => ({
