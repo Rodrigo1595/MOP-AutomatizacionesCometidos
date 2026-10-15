@@ -1,16 +1,17 @@
 // Backend minimo del sistema de Cometidos (EP-04 acotado para la demo).
-// Hace cuatro cosas, sin framework ni auth todavia:
+// Hace cuatro cosas, sin framework, y todo /api/* exige sesion (auth.js):
 //   1. Recibe el archivo subido desde el frontend y lo reenvia a n8n por la
 //      red interna (el navegador NO llama a n8n: n8n.<dominio> esta detras de
 //      un Managed Challenge de Cloudflare que bloquea fetch() desde JS).
 //   2. Recibe de n8n (puerto interno 3002, NO publicado) el resultado de cada
 //      ejecucion y lo guarda en PostgreSQL.
 //   3. Entrega los cometidos para el dashboard de KPIs (GET /api/kpis).
-//   4. Responde GET /api/cometidos/:id al chatbot (contrato en
-//      docs/chatbot-api.md), primero desde la BD y luego desde el mock.
-// Pendiente (EP-04 completo): autenticacion JWT, usuarios en BD, roles.
+//   4. Responde GET /api/cometidos/:id al chatbot por el puerto interno
+//      (contrato en docs/chatbot-api.md), primero desde la BD y luego mock.
+// Pendiente (EP-04 completo): usuarios en BD / IdP, roles.
 const http = require('http');
 const { Pool } = require('pg');
+const auth = require('./auth');
 
 const PORT = process.env.PORT || 3000;
 const INTERNAL_PORT = process.env.INTERNAL_PORT || 3002;
@@ -161,7 +162,7 @@ function setCors(req, res) {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 }
 
 function json(res, status, data) {
@@ -184,6 +185,13 @@ function leerJson(req, limite = 1024 * 1024) {
 }
 
 // --- Handlers ------------------------------------------------------------
+
+async function login(req, res) {
+  let data;
+  try { data = await leerJson(req, 4096); } catch { return json(res, 400, { error: 'Solicitud inválida.' }); }
+  const { status, body } = await auth.iniciarSesion(req, data.usuario, data.clave);
+  json(res, status, body);
+}
 
 async function proxyChat(req, res) {
   let body = '';
@@ -356,15 +364,19 @@ const publico = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname === '/health') return json(res, 200, { status: 'ok' });
+    if (url.pathname === '/api/login' && req.method === 'POST') return await login(req, res);
+
+    if (url.pathname.startsWith('/api/') && !auth.sesionDeRequest(req)) {
+      req.resume();
+      return json(res, 401, { error: 'Sesión inválida o expirada. Vuelve a iniciar sesión.' });
+    }
+
     if (url.pathname === '/api/chat' && req.method === 'POST') return proxyChat(req, res);
     if (url.pathname === '/api/subir-cometidos' && req.method === 'POST') return await subirCometidos(req, res, url);
     if (url.pathname === '/api/kpis' && req.method === 'GET') return await getKpis(res, url);
 
     const ej = url.pathname.match(/^\/api\/ejecuciones\/(\d+)$/);
     if (ej && req.method === 'GET') return await getEjecucion(res, Number(ej[1]));
-
-    const cometido = url.pathname.match(/^\/api\/cometidos\/([^/]+)$/);
-    if (cometido && req.method === 'GET') return await getCometido(res, decodeURIComponent(cometido[1]));
 
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('Backend MOP Cometidos');
@@ -374,13 +386,16 @@ const publico = http.createServer(async (req, res) => {
   }
 });
 
-// Puerto interno: lo usa n8n por la red de Docker. No esta en `ports:` del
+// Puerto interno: lo usan n8n (resultado de ejecuciones) y el chatbot
+// (estado de un cometido) por la red de Docker, sin token. No esta en `ports:` del
 // compose, asi que no es alcanzable desde internet ni desde el Tunnel.
 const interno = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const m = url.pathname.match(/^\/internal\/ejecuciones\/(\d+)\/resultado$/);
+  const cometido = url.pathname.match(/^\/api\/cometidos\/([^/]+)$/);
   try {
     if (m && req.method === 'POST') return await guardarResultado(req, res, Number(m[1]));
+    if (cometido && req.method === 'GET') return await getCometido(res, decodeURIComponent(cometido[1]));
     json(res, 404, { error: 'Not found' });
   } catch (err) {
     console.error('Error en callback interno:', err);
@@ -390,4 +405,5 @@ const interno = http.createServer(async (req, res) => {
 
 publico.listen(PORT, () => console.log(`Backend escuchando en :${PORT} (interno :${INTERNAL_PORT})`));
 interno.listen(INTERNAL_PORT);
+console[auth.configurado() ? 'log' : 'error'](`Auth: ${auth.estadoConfiguracion()}${auth.configurado() ? '' : ' -> login deshabilitado'}`);
 iniciarBd();

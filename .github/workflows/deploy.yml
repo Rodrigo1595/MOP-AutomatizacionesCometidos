@@ -95,6 +95,8 @@ jobs:
           script: |
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             cd ~/mop-cometidos
-            docker compose pull
-            docker compose up -d --remove-orphans
+            # -f explicito: nunca aplicar un docker-compose.override.yml (trae
+            # el usuario demo y un JWT_SECRET de desarrollo).
+            docker compose -f docker-compose.yml pull
+            docker compose -f docker-compose.yml up -d --remove-orphans
             docker image prune -f

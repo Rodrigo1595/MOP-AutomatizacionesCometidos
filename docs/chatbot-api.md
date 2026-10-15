@@ -24,7 +24,7 @@ Si el mensaje contiene un número, se trata como consulta de estado de ese comet
 
 ## Contrato con el backend (EP-04)
 
-El chatbot llama a `GET {BACKEND_URL}/api/cometidos/:id` esperando:
+El chatbot llama a `GET {BACKEND_URL}/api/cometidos/:id` esperando (con `BACKEND_URL=http://backend:3002`, el puerto **interno** del backend, que no exige token; en el público `3000` todo `/api/*` requiere sesión):
 
 ```json
 {

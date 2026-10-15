@@ -3,14 +3,33 @@ function loginForm() {
     usuario: "",
     clave: "",
     error: "",
-    submit() {
+    sending: false,
+    async submit() {
       if (!this.usuario.trim() || !this.clave.trim()) {
         this.error = "Ingresa tu usuario y contraseña.";
         return;
       }
+      if (this.sending) return;
       this.error = "";
-      localStorage.setItem("mop_user", this.usuario.trim());
-      window.location.href = "features/home/home.html";
+      this.sending = true;
+
+      try {
+        const res = await fetch(`${apiBase()}/api/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ usuario: this.usuario.trim(), clave: this.clave }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}.`);
+
+        startSession(data);
+        window.location.replace(AUTH_HOME_URL);
+      } catch (err) {
+        this.clave = "";
+        this.error = err instanceof TypeError ? "No se pudo conectar con el servidor, intenta de nuevo." : err.message;
+      } finally {
+        this.sending = false;
+      }
     },
   };
 }

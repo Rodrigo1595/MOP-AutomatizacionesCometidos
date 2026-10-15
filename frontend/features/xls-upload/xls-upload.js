@@ -6,14 +6,6 @@ const POLL_MS = 3000;
 const POLL_TIMEOUT_MS = 15 * 60 * 1000;
 const SHEETJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
 
-// Local: backend en :3000. Producción: api.<dominio> (app.<dominio> -> api.<dominio>).
-function apiBase() {
-  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-    return "http://localhost:3000";
-  }
-  return `${location.protocol}//${location.hostname.replace(/^app\./, "api.")}`;
-}
-
 // Enlaces para observar la automatización: monitor noVNC y ejecuciones de n8n.
 function observeLinks() {
   if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
@@ -223,7 +215,7 @@ function xlsUploader() {
       formData.append("archivo", csv, nombre);
 
       try {
-        const res = await fetch(`${apiBase()}/api/subir-cometidos?nombre=${encodeURIComponent(nombre)}`, {
+        const res = await authFetch(`/api/subir-cometidos?nombre=${encodeURIComponent(nombre)}`, {
           method: "POST",
           body: formData,
         });
@@ -250,7 +242,7 @@ function xlsUploader() {
           return;
         }
         try {
-          const res = await fetch(`${apiBase()}/api/ejecuciones/${this.run.id}`);
+          const res = await authFetch(`/api/ejecuciones/${this.run.id}`);
           if (!res.ok) return;
           const data = await res.json();
           this.run = { id: data.id, estado: data.estado, filas: data.filas, error: data.error };

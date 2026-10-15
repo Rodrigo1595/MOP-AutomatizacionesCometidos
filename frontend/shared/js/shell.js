@@ -26,7 +26,7 @@ function appShell() {
     chatSending: false,
 
     async init() {
-      this.user = localStorage.getItem("mop_user") || "Usuario";
+      this.user = sessionUser();
 
       const navNodes = await this.loadPartial(
         "../../shared/partials/nav.html",
@@ -66,22 +66,11 @@ function appShell() {
     },
 
     logout() {
-      localStorage.removeItem("mop_user");
-      window.location.href = "../../index.html";
+      endSession();
     },
 
     toggleBot() {
       this.botOpen = !this.botOpen;
-    },
-
-    apiBase() {
-      // Local dev: backend en localhost:3000. Producción: api.<dominio>,
-      // derivado del hostname actual (app.<dominio> -> api.<dominio>) para
-      // no hardcodear el dominio en el JS.
-      if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-        return "http://localhost:3000";
-      }
-      return `${location.protocol}//${location.hostname.replace(/^app\./, "api.")}`;
     },
 
     async sendChatMessage() {
@@ -93,7 +82,7 @@ function appShell() {
       this.chatSending = true;
 
       try {
-        const res = await fetch(`${this.apiBase()}/api/chat`, {
+        const res = await authFetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: text }),

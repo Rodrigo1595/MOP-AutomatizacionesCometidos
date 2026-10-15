@@ -6,6 +6,7 @@
   <title>Iniciar sesión - MOP</title>
   <link rel="stylesheet" href="shared/css/base.css" />
   <link rel="stylesheet" href="features/auth/login.css" />
+  <script src="shared/js/auth.js" data-login-page></script>
   <script src="features/auth/login.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
@@ -31,7 +32,7 @@
           <input id="clave" type="password" x-model="clave" autocomplete="current-password" placeholder="••••••••" />
         </div>
         <p class="form-error" x-text="error"></p>
-        <button type="submit" class="btn btn--primary btn--block">Ingresar</button>
+        <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Ingresando…' : 'Ingresar'">Ingresar</button>
       </form>
     </main>
   </div>
