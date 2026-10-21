@@ -4,6 +4,7 @@
 // Pide la clave sin mostrarla, para que no quede en el historial de la terminal
 // (funciona igual en PowerShell y bash).
 const bcrypt = require('bcryptjs');
+const { MIN, MAX, normalizar, validarClave } = require('../password-policy');
 
 // Entrada por pipe (sin terminal interactiva): se lee completa una sola vez y
 // cada pregunta toma la linea siguiente (si falta, repite la primera).
@@ -52,9 +53,12 @@ function pedirClave(pregunta) {
 }
 
 async function main() {
-  const clave = await pedirClave('Clave (entre 10 y 72 caracteres): ');
-  if (clave.length < 10 || clave.length > 72) {
-    console.error('La clave debe tener entre 10 y 72 caracteres.');
+  // Misma politica que el mantenedor (password-policy.js), salvo el chequeo
+  // contra nombre/correo/RUT, que aqui no se conocen.
+  const clave = await pedirClave(`Clave (entre ${MIN} y ${MAX} caracteres; una frase de varias palabras sirve): `);
+  const error = validarClave(clave);
+  if (error) {
+    console.error(error);
     process.exit(1);
   }
   if ((await pedirClave('Repite la clave: ')) !== clave) {
@@ -62,7 +66,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(await bcrypt.hash(clave, 10));
+  console.log(await bcrypt.hash(normalizar(clave), 10));
   console.error("En el .env va entre comillas simples (el hash tiene '$'): ADMIN_PASSWORD_HASH='<hash>'");
 }
 

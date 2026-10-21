@@ -206,6 +206,18 @@ body.has-shell {
   border-color: var(--color-primary);
 }
 
+.field__hint {
+  margin-top: 0.35rem;
+  color: var(--color-gray-a);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.field__hint--error {
+  color: var(--color-secondary);
+  font-weight: 600;
+}
+
 .form-error {
   min-height: 1.1rem;
   margin: -0.35rem 0 1rem;
