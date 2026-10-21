@@ -41,7 +41,7 @@ Carpeta: [`n8n-workflows/`](../n8n-workflows/). El contenedor `n8n` corre en la 
 - Monitor visual (noVNC, para ver el navegador controlado por Playwright): `http://localhost:6080` (cualquier ruta redirige a `/vnc_lite.html`).
 - Scripts de Playwright/OCR: `n8n-workflows/scripts/`. En local se montan como volumen `/scripts` (el override los trae del repo, así editas sin reconstruir); **en producción van dentro de la imagen** de n8n, porque el deploy solo copia `docker-compose.yml` al servidor. Workflows de n8n versionados en `n8n-workflows/workflows/` (se importan y publican solos al arrancar). Flujo completo de la demo en [e2e-demo.md](e2e-demo.md).
 - **Sin la VPN real conectada**, los nodos que necesitan llegar a RRHH/SSD (dominio `conecta.mop.gob.cl`) no van a completar en tu laptop — desarrolla la lógica del workflow y pruébala contra el servidor cuando esté lista, o pide acceso temporal a la VPN si necesitas iterar rápido contra los sistemas reales.
-- `n8n-workflows/Dockerfile` (el de `vpn-connector`) instala Chromium desde un PPA de Launchpad — ya validado que compila en amd64 y arm64 vía CI, no debería darte problemas al reconstruir localmente.
+- `n8n-workflows/Dockerfile` (el de `vpn-connector`) usa Debian 13 (trixie), que trae Chromium en sus repositorios oficiales para amd64 y arm64 (antes era Ubuntu 22.04 + un PPA de Launchpad, que dejaba de compilar cuando Launchpad se caía)s al reconstruir localmente.
 
 ### EP-08: Chatbot inteligente de consultas
 

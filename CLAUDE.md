@@ -20,6 +20,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - Sin Kubernetes — un solo nodo, sobre-ingeniería para este tamaño.
 - Sin Raspberry Pi — todo en el servidor Oracle único.
 - Chatbot autoalojado (Ollama), no GPT-4o mini ni OpenAI — costo y soberanía de datos del MOP.
+- `vpn-connector` sobre **Debian 13 (trixie)**, no Ubuntu: Chromium viene de los repositorios oficiales de Debian (amd64 + arm64). No volver a depender de PPAs de terceros (2026-10-21: Launchpad caído dejó la imagen sin poder construirse en ambas arquitecturas).
 - Imágenes Docker multi-arch (`docker buildx`, amd64 + arm64) — el equipo desarrolla en laptops x86, el servidor es ARM; nunca depender de emulación QEMU para desarrollo diario.
 
 ## Checklist de infraestructura (orden secuencial)
