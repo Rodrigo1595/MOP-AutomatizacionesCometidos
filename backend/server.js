@@ -299,6 +299,11 @@ async function leerCarga(req, res) {
     json(res, 415, { error: 'La carga se envía como JSON desde la página de subida.' });
     return null;
   }
+  if (Number(req.headers['content-length'] || 0) > MAX_CARGA_BYTES) {
+    req.resume();
+    json(res, 413, { error: 'La carga es demasiado grande (máximo 200 filas).' });
+    return null;
+  }
   try {
     return await leerJson(req, MAX_CARGA_BYTES);
   } catch {

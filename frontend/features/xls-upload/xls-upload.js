@@ -43,12 +43,23 @@ async function esZip(file) {
 }
 
 // Devuelve { encabezados, filas } de la hoja "Cometidos", o lanza Error con el motivo de rechazo.
+// Partes del paquete que la plantilla nunca trae: macros VBA y Excel 4.0, controles
+// ActiveX, objetos incrustados y vínculos externos (no customXml: Office lo agrega
+// solo, p. ej. con etiquetas de confidencialidad). Los nombres
+// de las entradas de un zip van sin comprimir, así que basta buscarlos en los bytes
+// (SheetJS no marca `vbaraw` si el .xlsm renombrado no declara su content type).
+const PARTES_PROHIBIDAS = /vbaProject\.bin|xl\/macrosheets\/|xl\/dialogsheets\/|xl\/activeX\/|xl\/embeddings\/|xl\/externalLinks\//i;
+
 async function leerPlantilla(file) {
   await cargarSheetJs();
-  const wb = window.XLSX.read(await file.arrayBuffer(), {
-    type: "array", bookVBA: true, cellFormula: true, cellDates: true, dense: true, sheetRows: MAX_FILAS_LEIDAS,
+  const datos = await file.arrayBuffer();
+  if (PARTES_PROHIBIDAS.test(new TextDecoder("latin1").decode(datos))) {
+    throw new Error("el archivo contiene macros, objetos incrustados o vínculos externos. Usa la plantilla oficial (.xlsx).");
+  }
+  // sheetStubs: sin él, SheetJS omite las celdas con fórmula que no tienen valor calculado.
+  const wb = window.XLSX.read(datos, {
+    type: "array", cellFormula: true, cellDates: true, dense: true, sheetStubs: true, sheetRows: MAX_FILAS_LEIDAS,
   });
-  if (wb.vbaraw) throw new Error("el archivo contiene macros. Usa la plantilla oficial (.xlsx).");
   const hoja = wb.Sheets[HOJA_CARGA];
   if (!hoja) throw new Error(`no tiene la hoja "${HOJA_CARGA}". Usa la plantilla oficial.`);
   for (const fila of hoja["!data"] || []) {
