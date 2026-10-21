@@ -77,6 +77,12 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
   - Cuando: URI Path `contains` `/auth` y Hostname `equals` `api.simple-cometidos-mop.cl`
   - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)
   - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
+- `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**pendiente de aplicar**, 2026-10-21):
+  - Expresión: `(http.host eq "n8n.simple-cometidos-mop.cl" and starts_with(http.request.uri.path, "/webhook"))`
+  - Acción: **Block**. Ordenarla **antes** de `n8n-managed-challenge`.
+  - Por qué: el backend llama a n8n por la red interna (`vpn-connector:5678`), así que nadie de afuera necesita los
+    webhooks; sin esta regla, cualquiera que pase el challenge puede lanzar el RPA sin login ni validación.
+  - Verificar: `curl -s -o /dev/null -w "%{http_code}" -X POST https://n8n.simple-cometidos-mop.cl/webhook/subir-cometidos` → `403`.
 
 ## 9. Protección de n8n y del monitor: Managed Challenge (no Cloudflare Access)
 
