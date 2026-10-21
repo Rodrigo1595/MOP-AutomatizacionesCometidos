@@ -7,9 +7,37 @@
 const UNIDADES = ["Gabinete Ministro", "Dirección de Vialidad", "Dirección de Obras Hidráulicas", "Dirección de Arquitectura", "Recursos Humanos", "Finanzas"];
 
 // Mismas reglas que backend/server.js (normalizarRut) y backend/password-policy.js
-// (largo). El backend vuelve a validar todo; esto solo avisa antes de enviar.
+// (largo, datos del usuario, repetición). El backend vuelve a validar todo; esto
+// solo avisa mientras se escribe. La lista de contraseñas filtradas y las palabras
+// del sistema se revisan SOLO en el servidor: no se publican en este archivo.
 const CLAVE_MIN = 12;
 const CLAVE_MAX = 64;
+const CLAVE_MIN_DISTINTOS = 5;
+
+// Minúsculas, sin tildes y solo letras/dígitos (igual que password-policy.js).
+function simplificar(texto) {
+  return String(texto ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+// Partes del nombre, correo y RUT que la contraseña no puede contener.
+function palabrasDelUsuario({ nombre, email, rut }) {
+  const local = String(email || "").split("@")[0];
+  const partes = [...String(nombre || "").split(/\s+/), ...local.split(/[._+-]/), local];
+  const rutCuerpo = String(rut || "").replace(/[^\dkK]/g, "").slice(0, -1);
+  return [...partes.map(simplificar).filter((p) => p.length >= 4), ...(rutCuerpo.length >= 7 ? [rutCuerpo] : [])];
+}
+
+// Requisitos que se muestran mientras se escribe (textos genéricos a propósito).
+function reglasDeClave(clave, usuario) {
+  const c = String(clave).normalize("NFKC");
+  const largo = [...c].length;
+  const simple = simplificar(c);
+  return [
+    { texto: `Entre ${CLAVE_MIN} y ${CLAVE_MAX} caracteres`, ok: largo >= CLAVE_MIN && largo <= CLAVE_MAX },
+    { texto: "No es repetitiva", ok: new Set(c.toLowerCase()).size >= CLAVE_MIN_DISTINTOS },
+    { texto: "No incluye datos del usuario", ok: !palabrasDelUsuario(usuario).some((p) => simple.includes(p)) },
+  ];
+}
 
 // Devuelve el RUT como "12345678-K" si el dígito verificador es correcto, o null.
 function normalizarRut(valor) {
@@ -153,11 +181,19 @@ function usersPage() {
       const rut = normalizarRut(f.rut);
       if (!rut) return "El RUT no es válido (revisa el dígito verificador).";
       f.rut = rut;
-      const largo = [...f.clave.normalize("NFKC")].length;
-      if ((this.editingId === null || f.clave) && (largo < CLAVE_MIN || largo > CLAVE_MAX)) {
-        return `La contraseña debe tener entre ${CLAVE_MIN} y ${CLAVE_MAX} caracteres.`;
+      if ((this.editingId === null || f.clave) && !this.claveCumple) {
+        return "La contraseña no cumple los requisitos.";
       }
       return "";
+    },
+
+    // Checklist en vivo bajo el campo de contraseña.
+    get reglasClave() {
+      return reglasDeClave(this.form.clave || "", this.form);
+    },
+
+    get claveCumple() {
+      return this.reglasClave.every((r) => r.ok);
     },
 
     async save() {

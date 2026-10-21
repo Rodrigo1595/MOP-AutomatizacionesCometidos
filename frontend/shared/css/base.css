@@ -218,6 +218,42 @@ body.has-shell {
   font-weight: 600;
 }
 
+/* Checklist de requisitos de contraseña (se actualiza mientras se escribe) */
+.reglas-clave {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.reglas-clave li {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.reglas-clave__item--ok {
+  color: var(--color-green);
+  font-weight: 600;
+}
+
+.reglas-clave__item--pendiente {
+  color: var(--color-gray-a);
+}
+
+/* Texto solo para lectores de pantalla */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .form-error {
   min-height: 1.1rem;
   margin: -0.35rem 0 1rem;
