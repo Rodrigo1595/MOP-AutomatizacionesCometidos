@@ -1,10 +1,13 @@
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const VALID_EXTENSIONS = /\.(xls|xlsx|csv)$/i;
-const EXPECTED_HEADERS = ["nombre", "rut", "fecha", "origen", "destino", "motivo", "monto"];
 const MAX_MESSAGES = 12;
 const POLL_MS = 3000;
 const POLL_TIMEOUT_MS = 15 * 60 * 1000;
-const SHEETJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+const HOJA_CARGA = "Cometidos";
+const MAX_FILAS_LEIDAS = 202; // encabezado + 200 filas + 1 para detectar que sobran
+// SheetJS 0.20.3 servido desde el propio sitio (ver shared/vendor/README.md):
+// las versiones de cdnjs/npm (<= 0.18.5) tienen CVE-2023-30533 y CVE-2024-22363.
+const SHEETJS_URL = "../../shared/vendor/xlsx.full.min.js";
+const PLANTILLA_URL = "/plantillas/plantilla-cometidos.xlsx";
 
 // Enlaces para observar la automatización: monitor noVNC y ejecuciones de n8n.
 function observeLinks() {
@@ -18,82 +21,9 @@ function observeLinks() {
   };
 }
 
-// --- Validación de contenido -------------------------------------------------
-
-// RUT chileno: dígito verificador por módulo 11.
-function rutDvOk(rut) {
-  const limpio = rut.replace(/[.\-\s]/g, "").toUpperCase();
-  if (!/^\d{7,8}[\dK]$/.test(limpio)) return null; // formato inválido
-  const cuerpo = limpio.slice(0, -1);
-  let suma = 0;
-  let factor = 2;
-  for (let i = cuerpo.length - 1; i >= 0; i--) {
-    suma += Number(cuerpo[i]) * factor;
-    factor = factor === 7 ? 2 : factor + 1;
-  }
-  const resto = 11 - (suma % 11);
-  const dv = resto === 11 ? "0" : resto === 10 ? "K" : String(resto);
-  return dv === limpio.slice(-1);
-}
-
-function parseFecha(texto) {
-  const m = texto.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  if (!m) return null;
-  const [, d, mes, a] = m.map(Number);
-  const fecha = new Date(a, mes - 1, d);
-  return fecha.getFullYear() === a && fecha.getMonth() === mes - 1 && fecha.getDate() === d ? fecha : null;
-}
-
-// Devuelve { errors, warnings } sobre el texto CSV (separador ";").
-function validarCsv(texto) {
-  const errors = [];
-  const warnings = [];
-  const lineas = texto.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
-
-  if (lineas.length === 0) return { errors: ["El archivo está vacío."], warnings };
-
-  const cabecera = lineas[0].split(";").map((c) => c.trim().toLowerCase());
-  const faltantes = EXPECTED_HEADERS.filter((h) => !cabecera.includes(h));
-  if (faltantes.length > 0) {
-    errors.push(`Faltan columnas en el encabezado: ${faltantes.join(", ")}. Usa la plantilla (Nombre;RUT;Fecha;Origen;Destino;Motivo;Monto).`);
-    return { errors, warnings };
-  }
-  if (lineas.length === 1) return { errors: ["El archivo no tiene filas de datos."], warnings };
-
-  const idx = Object.fromEntries(EXPECTED_HEADERS.map((h) => [h, cabecera.indexOf(h)]));
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const ruts = new Map();
-
-  lineas.slice(1).forEach((linea, i) => {
-    const n = i + 2; // número de línea en el archivo
-    const v = linea.split(";").map((x) => x.trim());
-    const campo = (h) => v[idx[h]] || "";
-
-    const vacios = EXPECTED_HEADERS.filter((h) => !campo(h));
-    if (vacios.length > 0) {
-      errors.push(`Línea ${n}: campo(s) vacío(s): ${vacios.join(", ")}.`);
-      return;
-    }
-
-    const dv = rutDvOk(campo("rut"));
-    if (dv === null) errors.push(`Línea ${n}: el RUT "${campo("rut")}" no tiene un formato válido.`);
-    else if (dv === false) warnings.push(`Línea ${n}: el dígito verificador del RUT "${campo("rut")}" no coincide.`);
-
-    const fecha = parseFecha(campo("fecha"));
-    if (!fecha) errors.push(`Línea ${n}: la fecha "${campo("fecha")}" no es válida (formato dd-mm-aaaa).`);
-    else if (fecha < hoy) warnings.push(`Línea ${n}: contiene una fecha anterior a la de hoy en el campo Fecha.`);
-
-    const monto = Number(campo("monto").replace(/[.$\s]/g, "").replace(",", "."));
-    if (!Number.isFinite(monto) || monto <= 0) errors.push(`Línea ${n}: el monto "${campo("monto")}" debe ser un número mayor a 0.`);
-
-    const rutKey = campo("rut").replace(/[.\-\s]/g, "").toUpperCase();
-    if (ruts.has(rutKey)) warnings.push(`Línea ${n}: el RUT ${campo("rut")} ya aparece en la línea ${ruts.get(rutKey)}.`);
-    else ruts.set(rutKey, n);
-  });
-
-  return { errors, warnings };
-}
+// --- Lectura del .xlsx -------------------------------------------------------
+// Aquí solo se leen las celdas: TODAS las reglas (RUT, fechas, montos, listas,
+// fórmulas, caracteres) las aplica el backend (backend/validar-cometidos.js).
 
 function cargarSheetJs() {
   if (window.XLSX) return Promise.resolve();
@@ -106,18 +36,36 @@ function cargarSheetJs() {
   });
 }
 
-// .xls/.xlsx -> texto CSV con ";" (primera hoja), para validarlo y enviarlo igual que un CSV.
-async function excelACsv(file) {
+// Un .xlsx es un zip: empieza con los bytes 50 4B 03 04 ("PK.."). Corta archivos renombrados (.xls, .csv, .exe...).
+async function esZip(file) {
+  const b = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  return b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+}
+
+// Devuelve { encabezados, filas } de la hoja "Cometidos", o lanza Error con el motivo de rechazo.
+async function leerPlantilla(file) {
   await cargarSheetJs();
-  const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
-  const hoja = wb.Sheets[wb.SheetNames[0]];
-  return window.XLSX.utils.sheet_to_csv(hoja, { FS: ";", dateNF: "dd-mm-yyyy", blankrows: false });
+  const wb = window.XLSX.read(await file.arrayBuffer(), {
+    type: "array", bookVBA: true, cellFormula: true, cellDates: true, dense: true, sheetRows: MAX_FILAS_LEIDAS,
+  });
+  if (wb.vbaraw) throw new Error("el archivo contiene macros. Usa la plantilla oficial (.xlsx).");
+  const hoja = wb.Sheets[HOJA_CARGA];
+  if (!hoja) throw new Error(`no tiene la hoja "${HOJA_CARGA}". Usa la plantilla oficial.`);
+  for (const fila of hoja["!data"] || []) {
+    if ((fila || []).some((celda) => celda && celda.f)) {
+      throw new Error("el archivo contiene fórmulas. Escribe solo valores en la plantilla.");
+    }
+  }
+  const [encabezados = [], ...filas] = window.XLSX.utils.sheet_to_json(hoja, {
+    header: 1, raw: false, dateNF: "dd-mm-yyyy", defval: "", blankrows: false,
+  });
+  return { encabezados, filas };
 }
 
 function xlsUploader() {
   return {
     file: null,
-    csvText: "",
+    carga: null, // { encabezados, filas } leídos del .xlsx
     dragOver: false,
     validating: false,
     errors: [],
@@ -131,7 +79,7 @@ function xlsUploader() {
     links: observeLinks(),
 
     get canSave() {
-      return this.file && !this.validating && this.errors.length === 0 && !this.runActive;
+      return this.file && this.carga && !this.validating && this.errors.length === 0 && !this.runActive;
     },
 
     get runActive() {
@@ -159,10 +107,10 @@ function xlsUploader() {
       this.errors = [];
       this.warnings = [];
       this.success = false;
-      this.csvText = "";
+      this.carga = null;
 
-      if (!VALID_EXTENSIONS.test(this.file.name)) {
-        this.errors.push("Archivo no soportado, extensión incorrecta.");
+      if (!/\.xlsx$/i.test(this.file.name)) {
+        this.errors.push("Solo se acepta la plantilla oficial en formato .xlsx.");
       }
       if (this.file.size > MAX_FILE_BYTES) {
         this.errors.push("Archivo excede el tamaño máximo soportado (10MB).");
@@ -171,13 +119,21 @@ function xlsUploader() {
 
       this.validating = true;
       try {
-        this.csvText = /\.csv$/i.test(this.file.name) ? await this.file.text() : await excelACsv(this.file);
-        const { errors, warnings } = validarCsv(this.csvText);
-        this.errors = this.limitar(errors, "error");
-        this.warnings = this.limitar(warnings, "advertencia");
-        this.success = errors.length === 0;
+        if (!(await esZip(this.file))) throw new Error("no es un archivo .xlsx válido.");
+        const carga = await leerPlantilla(this.file);
+        const res = await authFetch("/api/cometidos/validar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(carga),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `el servidor respondió ${res.status}.`);
+        this.errors = this.limitar(data.errores || [], "error");
+        this.warnings = this.limitar(data.advertencias || [], "advertencia");
+        this.success = data.ok === true;
+        if (this.success) this.carga = carga;
       } catch (err) {
-        this.errors = [`No se pudo leer el archivo: ${err.message}`];
+        this.errors = [`No se pudo validar el archivo: ${err.message}`];
       } finally {
         this.validating = false;
       }
@@ -191,7 +147,7 @@ function xlsUploader() {
     reset() {
       this.stopPolling();
       this.file = null;
-      this.csvText = "";
+      this.carga = null;
       this.errors = [];
       this.warnings = [];
       this.success = false;
@@ -208,16 +164,13 @@ function xlsUploader() {
       this.saveError = "";
       this.run = null;
 
-      // Siempre se envía CSV (también cuando se subió Excel): es lo que consume el script.
-      const nombre = this.file.name.replace(/\.(xls|xlsx)$/i, ".csv");
-      const csv = new Blob([this.csvText], { type: "text/csv;charset=utf-8" });
-      const formData = new FormData();
-      formData.append("archivo", csv, nombre);
-
+      // Se envían las mismas celdas ya validadas; el backend las vuelve a validar.
+      const nombre = this.file.name;
       try {
         const res = await authFetch(`/api/subir-cometidos?nombre=${encodeURIComponent(nombre)}`, {
           method: "POST",
-          body: formData,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(this.carga),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}`);
@@ -276,16 +229,12 @@ function xlsUploader() {
     },
 
     downloadTemplate() {
-      const headers = ["Nombre", "RUT", "Fecha", "Origen", "Destino", "Motivo", "Monto"];
-      const blob = new Blob([headers.join(";") + "\n"], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = url;
-      link.download = "plantilla_cometidos.csv";
+      link.href = PLANTILLA_URL;
+      link.download = "plantilla-cometidos.xlsx";
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
     },
   };
 }
