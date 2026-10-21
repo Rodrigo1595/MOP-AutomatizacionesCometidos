@@ -4,7 +4,8 @@
     "La leen backend/validar-cometidos.js (validacion que manda) y scripts/plantilla/generar_plantilla.py.",
     "Al cambiar algo aqui: regenerar la plantilla (python scripts/plantilla/generar_plantilla.py) y commitear ambos.",
     "Valores 'rrhh*': texto exacto de las opciones del formulario de RRHH que llena el RPA.",
-    "A CONFIRMAR CON EL CLIENTE: descripcion de la atribucion 2698, catalogo completo de atribuciones y TD5."
+    "A CONFIRMAR CON EL CLIENTE: descripcion de la atribucion 2698, catalogo completo de atribuciones y TD5.",
+    "TODO: reemplazar este archivo por un mantenedor de parametros (tablas en PostgreSQL, ver CLAUDE.md)."
   ],
   "vigencia": 2026,
   "columnas": [
