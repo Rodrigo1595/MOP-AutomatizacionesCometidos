@@ -13,7 +13,7 @@
 // - Segmento 2: numero (dia del mes) y luego persona(s); '/' une personas del
 //   mismo dia y ',' separa un dia del siguiente. Ej. "DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS".
 // - "Dias cometido" = cantidad de dias listados en el segmento 2.
-const catalogo = require('./data/catalogos.json');
+const catalogo = require('../../data/catalogos.json');
 const { normalizarRut } = require('./rut');
 
 const LIM = catalogo.limites;

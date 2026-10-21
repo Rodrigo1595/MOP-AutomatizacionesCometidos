@@ -11,7 +11,7 @@ archivo guardado desde Excel arrastra la ruta local, el autor y GUIDs, y es
 facil dejarle datos reales de prueba. Salida: frontend/plantillas/plantilla-cometidos.xlsx
 
 Las validaciones de datos de Excel son solo ayuda para quien llena la planilla;
-las reglas que mandan estan en backend/validar-cometidos.js.
+las reglas que mandan estan en backend/src/services/validar-cometidos.js.
 """
 import datetime
 import json

@@ -61,7 +61,7 @@ Conexión a Postgres: el contenedor `postgres` está en la misma red Docker, alc
 
 - Auth: JWT + `bcryptjs` (ver convenciones arriba) — el secret vive en `JWT_SECRET` de tu `.env`.
 - Épica de referencia completa: EP-04 en `README.md` — "API REST en Node.js y base de datos PostgreSQL, tabla de usuarios, módulo de autenticación, mantenedor de usuarios".
-- Las tablas `ejecuciones` y `cometidos` se crean solas al arrancar (`CREATE TABLE IF NOT EXISTS` en `backend/server.js`). Cuando agregues usuarios/auth, migra a migraciones explícitas y documéntalo en `backend/README.md`.
+- Las tablas `ejecuciones` y `cometidos` se crean solas al arrancar (`CREATE TABLE IF NOT EXISTS` en `backend/src/db/schema.js`; estructura del backend en `backend/README.md`). Cuando agregues usuarios/auth, migra a migraciones explícitas y documéntalo en `backend/README.md`.
 
 ## Dudas / bloqueos
 

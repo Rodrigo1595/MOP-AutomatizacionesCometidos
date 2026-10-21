@@ -24,7 +24,7 @@ const NO_SEGURA = 'Esta contraseña no es segura. Elige otra (una frase de varia
 const PALABRAS_PLATAFORMA = ['mop', 'cometido', 'simplecometidos', 'duoc', 'obraspublicas', 'ministerio', 'viatico'];
 
 const COMUNES = new Set(
-  fs.readFileSync(path.join(__dirname, 'data', 'claves-comunes.txt'), 'utf8').split(/\r?\n/).filter(Boolean)
+  fs.readFileSync(path.join(__dirname, '..', '..', 'data', 'claves-comunes.txt'), 'utf8').split(/\r?\n/).filter(Boolean)
 );
 
 // Misma forma Unicode al guardar y al comparar en el login: "é" escrito como

@@ -23,7 +23,7 @@ function observeLinks() {
 
 // --- Lectura del .xlsx -------------------------------------------------------
 // Aquí solo se leen las celdas: TODAS las reglas (RUT, fechas, montos, listas,
-// fórmulas, caracteres) las aplica el backend (backend/validar-cometidos.js).
+// fórmulas, caracteres) las aplica el backend (backend/src/services/validar-cometidos.js).
 
 function cargarSheetJs() {
   if (window.XLSX) return Promise.resolve();
