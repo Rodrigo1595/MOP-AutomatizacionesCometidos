@@ -16,7 +16,8 @@ Abrir `http://localhost:8080`.
 ## Flujo
 
 1. **Login** (`index.html`) — valida contra el backend (`POST /api/login`) y guarda el token en `sessionStorage`
-   (se borra al cerrar el navegador). En local: usuario `demo`, clave `demo-cometidos` (ver `docker-compose.override.yml`).
+   (se borra al cerrar el navegador). En local: correo `demo@local.test`, clave `demo-cometidos` (ver `docker-compose.override.yml`).
+   El mantenedor de usuarios solo aparece para el rol `Administrador` (el backend igual lo exige).
    Necesita el backend corriendo en `localhost:3000`.
    [`shared/js/auth.js`](shared/js/auth.js) va **sin `defer`** en el `<head>` de cada página: si no hay sesión vigente redirige
    al login antes de pintar, y `authFetch()` agrega el token a cada llamada y vuelve al login ante un `401`.

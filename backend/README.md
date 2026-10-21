@@ -1,8 +1,7 @@
 # Backend (EP-04 acotado)
 
-Node 20 puro + `pg`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
-**Autenticación provisoria**: usuarios en la variable `AUTH_USERS` (sin BD) y token JWT HS256.
-Usuarios en BD / IdP y roles quedan para EP-04 completo (ver [Autenticación](#autenticación)).
+Node 20 puro + `pg` + `bcryptjs`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
+**Autenticación**: usuarios y roles en PostgreSQL, claves con bcryptjs y token JWT HS256 (ver [Autenticación](#autenticación)).
 
 ## Qué hace
 1. Recibe el archivo que sube el frontend y lo reenvía a n8n por la red interna. El navegador
@@ -18,7 +17,11 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | Método y ruta | Descripción |
 |---|---|
 | `GET /health` | `{"status":"ok"}` |
-| `POST /api/login` | `{usuario, clave}` → `200 {usuario, token, expira}`, `401` credenciales malas, `429` tras 10 fallos por IP en 15 min, `503` si la auth no está configurada. |
+| `POST /api/login` | `{usuario, clave}` (`usuario` = correo) → `200 {usuario, nombre, rol, token, expira}`, `401` credenciales malas, `403` usuario desactivado, `429` cuenta bloqueada (5 fallos) o IP bloqueada (10 fallos en 15 min), `503` si falta `JWT_SECRET`. |
+| `GET /api/usuarios` | **Administrador.** Lista `{id, rut, nombre, email, rol, unidad, activo, bloqueado, ultimo_acceso, creado_en}` (nunca el hash). |
+| `POST /api/usuarios` | **Administrador.** `{nombre, email, rol, clave, rut?, unidad?, activo?}` → `201` con el usuario, `400` validación (RUT con dígito verificador), `409` correo/RUT duplicado. |
+| `PUT /api/usuarios/:id` | **Administrador.** Body parcial con los mismos campos (`clave` cambia la contraseña) + `desbloquear: true`. No hay borrado: se desactiva. Un admin no puede desactivarse ni quitarse el rol. |
+| `GET /api/roles` | **Administrador.** Roles disponibles. Otro rol → `403` en estas cuatro rutas. |
 | `POST /api/subir-cometidos?nombre=` | Multipart con el campo `archivo` (máx. 10 MB). Crea la ejecución y reenvía el archivo al webhook de n8n. Responde `202 {ejecucionId, estado}`. |
 | `GET /api/ejecuciones/:id` | Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
 | `GET /api/kpis?days=` | Cometidos de los últimos `2×days` días (hasta 2000) y cuántos son reales. El frontend calcula los indicadores. |
@@ -33,29 +36,56 @@ Se crea sola al arrancar (reintenta hasta que PostgreSQL responda):
 - `ejecuciones`: una por archivo subido (`estado`, `duracion_ms`, `error`).
 - `cometidos`: uno por funcionario. `origen` es `'n8n'` (procesado por la automatización) o `'ejemplo'`
   (historial sembrado la primera vez para que el dashboard tenga contexto). Estados reales: `en_firma` y `excepcion`.
+- `roles`: `Administrador`, `Supervisor`, `Analista RRHH`, `Consulta` (sembrados con `ON CONFLICT DO NOTHING`).
+- `usuarios`: según el MER (`rut` UK normalizado `12345678-K`, `email` UK en minúsculas, `password_hash` bcrypt,
+  `activo`, `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`.
+
+Todo es `CREATE TABLE IF NOT EXISTS`: una tabla nueva aparece sola en la BD existente, pero **cambiar columnas de una
+tabla que ya existe no se aplica** (hace falta un `ALTER TABLE` explícito).
 
 ## Variables de entorno
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (si `DB_NAME`/`DB_USER` vienen vacíos se usa `postgres`),
 `N8N_WEBHOOK_URL` (por defecto `http://vpn-connector:5678/webhook/subir-cometidos`: n8n comparte la red de `vpn-connector`),
-`CHATBOT_URL`, `PORT`, `INTERNAL_PORT`, `JWT_SECRET` (mínimo 32 caracteres), `AUTH_USERS`.
+`CHATBOT_URL`, `PORT`, `INTERNAL_PORT`, `JWT_SECRET` (mínimo 32 caracteres), `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`.
 
 ## Autenticación
-Solución provisoria, simple pero real: la protección está en el backend (el frontend estático solo redirige).
-- `AUTH_USERS="usuario:salt:hash,otro:salt:hash"` — contraseñas con scrypt (`crypto` de Node, sin dependencias).
-  Generar cada entrada con `node backend/scripts/hash-password.js <usuario>` desde la raíz del repo (pide la clave dos veces sin mostrarla; funciona en PowerShell y bash) o `docker compose exec backend node scripts/hash-password.js <usuario>`.
-- El token dura 8 h y va firmado con `JWT_SECRET`. No hay revocación: para sacar a alguien se quita de `AUTH_USERS`
-  (sus tokens dejan de valer al reiniciar) o se cambia `JWT_SECRET` (cierra todas las sesiones).
-- **Falla cerrado**: si falta `JWT_SECRET` (o es corto) o `AUTH_USERS` está vacío, el login responde `503` y todo `/api/*` `401`.
-- Local: `docker-compose.override.yml` trae el usuario `demo` / clave `demo-cometidos`. Producción: solo en el `.env` del servidor.
-- Para EP-04 completo, el contrato hacia el frontend (`POST /api/login` → `token`, header `Bearer`) puede mantenerse
-  y cambiar solo `auth.js` (usuarios en BD, IdP, roles).
+La protección está en el backend (el frontend estático solo redirige y oculta el menú de usuarios a quien no es admin).
+- Login por **correo** + clave. Claves con `bcryptjs` (costo 10, JS puro: sin compilación nativa en ARM).
+- **Primer administrador**: si `usuarios` está vacía al arrancar, se crea con `ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH`.
+  El hash se genera con `docker compose exec backend node scripts/hash-password.js` (pide la clave dos veces sin mostrarla;
+  o `node backend/scripts/hash-password.js` tras `npm install` en `backend/`). En el `.env` va entre comillas simples
+  porque tiene `$`: `ADMIN_PASSWORD_HASH='$2a$10$...'`. Una vez creado, esas variables ya no se usan.
+- El token dura 8 h y va firmado con `JWT_SECRET`. En cada request se revisa en la BD que el usuario siga activo
+  y se toma su rol actual: desactivar a alguien o cambiarle el rol rige de inmediato.
+- Bloqueos: 5 claves malas seguidas bloquean la **cuenta** 15 min (un admin puede desbloquearla); además, 10 fallos
+  desde una **IP** en 15 min la bloquean (memoria del proceso, frena a quien prueba correos inexistentes).
+- **Falla cerrado**: si falta `JWT_SECRET` (o es corto), el login responde `503` y todo `/api/*` `401`.
+- Local: `docker-compose.override.yml` trae `demo@local.test` / `demo-cometidos`. Producción: solo en el `.env` del servidor.
+
+### Recuperar el acceso de administrador
+- Cuenta bloqueada: se libera sola a los 15 min, o otro Administrador usa "Desbloquear" en el mantenedor.
+- Clave olvidada con otro Administrador disponible: él la cambia en el mantenedor (Editar → Nueva contraseña).
+- Ningún Administrador puede entrar: cambiar `ADMIN_*` **no sirve** (la tabla ya tiene usuarios). En el servidor:
+  ```bash
+  cd ~/mop-cometidos
+  docker compose -f docker-compose.yml exec backend node scripts/hash-password.js
+  docker compose -f docker-compose.yml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}"'
+  ```
+  ```sql
+  UPDATE usuarios SET password_hash = '$2a$10$...',
+    activo = true, intentos_fallidos = 0, bloqueado_hasta = NULL,
+    rol_id = (SELECT id FROM roles WHERE nombre = 'Administrador'), actualizado_en = now()
+  WHERE email = 'correo@dominio.cl';
+  ```
+  Debe responder `UPDATE 1` (si es `0`, el correo no existe: `SELECT id, email, activo FROM usuarios;`). No hace falta reiniciar.
 
 ## Probar en local
 ```bash
 docker compose up -d --build backend postgres
 curl -s localhost:3000/health
 TOKEN=$(curl -s localhost:3000/api/login -H 'Content-Type: application/json' \
-  -d '{"usuario":"demo","clave":"demo-cometidos"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+  -d '{"usuario":"demo@local.test","clave":"demo-cometidos"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 curl -s "localhost:3000/api/kpis?days=90" -H "Authorization: Bearer $TOKEN" | head -c 300
+curl -s localhost:3000/api/usuarios -H "Authorization: Bearer $TOKEN"
 ```
 Flujo completo (con n8n y el monitor): ver [`../docs/e2e-demo.md`](../docs/e2e-demo.md).

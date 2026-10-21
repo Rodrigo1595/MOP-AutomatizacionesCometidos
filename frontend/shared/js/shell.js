@@ -15,6 +15,7 @@
 function appShell() {
   return {
     user: "Usuario",
+    isAdmin: sessionRole() === "Administrador",
     year: new Date().getFullYear(),
     botOpen: false,
     menuOpen: false,
