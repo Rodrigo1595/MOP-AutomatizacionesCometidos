@@ -30,3 +30,11 @@
 .login-card .card__subtitle {
   text-align: center;
 }
+
+.login-disclaimer {
+  margin-top: 1.5rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--color-gray-a);
+}
