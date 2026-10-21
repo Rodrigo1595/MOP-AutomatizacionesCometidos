@@ -19,8 +19,8 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `GET /health` | `{"status":"ok"}` |
 | `POST /api/login` | `{usuario, clave}` (`usuario` = correo) → `200 {usuario, nombre, rol, token, expira}`, `401` credenciales malas, `403` usuario desactivado, `429` cuenta bloqueada (5 fallos) o IP bloqueada (10 fallos en 15 min), `503` si falta `JWT_SECRET`. |
 | `GET /api/usuarios` | **Administrador.** Lista `{id, rut, nombre, email, rol, unidad, activo, bloqueado, ultimo_acceso, creado_en}` (nunca el hash). |
-| `POST /api/usuarios` | **Administrador.** `{nombre, email, rol, clave, rut?, unidad?, activo?}` → `201` con el usuario, `400` validación (RUT con dígito verificador), `409` correo/RUT duplicado. |
-| `PUT /api/usuarios/:id` | **Administrador.** Body parcial con los mismos campos (`clave` cambia la contraseña) + `desbloquear: true`. No hay borrado: se desactiva. Un admin no puede desactivarse ni quitarse el rol. |
+| `POST /api/usuarios` | **Administrador.** `{nombre, email, rut, rol, clave, unidad?, activo?}` → `201` con el usuario, `400` validación (RUT obligatorio con dígito verificador, [política de contraseñas](#política-de-contraseñas-owasp)), `409` correo/RUT duplicado. |
+| `PUT /api/usuarios/:id` | **Administrador.** Body parcial con los mismos campos (`clave` cambia la contraseña; el RUT no se puede borrar) + `desbloquear: true`. No hay borrado: se desactiva. Un admin no puede desactivarse ni quitarse el rol. |
 | `GET /api/roles` | **Administrador.** Roles disponibles. Otro rol → `403` en estas cuatro rutas. |
 | `POST /api/subir-cometidos?nombre=` | Multipart con el campo `archivo` (máx. 10 MB). Crea la ejecución y reenvía el archivo al webhook de n8n. Responde `202 {ejecucionId, estado}`. |
 | `GET /api/ejecuciones/:id` | Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
@@ -57,9 +57,23 @@ La protección está en el backend (el frontend estático solo redirige y oculta
   porque tiene `$`: `ADMIN_PASSWORD_HASH='$2a$10$...'`. Una vez creado, esas variables ya no se usan.
 - El token dura 8 h y va firmado con `JWT_SECRET`. En cada request se revisa en la BD que el usuario siga activo
   y se toma su rol actual: desactivar a alguien o cambiarle el rol rige de inmediato.
-- Bloqueos: 5 claves malas seguidas bloquean la **cuenta** 15 min (un admin puede desbloquearla); además, 10 fallos
+- Bloqueos: 3 claves malas seguidas bloquean la **cuenta** 15 min (un admin puede desbloquearla); además, 10 fallos
   desde una **IP** en 15 min la bloquean (memoria del proceso, frena a quien prueba correos inexistentes).
 - **Falla cerrado**: si falta `JWT_SECRET` (o es corto), el login responde `503` y todo `/api/*` `401`.
+
+### Política de contraseñas (OWASP)
+Se valida en el backend ([`password-policy.js`](password-policy.js)), en `POST`/`PUT /api/usuarios` y en `scripts/hash-password.js`.
+El mantenedor solo repite el largo para avisar antes de enviar.
+- **12 a 64 caracteres**. Se acepta cualquier carácter imprimible (espacios, tildes, ñ). **No** se exigen mayúsculas/números/símbolos:
+  una frase de varias palabras es más segura que `P@ssw0rd!`. Se normaliza a Unicode NFKC al guardar y al comparar.
+- bcrypt solo usa 72 **bytes**: una clave con muchos emoji que los supere se rechaza en vez de truncarse sin aviso.
+- **Lista de bloqueo**: ~47 mil contraseñas filtradas reales de 12+ caracteres ([`data/claves-comunes.txt`](data/claves-comunes.txt),
+  de SecLists: xato-net top 1M + NCSC top 100k, en minúsculas). Tampoco puede contener el nombre, el correo o el RUT del usuario,
+  palabras de la plataforma (`mop`, `cometido`, `duoc`, `ministerio`…) ni ser repetitiva (menos de 5 caracteres distintos).
+- **Sin rotación obligatoria**: solo se cambia ante sospecha de filtración.
+- Las claves ya guardadas siguen sirviendo aunque no cumplan; la política rige al crear o cambiar una clave.
+- El **RUT es obligatorio** al crear un usuario (con dígito verificador). Solo el administrador inicial puede quedar sin RUT,
+  porque se crea desde el `.env`; se le agrega editándolo en el mantenedor.
 - Local: `docker-compose.override.yml` trae `demo@local.test` / `demo-cometidos`. Producción: solo en el `.env` del servidor.
 
 ### Recuperar el acceso de administrador

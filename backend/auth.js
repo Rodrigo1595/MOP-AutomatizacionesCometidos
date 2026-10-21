@@ -10,12 +10,13 @@
 // node scripts/hash-password.js). Despues se administra desde /api/usuarios.
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const { normalizar } = require('./password-policy');
 
 const TOKEN_TTL_S = 8 * 60 * 60; // una jornada laboral
 const BCRYPT_COSTO = 10;
 const MAX_FALLOS_IP = 10;
 const VENTANA_FALLOS_MS = 15 * 60 * 1000;
-const MAX_FALLOS_CUENTA = 5;
+const MAX_FALLOS_CUENTA = 3;
 const BLOQUEO_CUENTA = '15 minutes';
 
 const SECRET = process.env.JWT_SECRET || '';
@@ -32,7 +33,7 @@ function init(poolPg) {
 }
 
 function hashClave(clave) {
-  return bcrypt.hash(clave, BCRYPT_COSTO);
+  return bcrypt.hash(normalizar(clave), BCRYPT_COSTO);
 }
 
 // Sin secreto fuerte el login queda cerrado (nunca abierto).
@@ -162,7 +163,7 @@ async function iniciarSesion(req, usuario, clave) {
   const u = rows[0];
   if (u && u.bloqueado) return RESPUESTA_BLOQUEO;
 
-  const ok = await bcrypt.compare(String(clave || ''), u ? u.password_hash : HASH_RELLENO);
+  const ok = await bcrypt.compare(normalizar(clave), u ? u.password_hash : HASH_RELLENO);
   if (!u || !ok) {
     registrarFallo(ip);
     if (u) {

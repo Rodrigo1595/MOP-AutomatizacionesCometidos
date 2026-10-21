@@ -126,8 +126,9 @@
                 <input id="f-correo" type="email" x-model="form.email" placeholder="nombre@ejemplo.cl" />
               </div>
               <div class="field">
-                <label for="f-rut">RUT (opcional)</label>
-                <input id="f-rut" type="text" x-model="form.rut" placeholder="12345678-9" />
+                <label for="f-rut">RUT</label>
+                <input id="f-rut" type="text" x-model="form.rut" @blur="formatRut()" placeholder="12345678-5" :aria-invalid="rutInvalido" />
+                <p class="field__hint field__hint--error" x-show="rutInvalido" x-cloak>RUT inválido: revisa el dígito verificador.</p>
               </div>
               <div class="field">
                 <label for="f-rol">Rol</label>
@@ -142,8 +143,9 @@
                 </select>
               </div>
               <div class="field modal__full">
-                <label for="f-clave" x-text="editingId === null ? 'Contraseña inicial (mínimo 10 caracteres)' : 'Nueva contraseña (dejar vacío para no cambiarla)'"></label>
+                <label for="f-clave" x-text="editingId === null ? 'Contraseña inicial' : 'Nueva contraseña (dejar vacío para no cambiarla)'"></label>
                 <input id="f-clave" type="password" x-model="form.clave" autocomplete="new-password" />
+                <p class="field__hint">Entre 12 y 64 caracteres. Se aceptan espacios y tildes; una frase de varias palabras es lo más seguro. No puede ser una contraseña filtrada ni contener el nombre, correo o RUT del usuario.</p>
               </div>
               <div class="field modal__full">
                 <label class="check"><input type="checkbox" x-model="form.activo" style="width:auto" /> Usuario activo</label>

@@ -6,6 +6,26 @@
  */
 const UNIDADES = ["Gabinete Ministro", "Dirección de Vialidad", "Dirección de Obras Hidráulicas", "Dirección de Arquitectura", "Recursos Humanos", "Finanzas"];
 
+// Mismas reglas que backend/server.js (normalizarRut) y backend/password-policy.js
+// (largo). El backend vuelve a validar todo; esto solo avisa antes de enviar.
+const CLAVE_MIN = 12;
+const CLAVE_MAX = 64;
+
+// Devuelve el RUT como "12345678-K" si el dígito verificador es correcto, o null.
+function normalizarRut(valor) {
+  const limpio = String(valor).replace(/[.\s-]/g, "").toUpperCase();
+  if (!/^\d{7,8}[\dK]$/.test(limpio)) return null;
+  const cuerpo = limpio.slice(0, -1);
+  let suma = 0, factor = 2;
+  for (let i = cuerpo.length - 1; i >= 0; i--) {
+    suma += Number(cuerpo[i]) * factor;
+    factor = factor === 7 ? 2 : factor + 1;
+  }
+  const dv = 11 - (suma % 11);
+  const esperado = dv === 11 ? "0" : dv === 10 ? "K" : String(dv);
+  return limpio.slice(-1) === esperado ? `${cuerpo}-${esperado}` : null;
+}
+
 function usersPage() {
   return {
     roles: [],
@@ -128,10 +148,14 @@ function usersPage() {
     // Validación rápida en el navegador; la definitiva (RUT, duplicados) la hace el backend.
     validate() {
       const f = this.form;
-      if (!f.nombre.trim() || !f.email.trim()) return "Nombre y correo son obligatorios.";
+      if (!f.nombre.trim() || !f.email.trim() || !f.rut.trim()) return "Nombre, correo y RUT son obligatorios.";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return "El correo no tiene un formato válido.";
-      if ((this.editingId === null || f.clave) && f.clave.length < 10) {
-        return "La contraseña debe tener al menos 10 caracteres.";
+      const rut = normalizarRut(f.rut);
+      if (!rut) return "El RUT no es válido (revisa el dígito verificador).";
+      f.rut = rut;
+      const largo = [...f.clave.normalize("NFKC")].length;
+      if ((this.editingId === null || f.clave) && (largo < CLAVE_MIN || largo > CLAVE_MAX)) {
+        return `La contraseña debe tener entre ${CLAVE_MIN} y ${CLAVE_MAX} caracteres.`;
       }
       return "";
     },
@@ -157,6 +181,16 @@ function usersPage() {
       } finally {
         this.saving = false;
       }
+    },
+
+    // Formatea el RUT al salir del campo, para que se vea si quedó bien escrito.
+    formatRut() {
+      const rut = normalizarRut(this.form.rut);
+      if (rut) this.form.rut = rut;
+    },
+
+    get rutInvalido() {
+      return this.form.rut.trim() !== "" && !normalizarRut(this.form.rut);
     },
 
     // --- activar / desactivar / desbloquear -------------------------------
