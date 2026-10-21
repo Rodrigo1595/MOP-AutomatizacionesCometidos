@@ -60,7 +60,8 @@ body.has-shell {
 }
 
 /* ==========================================================================
-   Isotipo institucional (logo MOP)
+   Marca del sitio (wordmark de texto; sin logo del MOP: el sitio no es
+   oficial y usarlo hizo que Google Safe Browsing lo marcara como phishing)
    ========================================================================== */
 
 .site-logo {
@@ -70,11 +71,19 @@ body.has-shell {
   text-decoration: none;
 }
 
-.site-logo__mark {
-  flex-shrink: 0;
-  width: auto;
-  height: 42px;
-  object-fit: contain;
+.site-logo__wordmark {
+  display: flex;
+  flex-direction: column;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-tertiary);
+}
+
+.site-logo__wordmark small {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-gray-a);
 }
 
 /* ==========================================================================

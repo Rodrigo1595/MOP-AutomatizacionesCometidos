@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Iniciar sesión - MOP</title>
+  <title>Iniciar sesión - Simple Cometidos</title>
   <link rel="stylesheet" href="shared/css/base.css" />
   <link rel="stylesheet" href="features/auth/login.css" />
   <script src="shared/js/auth.js" data-login-page></script>
@@ -13,7 +13,7 @@
 <body class="has-shell">
   <header class="site-header">
     <div class="site-logo">
-      <img class="site-logo__mark" src="assets/logo_mop.png" alt="Ministerio de Obras Públicas" />
+      <span class="site-logo__wordmark">Simple Cometidos<small>Proyecto académico · Duoc UC</small></span>
     </div>
   </header>
 
@@ -25,7 +25,7 @@
       <form @submit.prevent="submit()">
         <div class="field">
           <label for="usuario">Correo</label>
-          <input id="usuario" type="email" x-model="usuario" autocomplete="username" placeholder="nombre@mop.gob.cl" />
+          <input id="usuario" type="email" x-model="usuario" autocomplete="username" placeholder="nombre@ejemplo.cl" />
         </div>
         <div class="field">
           <label for="clave">Contraseña</label>
@@ -34,6 +34,7 @@
         <p class="form-error" x-text="error"></p>
         <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Ingresando…' : 'Ingresar'">Ingresar</button>
       </form>
+      <p class="login-disclaimer">Proyecto académico de título (Duoc UC). <strong>No es un sitio oficial del Ministerio de Obras Públicas</strong>; no ingreses aquí tu clave institucional.</p>
     </main>
   </div>
 </body>
