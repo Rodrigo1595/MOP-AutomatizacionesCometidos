@@ -1,56 +1,67 @@
-// Autenticacion minima (EP-04 acotado): login contra usuarios definidos en
-// la variable de entorno AUTH_USERS y token JWT HS256 firmado con JWT_SECRET.
-// Solo usa `crypto` de Node (sin bcrypt nativo ni librerias JWT).
+// Autenticacion (EP-04): usuarios y roles en PostgreSQL (tablas `usuarios` y
+// `roles`, creadas en server.js), claves con bcryptjs y token JWT HS256
+// firmado con JWT_SECRET (JWT implementado con `crypto`, sin libreria).
 //
-// Es un puente hasta que EP-04 tenga usuarios en BD / IdP: el contrato hacia
-// el frontend (POST /api/login -> { token }, header `Authorization: Bearer`)
-// puede mantenerse al cambiar lo de adentro.
+// Contrato hacia el frontend: POST /api/login {usuario, clave} -> { token },
+// donde `usuario` es el correo; luego header `Authorization: Bearer <token>`.
 //
-// Formato de AUTH_USERS: "usuario:salt:hash,usuario2:salt:hash" (hex, scrypt).
-// Generar cada entrada con: node scripts/hash-password.js <usuario> (pide la clave)
+// Primer administrador: si la tabla `usuarios` esta vacia al arrancar, se crea
+// con ADMIN_EMAIL + ADMIN_PASSWORD_HASH (hash generado con
+// node scripts/hash-password.js). Despues se administra desde /api/usuarios.
 const crypto = require('crypto');
-const { promisify } = require('util');
-
-const scrypt = promisify(crypto.scrypt);
+const bcrypt = require('bcryptjs');
 
 const TOKEN_TTL_S = 8 * 60 * 60; // una jornada laboral
-const KEY_LEN = 64;
-const MAX_FALLOS = 10;
+const BCRYPT_COSTO = 10;
+const MAX_FALLOS_IP = 10;
 const VENTANA_FALLOS_MS = 15 * 60 * 1000;
+const MAX_FALLOS_CUENTA = 5;
+const BLOQUEO_CUENTA = '15 minutes';
 
 const SECRET = process.env.JWT_SECRET || '';
-const USUARIOS = parsearUsuarios(process.env.AUTH_USERS || '');
+const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
-// Hash de relleno: se compara contra el aunque el usuario no exista, para que
+// Hash de relleno: se compara contra el aunque el correo no exista, para que
 // el tiempo de respuesta no revele que usuarios son validos.
-const HASH_RELLENO = { salt: crypto.randomBytes(16), hash: crypto.randomBytes(KEY_LEN) };
+const HASH_RELLENO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_COSTO);
 
-function parsearUsuarios(valor) {
-  const usuarios = new Map();
-  for (const entrada of valor.split(',').map((e) => e.trim()).filter(Boolean)) {
-    const [usuario, salt, hash] = entrada.split(':');
-    if (!usuario || !/^[0-9a-f]{32}$/i.test(salt || '') || !/^[0-9a-f]{128}$/i.test(hash || '')) {
-      console.error(`AUTH_USERS: entrada invalida para "${usuario || '?'}", se ignora.`);
-      continue;
-    }
-    usuarios.set(usuario.toLowerCase(), { salt: Buffer.from(salt, 'hex'), hash: Buffer.from(hash, 'hex') });
-  }
-  return usuarios;
+let pool = null;
+
+function init(poolPg) {
+  pool = poolPg;
 }
 
-async function hashClave(clave, salt = crypto.randomBytes(16)) {
-  return { salt, hash: await scrypt(clave, salt, KEY_LEN) };
+function hashClave(clave) {
+  return bcrypt.hash(clave, BCRYPT_COSTO);
 }
 
-// Sin secreto fuerte o sin usuarios, el login queda cerrado (nunca abierto).
+// Sin secreto fuerte el login queda cerrado (nunca abierto).
 function configurado() {
-  return SECRET.length >= 32 && USUARIOS.size > 0;
+  return SECRET.length >= 32 && pool !== null;
 }
 
 function estadoConfiguracion() {
   if (SECRET.length < 32) return 'JWT_SECRET ausente o con menos de 32 caracteres';
-  if (USUARIOS.size === 0) return 'AUTH_USERS sin usuarios validos';
-  return `${USUARIOS.size} usuario(s) configurado(s)`;
+  return 'usuarios en PostgreSQL';
+}
+
+// Se llama al arrancar, despues de crear el esquema.
+async function crearAdminInicial() {
+  const { rows } = await pool.query('SELECT count(*)::int AS n FROM usuarios');
+  if (rows[0].n > 0) return;
+
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const hash = process.env.ADMIN_PASSWORD_HASH || '';
+  if (!email || !BCRYPT_RE.test(hash)) {
+    console.error('Auth: no hay usuarios y faltan ADMIN_EMAIL / ADMIN_PASSWORD_HASH validos -> nadie puede iniciar sesion.');
+    return;
+  }
+  await pool.query(
+    `INSERT INTO usuarios (rol_id, nombre, email, password_hash)
+     SELECT id, 'Administrador', $1, $2 FROM roles WHERE nombre = 'Administrador'`,
+    [email, hash]
+  );
+  console.log(`Auth: administrador inicial creado (${email}).`);
 }
 
 // --- JWT HS256 -------------------------------------------------------------
@@ -62,7 +73,9 @@ function firmar(datos) {
 function emitirToken(usuario) {
   const ahora = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(JSON.stringify({ sub: usuario, iat: ahora, exp: ahora + TOKEN_TTL_S })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({
+    sub: usuario.id, email: usuario.email, rol: usuario.rol, iat: ahora, exp: ahora + TOKEN_TTL_S,
+  })).toString('base64url');
   return { token: `${header}.${payload}.${firmar(`${header}.${payload}`)}`, expira: (ahora + TOKEN_TTL_S) * 1000 };
 }
 
@@ -79,20 +92,34 @@ function verificarToken(token) {
   try {
     if (JSON.parse(Buffer.from(header, 'base64url')).alg !== 'HS256') return null;
     const datos = JSON.parse(Buffer.from(payload, 'base64url'));
-    if (!datos.sub || !datos.exp || datos.exp * 1000 <= Date.now()) return null;
-    if (!USUARIOS.has(datos.sub)) return null; // usuario sacado de AUTH_USERS
+    if (!Number.isInteger(datos.sub) || !datos.exp || datos.exp * 1000 <= Date.now()) return null;
     return datos;
   } catch {
     return null;
   }
 }
 
-function sesionDeRequest(req) {
+// Devuelve { id, email, rol } o null. Consulta la BD en cada request: desactivar
+// a un usuario o cambiarle el rol rige de inmediato, sin esperar que venza el token.
+async function sesionDeRequest(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-  return m ? verificarToken(m[1]) : null;
+  const datos = m && verificarToken(m[1]);
+  if (!datos) return null;
+  const { rows } = await pool.query(
+    `SELECT u.id, u.email, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id
+     WHERE u.id = $1 AND u.activo`,
+    [datos.sub]
+  );
+  return rows[0] || null;
+}
+
+function tieneRol(sesion, ...roles) {
+  return Boolean(sesion) && roles.includes(sesion.rol);
 }
 
 // --- Limite de intentos fallidos por IP ------------------------------------
+// Complementa el bloqueo por cuenta: frena tambien a quien prueba muchos
+// correos distintos (que no existen en la BD).
 
 const fallos = new Map(); // ip -> { n, desde }
 
@@ -105,7 +132,7 @@ function bloqueada(ip) {
   const f = fallos.get(ip);
   if (!f) return false;
   if (Date.now() - f.desde > VENTANA_FALLOS_MS) { fallos.delete(ip); return false; }
-  return f.n >= MAX_FALLOS;
+  return f.n >= MAX_FALLOS_IP;
 }
 
 function registrarFallo(ip) {
@@ -115,25 +142,53 @@ function registrarFallo(ip) {
   else f.n++;
 }
 
+const RESPUESTA_BLOQUEO = { status: 429, body: { error: 'Demasiados intentos fallidos. Espera 15 minutos e intenta de nuevo.' } };
+const RESPUESTA_INVALIDA = { status: 401, body: { error: 'Correo o contraseña incorrectos.' } };
+
 // Devuelve { status, body } listo para responder.
 async function iniciarSesion(req, usuario, clave) {
   if (!configurado()) return { status: 503, body: { error: 'El inicio de sesión no está configurado en el servidor.' } };
 
   const ip = ipDe(req);
-  if (bloqueada(ip)) return { status: 429, body: { error: 'Demasiados intentos fallidos. Espera 15 minutos e intenta de nuevo.' } };
+  if (bloqueada(ip)) return RESPUESTA_BLOQUEO;
 
-  const nombre = String(usuario || '').trim().toLowerCase();
-  const registro = USUARIOS.get(nombre) || HASH_RELLENO;
-  const { hash } = await hashClave(String(clave || ''), registro.salt);
-  const ok = USUARIOS.has(nombre) && crypto.timingSafeEqual(hash, registro.hash);
+  const email = String(usuario || '').trim().toLowerCase().slice(0, 254);
+  const { rows } = await pool.query(
+    `SELECT u.id, u.nombre, u.email, u.password_hash, u.activo,
+            u.bloqueado_hasta > now() AS bloqueado, r.nombre AS rol
+     FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.email = $1`,
+    [email]
+  );
+  const u = rows[0];
+  if (u && u.bloqueado) return RESPUESTA_BLOQUEO;
 
-  if (!ok) {
+  const ok = await bcrypt.compare(String(clave || ''), u ? u.password_hash : HASH_RELLENO);
+  if (!u || !ok) {
     registrarFallo(ip);
-    console.warn(`Login fallido para "${nombre.slice(0, 60)}" desde ${ip}`);
-    return { status: 401, body: { error: 'Usuario o contraseña incorrectos.' } };
+    if (u) {
+      // Al llegar al maximo se bloquea la cuenta y el contador parte de cero.
+      await pool.query(
+        `UPDATE usuarios SET
+           bloqueado_hasta   = CASE WHEN intentos_fallidos + 1 >= $2 THEN now() + $3::interval ELSE bloqueado_hasta END,
+           intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= $2 THEN 0 ELSE intentos_fallidos + 1 END
+         WHERE id = $1`,
+        [u.id, MAX_FALLOS_CUENTA, BLOQUEO_CUENTA]
+      );
+    }
+    console.warn(`Login fallido para "${email.slice(0, 60)}" desde ${ip}`);
+    return RESPUESTA_INVALIDA;
   }
+  // La clave es correcta: recien aqui se puede decir que la cuenta esta desactivada.
+  if (!u.activo) return { status: 403, body: { error: 'Tu usuario está desactivado. Contacta a un administrador.' } };
+
   fallos.delete(ip);
-  return { status: 200, body: { usuario: nombre, ...emitirToken(nombre) } };
+  await pool.query(
+    'UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_acceso = now() WHERE id = $1',
+    [u.id]
+  );
+  return { status: 200, body: { usuario: u.email, nombre: u.nombre, rol: u.rol, ...emitirToken(u) } };
 }
 
-module.exports = { configurado, estadoConfiguracion, hashClave, iniciarSesion, sesionDeRequest };
+module.exports = {
+  init, configurado, estadoConfiguracion, crearAdminInicial, hashClave, iniciarSesion, sesionDeRequest, tieneRol,
+};

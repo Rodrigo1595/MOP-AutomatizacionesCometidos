@@ -1,5 +1,5 @@
-// Backend minimo del sistema de Cometidos (EP-04 acotado para la demo).
-// Hace cuatro cosas, sin framework, y todo /api/* exige sesion (auth.js):
+// Backend minimo del sistema de Cometidos (EP-04).
+// Hace estas cosas, sin framework, y todo /api/* exige sesion (auth.js):
 //   1. Recibe el archivo subido desde el frontend y lo reenvia a n8n por la
 //      red interna (el navegador NO llama a n8n: n8n.<dominio> esta detras de
 //      un Managed Challenge de Cloudflare que bloquea fetch() desde JS).
@@ -8,7 +8,7 @@
 //   3. Entrega los cometidos para el dashboard de KPIs (GET /api/kpis).
 //   4. Responde GET /api/cometidos/:id al chatbot por el puerto interno
 //      (contrato en docs/chatbot-api.md), primero desde la BD y luego mock.
-// Pendiente (EP-04 completo): usuarios en BD / IdP, roles.
+//   5. Administra usuarios y roles (/api/usuarios, /api/roles, solo Administrador).
 const http = require('http');
 const { Pool } = require('pg');
 const auth = require('./auth');
@@ -45,6 +45,7 @@ const pool = new Pool({
   max: 5,
 });
 pool.on('error', (err) => console.error('Error en el pool de PostgreSQL:', err.message));
+auth.init(pool);
 
 // --- Base de datos -------------------------------------------------------
 
@@ -79,6 +80,33 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS cometidos_fecha_idx ON cometidos (fecha);
   CREATE INDEX IF NOT EXISTS cometidos_numero_idx ON cometidos (numero_cometido);
+
+  CREATE TABLE IF NOT EXISTS roles (
+    id          SERIAL PRIMARY KEY,
+    nombre      VARCHAR(50) NOT NULL UNIQUE,
+    descripcion TEXT
+  );
+  INSERT INTO roles (nombre, descripcion) VALUES
+    ('Administrador', 'Acceso total, incluida la administración de usuarios'),
+    ('Supervisor',    'Revisa cargas, excepciones y KPIs'),
+    ('Analista RRHH', 'Sube archivos de cometidos y revisa su resultado'),
+    ('Consulta',      'Solo lectura')
+  ON CONFLICT (nombre) DO NOTHING;
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id                SERIAL PRIMARY KEY,
+    rol_id            INTEGER NOT NULL REFERENCES roles(id),
+    rut               VARCHAR(12) UNIQUE,
+    nombre            VARCHAR(150) NOT NULL,
+    email             VARCHAR(254) NOT NULL UNIQUE CHECK (email = lower(email)),
+    unidad            VARCHAR(100),
+    password_hash     VARCHAR(100) NOT NULL,
+    activo            BOOLEAN NOT NULL DEFAULT true,
+    intentos_fallidos SMALLINT NOT NULL DEFAULT 0,
+    bloqueado_hasta   TIMESTAMPTZ,
+    ultimo_acceso     TIMESTAMPTZ,
+    creado_en         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actualizado_en    TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
 `;
 
 // RNG determinista (mulberry32): el historial de ejemplo es el mismo en cada
@@ -144,6 +172,7 @@ async function iniciarBd() {
     try {
       await pool.query(SCHEMA);
       await sembrarEjemplo();
+      await auth.crearAdminInicial();
       console.log('BD lista.');
       return;
     } catch (err) {
@@ -161,7 +190,7 @@ function setCors(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 }
 
@@ -355,6 +384,131 @@ async function guardarResultado(req, res, id) {
   }
 }
 
+// --- Usuarios (solo Administrador) ---------------------------------------
+// Sin borrado fisico: se desactivan, porque otras tablas los van a referenciar.
+
+const COLUMNAS_USUARIO = `u.id, u.rut, u.nombre, u.email, r.nombre AS rol, u.unidad, u.activo,
+  coalesce(u.bloqueado_hasta > now(), false) AS bloqueado, u.ultimo_acceso, u.creado_en`;
+
+// RUT chileno: se guarda como "12345678-K" (sin puntos) y se valida el digito verificador.
+function normalizarRut(valor) {
+  const limpio = String(valor).replace(/[.\s-]/g, '').toUpperCase();
+  if (!/^\d{7,8}[\dK]$/.test(limpio)) return null;
+  const cuerpo = limpio.slice(0, -1);
+  let suma = 0, factor = 2;
+  for (let i = cuerpo.length - 1; i >= 0; i--) {
+    suma += Number(cuerpo[i]) * factor;
+    factor = factor === 7 ? 2 : factor + 1;
+  }
+  const dv = 11 - (suma % 11);
+  const esperado = dv === 11 ? '0' : dv === 10 ? 'K' : String(dv);
+  return limpio.slice(-1) === esperado ? `${cuerpo}-${esperado}` : null;
+}
+
+// Valida y normaliza los campos presentes en `data`. En creacion exige los obligatorios.
+// Devuelve { campos } o { error }.
+async function validarUsuario(data, creando) {
+  const campos = {};
+  if (creando || data.nombre !== undefined) {
+    const nombre = String(data.nombre || '').trim();
+    if (!nombre || nombre.length > 150) return { error: 'El nombre es obligatorio (máximo 150 caracteres).' };
+    campos.nombre = nombre;
+  }
+  if (creando || data.email !== undefined) {
+    const email = String(data.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { error: 'El correo no tiene un formato válido.' };
+    campos.email = email;
+  }
+  if (data.rut !== undefined) {
+    if (data.rut === null || String(data.rut).trim() === '') campos.rut = null;
+    else if (!(campos.rut = normalizarRut(data.rut))) return { error: 'El RUT no es válido.' };
+  }
+  if (data.unidad !== undefined) campos.unidad = String(data.unidad || '').trim().slice(0, 100) || null;
+  if (data.activo !== undefined) campos.activo = Boolean(data.activo);
+  if (creando || data.rol !== undefined) {
+    const { rows } = await pool.query('SELECT id FROM roles WHERE nombre = $1', [String(data.rol || '')]);
+    if (!rows[0]) return { error: 'El rol no existe.' };
+    campos.rol_id = rows[0].id;
+  }
+  if (creando || (data.clave !== undefined && data.clave !== '')) {
+    const clave = String(data.clave || '');
+    if (clave.length < 10 || clave.length > 72) return { error: 'La contraseña debe tener entre 10 y 72 caracteres.' };
+    campos.password_hash = await auth.hashClave(clave);
+  }
+  return { campos };
+}
+
+function errorDuplicado(res, err) {
+  if (err.code !== '23505') throw err;
+  const campo = /rut/.test(err.constraint) ? 'RUT' : 'correo';
+  json(res, 409, { error: `Ya existe un usuario con ese ${campo}.` });
+}
+
+async function obtenerUsuario(id) {
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNAS_USUARIO} FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id = $1`, [id]
+  );
+  return rows[0];
+}
+
+async function listarUsuarios(res) {
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNAS_USUARIO} FROM usuarios u JOIN roles r ON r.id = u.rol_id ORDER BY u.nombre`
+  );
+  json(res, 200, rows);
+}
+
+async function listarRoles(res) {
+  const { rows } = await pool.query('SELECT id, nombre, descripcion FROM roles ORDER BY id');
+  json(res, 200, rows);
+}
+
+async function crearUsuario(req, res) {
+  let data;
+  try { data = await leerJson(req, 16 * 1024); } catch { return json(res, 400, { error: 'Solicitud inválida.' }); }
+  const { campos, error } = await validarUsuario(data, true);
+  if (error) return json(res, 400, { error });
+
+  const cols = Object.keys(campos);
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO usuarios (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+      Object.values(campos)
+    );
+    json(res, 201, await obtenerUsuario(rows[0].id));
+  } catch (err) {
+    errorDuplicado(res, err);
+  }
+}
+
+// Body parcial: { nombre, email, rut, rol, unidad, activo, clave, desbloquear }.
+async function actualizarUsuario(req, res, sesion, id) {
+  let data;
+  try { data = await leerJson(req, 16 * 1024); } catch { return json(res, 400, { error: 'Solicitud inválida.' }); }
+  if (!(await obtenerUsuario(id))) return json(res, 404, { error: 'Usuario no encontrado.' });
+
+  // Evita que el administrador se deje a si mismo sin acceso.
+  if (id === sesion.id && (data.activo === false || (data.rol !== undefined && data.rol !== 'Administrador'))) {
+    return json(res, 400, { error: 'No puedes desactivarte ni quitarte el rol de Administrador.' });
+  }
+
+  const { campos, error } = await validarUsuario(data, false);
+  if (error) return json(res, 400, { error });
+  if (data.desbloquear) { campos.intentos_fallidos = 0; campos.bloqueado_hasta = null; }
+
+  const cols = Object.keys(campos);
+  if (cols.length === 0) return json(res, 400, { error: 'No hay cambios.' });
+  try {
+    await pool.query(
+      `UPDATE usuarios SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, actualizado_en = now() WHERE id = $1`,
+      [id, ...Object.values(campos)]
+    );
+    json(res, 200, await obtenerUsuario(id));
+  } catch (err) {
+    errorDuplicado(res, err);
+  }
+}
+
 // --- Servidores ----------------------------------------------------------
 
 const publico = http.createServer(async (req, res) => {
@@ -366,7 +520,8 @@ const publico = http.createServer(async (req, res) => {
     if (url.pathname === '/health') return json(res, 200, { status: 'ok' });
     if (url.pathname === '/api/login' && req.method === 'POST') return await login(req, res);
 
-    if (url.pathname.startsWith('/api/') && !auth.sesionDeRequest(req)) {
+    const sesion = url.pathname.startsWith('/api/') ? await auth.sesionDeRequest(req) : null;
+    if (url.pathname.startsWith('/api/') && !sesion) {
       req.resume();
       return json(res, 401, { error: 'Sesión inválida o expirada. Vuelve a iniciar sesión.' });
     }
@@ -377,6 +532,18 @@ const publico = http.createServer(async (req, res) => {
 
     const ej = url.pathname.match(/^\/api\/ejecuciones\/(\d+)$/);
     if (ej && req.method === 'GET') return await getEjecucion(res, Number(ej[1]));
+
+    const usr = url.pathname.match(/^\/api\/usuarios(?:\/(\d+))?$/);
+    if (usr || url.pathname === '/api/roles') {
+      if (!auth.tieneRol(sesion, 'Administrador')) {
+        req.resume();
+        return json(res, 403, { error: 'Solo un administrador puede gestionar usuarios.' });
+      }
+      if (url.pathname === '/api/roles' && req.method === 'GET') return await listarRoles(res);
+      if (usr && !usr[1] && req.method === 'GET') return await listarUsuarios(res);
+      if (usr && !usr[1] && req.method === 'POST') return await crearUsuario(req, res);
+      if (usr && usr[1] && req.method === 'PUT') return await actualizarUsuario(req, res, sesion, Number(usr[1]));
+    }
 
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('Backend MOP Cometidos');

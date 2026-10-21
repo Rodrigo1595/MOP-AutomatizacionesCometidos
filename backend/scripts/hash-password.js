@@ -1,9 +1,9 @@
-// Genera una entrada para AUTH_USERS (ver backend/auth.js).
-// Uso: node backend/scripts/hash-password.js <usuario>
-//   o: docker compose exec backend node scripts/hash-password.js <usuario>
+// Genera el hash bcrypt de una clave para ADMIN_PASSWORD_HASH (ver backend/auth.js).
+// Uso: docker compose exec backend node scripts/hash-password.js
+//   o: node backend/scripts/hash-password.js   (requiere `npm install` en backend/)
 // Pide la clave sin mostrarla, para que no quede en el historial de la terminal
 // (funciona igual en PowerShell y bash).
-const { hashClave } = require('../auth');
+const bcrypt = require('bcryptjs');
 
 // Entrada por pipe (sin terminal interactiva): se lee completa una sola vez y
 // cada pregunta toma la linea siguiente (si falta, repite la primera).
@@ -52,15 +52,9 @@ function pedirClave(pregunta) {
 }
 
 async function main() {
-  const usuario = process.argv[2];
-  if (!usuario || /[:,]/.test(usuario)) {
-    console.error('Uso: node backend/scripts/hash-password.js <usuario>   (el usuario no puede tener ":" ni ",")');
-    process.exit(1);
-  }
-
-  const clave = await pedirClave('Clave (mínimo 10 caracteres): ');
-  if (clave.length < 10) {
-    console.error('La clave debe tener al menos 10 caracteres.');
+  const clave = await pedirClave('Clave (entre 10 y 72 caracteres): ');
+  if (clave.length < 10 || clave.length > 72) {
+    console.error('La clave debe tener entre 10 y 72 caracteres.');
     process.exit(1);
   }
   if ((await pedirClave('Repite la clave: ')) !== clave) {
@@ -68,8 +62,8 @@ async function main() {
     process.exit(1);
   }
 
-  const { salt, hash } = await hashClave(clave);
-  console.log(`${usuario.toLowerCase()}:${salt.toString('hex')}:${hash.toString('hex')}`);
+  console.log(await bcrypt.hash(clave, 10));
+  console.error("En el .env va entre comillas simples (el hash tiene '$'): ADMIN_PASSWORD_HASH='<hash>'");
 }
 
 main();

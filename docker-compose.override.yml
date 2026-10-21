@@ -9,10 +9,12 @@
 services:
   backend:
     environment:
-      # Login de desarrollo: usuario "demo", clave "demo-cometidos". Solo si tu
-      # .env no define AUTH_USERS / JWT_SECRET. En produccion estos valores
-      # viven solo en el .env del servidor (ver backend/README.md).
-      AUTH_USERS: "${AUTH_USERS:-demo:05c05189a18b8209c30c8f6512dce2b3:39779972689aa11a7fbece17d53fba734d350e0e286a2716eb52a04f37b58d6ac29991a27da6e55802763eb450fa03a0027c517ad2d927481e111351c4f03f33}"
+      # Administrador inicial de desarrollo: demo@local.test / demo-cometidos.
+      # Solo se crea si la tabla `usuarios` esta vacia; el resto se crea desde
+      # el mantenedor de usuarios. En produccion estos valores viven solo en
+      # el .env del servidor (ver backend/README.md). Los '$$' son '$' escapados.
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-demo@local.test}"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-$$2a$$10$$9yp2kc5KUj1n7qT7MZFW8uCjqplT7I35BWY1JaDF4PeNHP5DJgdn.}"
       JWT_SECRET: "${JWT_SECRET:-solo-desarrollo-local-no-usar-en-produccion}"
 
   vpn-connector:

@@ -21,12 +21,11 @@
 
         <div class="page-head">
           <div>
-            <h1 class="page-head__title">Mantenedor de usuarios <span class="demo-tag">Maqueta</span></h1>
+            <h1 class="page-head__title">Mantenedor de usuarios</h1>
             <p class="page-head__subtitle">Administra los usuarios con acceso al sistema y sus permisos.</p>
           </div>
           <div class="page-head__actions">
-            <button type="button" class="btn btn--ghost" @click="resetDemo()">Restaurar datos de ejemplo</button>
-            <button type="button" class="btn btn--primary" @click="openCreate()">+ Nuevo usuario</button>
+            <button type="button" class="btn btn--primary" @click="openCreate()" :disabled="loading || loadError">+ Nuevo usuario</button>
           </div>
         </div>
 
@@ -39,7 +38,7 @@
 
         <div class="toolbar">
           <div class="toolbar__search">
-            <input class="input" type="search" placeholder="Buscar por nombre, usuario, correo o unidad…" x-model="search" @input="resetPage()" />
+            <input class="input" type="search" placeholder="Buscar por nombre, correo, RUT o unidad…" x-model="search" @input="resetPage()" />
           </div>
           <select class="select" x-model="filterRol" @change="resetPage()" aria-label="Filtrar por rol">
             <option value="">Todos los roles</option>
@@ -72,24 +71,33 @@
                       <span class="avatar" x-text="initials(u.nombre)"></span>
                       <div>
                         <div class="person__name" x-text="u.nombre"></div>
-                        <div class="person__mail" x-text="u.usuario + ' · ' + u.correo"></div>
+                        <div class="person__mail" x-text="u.rut ? u.email + ' · ' + u.rut : u.email"></div>
                       </div>
                     </div>
                   </td>
                   <td><span class="badge" :class="'badge--rol-' + u.rol.toLowerCase().replace(' ', '-')" x-text="u.rol"></span></td>
-                  <td x-text="u.unidad"></td>
-                  <td x-text="u.ultimoAcceso"></td>
-                  <td><span class="badge" :class="u.activo ? 'badge--activo' : 'badge--inactivo'" x-text="u.activo ? 'Activo' : 'Inactivo'"></span></td>
+                  <td x-text="u.unidad || '—'"></td>
+                  <td x-text="formatAcceso(u.ultimo_acceso)"></td>
+                  <td>
+                    <span class="badge" :class="u.activo ? 'badge--activo' : 'badge--inactivo'" x-text="u.activo ? 'Activo' : 'Inactivo'"></span>
+                    <span class="badge badge--inactivo" x-show="u.bloqueado">Bloqueado</span>
+                  </td>
                   <td>
                     <div class="row-actions">
                       <button type="button" class="icon-btn" @click="openEdit(u)">Editar</button>
-                      <button type="button" class="icon-btn" @click="toggleActive(u)" x-text="u.activo ? 'Desactivar' : 'Activar'"></button>
-                      <button type="button" class="icon-btn icon-btn--danger" @click="askDelete(u)">Eliminar</button>
+                      <button type="button" class="icon-btn" @click="unlock(u)" x-show="u.bloqueado">Desbloquear</button>
+                      <button type="button" class="icon-btn" :class="u.activo && 'icon-btn--danger'" @click="toggleActive(u)" x-text="u.activo ? 'Desactivar' : 'Activar'"></button>
                     </div>
                   </td>
                 </tr>
               </template>
-              <tr x-show="filtered.length === 0">
+              <tr x-show="loading">
+                <td colspan="6" class="table__empty">Cargando usuarios…</td>
+              </tr>
+              <tr x-show="loadError" x-cloak>
+                <td colspan="6" class="table__empty" x-text="loadError"></td>
+              </tr>
+              <tr x-show="!loading && !loadError && filtered.length === 0">
                 <td colspan="6" class="table__empty">No hay usuarios que coincidan con la búsqueda.</td>
               </tr>
             </tbody>
@@ -114,12 +122,12 @@
                 <input id="f-nombre" type="text" x-model="form.nombre" />
               </div>
               <div class="field">
-                <label for="f-usuario">Usuario</label>
-                <input id="f-usuario" type="text" x-model="form.usuario" placeholder="nombre.apellido" />
+                <label for="f-correo">Correo (inicia sesión con él)</label>
+                <input id="f-correo" type="email" x-model="form.email" placeholder="nombre@mop.gob.cl" />
               </div>
               <div class="field">
-                <label for="f-correo">Correo</label>
-                <input id="f-correo" type="email" x-model="form.correo" placeholder="nombre@mop.gob.cl" />
+                <label for="f-rut">RUT (opcional)</label>
+                <input id="f-rut" type="text" x-model="form.rut" placeholder="12345678-9" />
               </div>
               <div class="field">
                 <label for="f-rol">Rol</label>
@@ -134,27 +142,19 @@
                 </select>
               </div>
               <div class="field modal__full">
+                <label for="f-clave" x-text="editingId === null ? 'Contraseña inicial (mínimo 10 caracteres)' : 'Nueva contraseña (dejar vacío para no cambiarla)'"></label>
+                <input id="f-clave" type="password" x-model="form.clave" autocomplete="new-password" />
+              </div>
+              <div class="field modal__full">
                 <label class="check"><input type="checkbox" x-model="form.activo" style="width:auto" /> Usuario activo</label>
               </div>
             </div>
             <p class="form-error" x-text="formError"></p>
             <div class="modal__actions">
               <button type="button" class="btn btn--ghost" @click="closeModal()">Cancelar</button>
-              <button type="submit" class="btn btn--primary">Guardar</button>
+              <button type="submit" class="btn btn--primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar'"></button>
             </div>
           </form>
-        </div>
-
-        <!-- Confirmación de eliminación -->
-        <div class="modal-backdrop" x-show="deleteTarget" x-cloak x-transition.opacity @keydown.escape.window="deleteTarget = null" @click.self="deleteTarget = null">
-          <div class="modal">
-            <h2 class="modal__title">Eliminar usuario</h2>
-            <p>¿Seguro que deseas eliminar a <strong x-text="deleteTarget && deleteTarget.nombre"></strong>? Esta acción no se puede deshacer.</p>
-            <div class="modal__actions">
-              <button type="button" class="btn btn--ghost" @click="deleteTarget = null">Cancelar</button>
-              <button type="button" class="btn btn--danger" @click="confirmDelete()">Eliminar</button>
-            </div>
-          </div>
         </div>
 
         <div class="toast" x-show="toast" x-cloak x-transition x-text="toast"></div>

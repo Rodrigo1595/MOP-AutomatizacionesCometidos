@@ -6,7 +6,7 @@ function loginForm() {
     sending: false,
     async submit() {
       if (!this.usuario.trim() || !this.clave.trim()) {
-        this.error = "Ingresa tu usuario y contraseña.";
+        this.error = "Ingresa tu correo y contraseña.";
         return;
       }
       if (this.sending) return;

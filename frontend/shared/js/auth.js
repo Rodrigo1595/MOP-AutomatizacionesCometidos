@@ -1,5 +1,5 @@
 /**
- * Sesión del frontend. El backend valida usuario/clave en POST /api/login y
+ * Sesión del frontend. El backend valida correo/clave en POST /api/login y
  * entrega un token que se manda en `Authorization: Bearer` a todo /api/*.
  * La protección real está en el backend: sin token válido no hay datos.
  *
@@ -11,6 +11,7 @@
  */
 const AUTH_TOKEN_KEY = "mop_token";
 const AUTH_USER_KEY = "mop_user";
+const AUTH_ROLE_KEY = "mop_rol";
 const AUTH_IS_LOGIN_PAGE = document.currentScript.hasAttribute("data-login-page");
 // Las features viven todas en features/<feature>/, el login en la raíz.
 const AUTH_LOGIN_URL = AUTH_IS_LOGIN_PAGE ? "index.html" : "../../index.html";
@@ -45,15 +46,22 @@ function sessionUser() {
   return storageGet(AUTH_USER_KEY) || "Usuario";
 }
 
-function startSession({ token, usuario }) {
+// Solo para mostrar u ocultar opciones del menú: el backend valida el rol en cada request.
+function sessionRole() {
+  return storageGet(AUTH_ROLE_KEY) || "";
+}
+
+function startSession({ token, usuario, nombre, rol }) {
   sessionStorage.setItem(AUTH_TOKEN_KEY, token);
-  sessionStorage.setItem(AUTH_USER_KEY, usuario);
+  sessionStorage.setItem(AUTH_USER_KEY, nombre || usuario);
+  sessionStorage.setItem(AUTH_ROLE_KEY, rol || "");
 }
 
 function endSession() {
   try {
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
     sessionStorage.removeItem(AUTH_USER_KEY);
+    sessionStorage.removeItem(AUTH_ROLE_KEY);
   } catch { /* storage bloqueado: igual se vuelve al login */ }
   location.replace(AUTH_LOGIN_URL);
 }

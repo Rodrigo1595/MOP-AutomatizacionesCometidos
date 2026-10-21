@@ -1,12 +1,13 @@
 {
   "name": "mop-cometidos-backend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
+    "bcryptjs": "^2.4.3",
     "pg": "^8.13.1"
   }
 }
