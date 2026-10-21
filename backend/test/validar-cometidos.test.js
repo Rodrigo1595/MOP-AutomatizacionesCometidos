@@ -2,7 +2,7 @@
 // Correr: node --test backend/test/
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { validarCarga, COLUMNAS } = require('../validar-cometidos');
+const { validarCarga, COLUMNAS } = require('../src/services/validar-cometidos');
 
 const ENCABEZADOS = COLUMNAS.map((c) => c.titulo);
 const VALIDA = {

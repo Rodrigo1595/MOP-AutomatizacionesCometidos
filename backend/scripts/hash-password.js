@@ -1,10 +1,10 @@
-// Genera el hash bcrypt de una clave para ADMIN_PASSWORD_HASH (ver backend/auth.js).
+// Genera el hash bcrypt de una clave para ADMIN_PASSWORD_HASH (ver backend/src/services/auth.service.js).
 // Uso: docker compose exec backend node scripts/hash-password.js
 //   o: node backend/scripts/hash-password.js   (requiere `npm install` en backend/)
 // Pide la clave sin mostrarla, para que no quede en el historial de la terminal
 // (funciona igual en PowerShell y bash).
 const bcrypt = require('bcryptjs');
-const { MIN, MAX, normalizar, validarClave } = require('../password-policy');
+const { MIN, MAX, normalizar, validarClave } = require('../src/services/password-policy');
 
 // Entrada por pipe (sin terminal interactiva): se lee completa una sola vez y
 // cada pregunta toma la linea siguiente (si falta, repite la primera).

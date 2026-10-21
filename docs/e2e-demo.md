@@ -28,7 +28,7 @@ sequenceDiagram
 ## Piezas
 - **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsx` (solo celdas; rechaza macros,
   fórmulas y archivos renombrados) y muestra los errores por fila que devuelve el backend. Sigue la ejecución con enlaces
-  al monitor y a n8n. Las reglas viven en `backend/validar-cometidos.js` (ver [backend/README.md](../backend/README.md#carga-de-cometidos-plantilla-oficial)).
+  al monitor y a n8n. Las reglas viven en `backend/src/services/validar-cometidos.js` (ver [backend/README.md](../backend/README.md#carga-de-cometidos-plantilla-oficial)).
 - **Backend**: ver [`backend/README.md`](../backend/README.md).
 - **Workflow de n8n** [`n8n-workflows/workflows/subir-cometidos.json`](../n8n-workflows/workflows/subir-cometidos.json):
   Webhook → `Preparar` (valida `ejecucion`) → guardar `/pdfs/cometidos-<id>.json` → ejecutar el script (y borrar el archivo,

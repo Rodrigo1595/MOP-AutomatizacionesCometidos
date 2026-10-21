@@ -6,7 +6,7 @@
  */
 const UNIDADES = ["Gabinete Ministro", "Dirección de Vialidad", "Dirección de Obras Hidráulicas", "Dirección de Arquitectura", "Recursos Humanos", "Finanzas"];
 
-// Mismas reglas que backend/server.js (normalizarRut) y backend/password-policy.js
+// Mismas reglas que backend/src/services/rut.js y backend/src/services/password-policy.js
 // (largo, datos del usuario, repetición). El backend vuelve a validar todo; esto
 // solo avisa mientras se escribe. La lista de contraseñas filtradas y las palabras
 // del sistema se revisan SOLO en el servidor: no se publican en este archivo.

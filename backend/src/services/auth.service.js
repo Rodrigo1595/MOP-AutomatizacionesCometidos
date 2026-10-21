@@ -1,5 +1,5 @@
 // Autenticacion (EP-04): usuarios y roles en PostgreSQL (tablas `usuarios` y
-// `roles`, creadas en server.js), claves con bcryptjs y token JWT HS256
+// `roles`, ver db/schema.js y models/usuario.model.js), claves con bcryptjs y token JWT HS256
 // firmado con JWT_SECRET (JWT implementado con `crypto`, sin libreria).
 //
 // Contrato hacia el frontend: POST /api/login {usuario, clave} -> { token },
@@ -11,6 +11,7 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { normalizar } = require('./password-policy');
+const usuarios = require('../models/usuario.model');
 
 const TOKEN_TTL_S = 8 * 60 * 60; // una jornada laboral
 const BCRYPT_COSTO = 10;
@@ -26,19 +27,13 @@ const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 // el tiempo de respuesta no revele que usuarios son validos.
 const HASH_RELLENO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_COSTO);
 
-let pool = null;
-
-function init(poolPg) {
-  pool = poolPg;
-}
-
 function hashClave(clave) {
   return bcrypt.hash(normalizar(clave), BCRYPT_COSTO);
 }
 
 // Sin secreto fuerte el login queda cerrado (nunca abierto).
 function configurado() {
-  return SECRET.length >= 32 && pool !== null;
+  return SECRET.length >= 32;
 }
 
 function estadoConfiguracion() {
@@ -48,8 +43,7 @@ function estadoConfiguracion() {
 
 // Se llama al arrancar, despues de crear el esquema.
 async function crearAdminInicial() {
-  const { rows } = await pool.query('SELECT count(*)::int AS n FROM usuarios');
-  if (rows[0].n > 0) return;
+  if ((await usuarios.contar()) > 0) return;
 
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const hash = process.env.ADMIN_PASSWORD_HASH || '';
@@ -57,11 +51,7 @@ async function crearAdminInicial() {
     console.error('Auth: no hay usuarios y faltan ADMIN_EMAIL / ADMIN_PASSWORD_HASH validos -> nadie puede iniciar sesion.');
     return;
   }
-  await pool.query(
-    `INSERT INTO usuarios (rol_id, nombre, email, password_hash)
-     SELECT id, 'Administrador', $1, $2 FROM roles WHERE nombre = 'Administrador'`,
-    [email, hash]
-  );
+  await usuarios.crearAdministrador(email, hash);
   console.log(`Auth: administrador inicial creado (${email}).`);
 }
 
@@ -106,12 +96,7 @@ async function sesionDeRequest(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   const datos = m && verificarToken(m[1]);
   if (!datos) return null;
-  const { rows } = await pool.query(
-    `SELECT u.id, u.email, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id
-     WHERE u.id = $1 AND u.activo`,
-    [datos.sub]
-  );
-  return rows[0] || null;
+  return usuarios.activoPorId(datos.sub);
 }
 
 function tieneRol(sesion, ...roles) {
@@ -154,28 +139,13 @@ async function iniciarSesion(req, usuario, clave) {
   if (bloqueada(ip)) return RESPUESTA_BLOQUEO;
 
   const email = String(usuario || '').trim().toLowerCase().slice(0, 254);
-  const { rows } = await pool.query(
-    `SELECT u.id, u.nombre, u.email, u.password_hash, u.activo,
-            u.bloqueado_hasta > now() AS bloqueado, r.nombre AS rol
-     FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.email = $1`,
-    [email]
-  );
-  const u = rows[0];
+  const u = await usuarios.paraLogin(email);
   if (u && u.bloqueado) return RESPUESTA_BLOQUEO;
 
   const ok = await bcrypt.compare(normalizar(clave), u ? u.password_hash : HASH_RELLENO);
   if (!u || !ok) {
     registrarFallo(ip);
-    if (u) {
-      // Al llegar al maximo se bloquea la cuenta y el contador parte de cero.
-      await pool.query(
-        `UPDATE usuarios SET
-           bloqueado_hasta   = CASE WHEN intentos_fallidos + 1 >= $2 THEN now() + $3::interval ELSE bloqueado_hasta END,
-           intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= $2 THEN 0 ELSE intentos_fallidos + 1 END
-         WHERE id = $1`,
-        [u.id, MAX_FALLOS_CUENTA, BLOQUEO_CUENTA]
-      );
-    }
+    if (u) await usuarios.registrarFallo(u.id, MAX_FALLOS_CUENTA, BLOQUEO_CUENTA);
     console.warn(`Login fallido para "${email.slice(0, 60)}" desde ${ip}`);
     return RESPUESTA_INVALIDA;
   }
@@ -183,13 +153,10 @@ async function iniciarSesion(req, usuario, clave) {
   if (!u.activo) return { status: 403, body: { error: 'Tu usuario está desactivado. Contacta a un administrador.' } };
 
   fallos.delete(ip);
-  await pool.query(
-    'UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_acceso = now() WHERE id = $1',
-    [u.id]
-  );
+  await usuarios.registrarAcceso(u.id);
   return { status: 200, body: { usuario: u.email, nombre: u.nombre, rol: u.rol, ...emitirToken(u) } };
 }
 
 module.exports = {
-  init, configurado, estadoConfiguracion, crearAdminInicial, hashClave, iniciarSesion, sesionDeRequest, tieneRol,
+  configurado, estadoConfiguracion, crearAdminInicial, hashClave, iniciarSesion, sesionDeRequest, tieneRol,
 };

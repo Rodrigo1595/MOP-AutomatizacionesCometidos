@@ -1,7 +1,35 @@
 # Backend (EP-04 acotado)
 
-Node 24 puro + `pg` + `bcryptjs`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
+Node 24 puro + `pg` + `bcryptjs`, sin framework, ordenado en capas (ver [Estructura](#estructura)).
+[`server.js`](server.js) solo arranca los dos servidores; el código está en [`src/`](src/).
 **Autenticación**: usuarios y roles en PostgreSQL, claves con bcryptjs y token JWT HS256 (ver [Autenticación](#autenticación)).
+
+## Estructura
+
+```
+backend/
+├── server.js            arranque: puerto público (3000) e interno (3002), inicia la BD
+├── data/                catalogos.json (plantilla), claves-comunes.txt (política de contraseñas)
+├── scripts/             hash-password.js (hash del admin inicial)
+├── test/                node --test (npm test)
+└── src/
+    ├── config.js        variables de entorno y constantes
+    ├── db/              pool.js, schema.js (tablas), seed.js (historial de ejemplo), iniciar.js
+    ├── models/          SOLO SQL: usuario, rol, cometido, ejecucion
+    ├── services/        reglas de negocio, sin req/res: auth, password-policy, rut,
+    │                    validar-cometidos, usuarios, ejecuciones, cometidos (chatbot), n8n
+    ├── controllers/     leen la request, llaman servicios/modelos y responden JSON
+    ├── routes/          publico.js e interno.js: tabla de rutas y rol que exige cada una
+    ├── middleware/      cors.js, roles.js
+    └── http/            json(), leerJson() y el router mínimo (despachar)
+```
+
+Reglas para mantener el orden:
+- **SQL solo en `models/`**, siempre parametrizado (`$1`, `$2`…). Las columnas dinámicas (crear/editar usuario) salen de
+  campos ya validados por el servicio, nunca del body.
+- **`services/` no conoce `req`/`res`**: recibe datos y devuelve resultados o errores. Así se prueba sin HTTP (`test/`).
+- **`controllers/` no escribe SQL ni reglas**: traduce HTTP ↔ servicio.
+- **Una ruta nueva** = una línea en `routes/publico.js` (o `interno.js`), con su rol vía `soloRoles(...)`.
 
 ## Qué hace
 1. Recibe el archivo que sube el frontend y lo reenvía a n8n por la red interna. El navegador
@@ -64,11 +92,11 @@ La protección está en el backend (el frontend estático solo redirige y oculta
 
 ### Carga de cometidos (plantilla oficial)
 - La plantilla (`frontend/plantillas/plantilla-cometidos.xlsx`) y sus listas salen de [`data/catalogos.json`](data/catalogos.json): columnas, regiones, tipos de movilización, atribuciones, TD5 y valor diario por porcentaje. Al cambiar el catálogo, regenerar con `python scripts/plantilla/generar_plantilla.py` (la CI lo verifica).
-- [`validar-cometidos.js`](validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.
+- [`src/services/validar-cometidos.js`](src/services/validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.
 - Pruebas: `npm test` (node:test, sin dependencias).
 
 ### Política de contraseñas (OWASP)
-Se valida en el backend ([`password-policy.js`](password-policy.js)), en `POST`/`PUT /api/usuarios` y en `scripts/hash-password.js`.
+Se valida en el backend ([`src/services/password-policy.js`](src/services/password-policy.js)), en `POST`/`PUT /api/usuarios` y en `scripts/hash-password.js`.
 El mantenedor solo repite el largo para avisar antes de enviar.
 - **12 a 64 caracteres**. Se acepta cualquier carácter imprimible (espacios, tildes, ñ). **No** se exigen mayúsculas/números/símbolos:
   una frase de varias palabras es más segura que `P@ssw0rd!`. Se normaliza a Unicode NFKC al guardar y al comparar.
