@@ -8,7 +8,10 @@
       "name": "Webhook subir-cometidos",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "webhookId": "b1000000-0000-4000-8000-000000000001",
       "parameters": {
         "httpMethod": "POST",
@@ -22,20 +25,26 @@
       "name": "Preparar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [220, 0],
+      "position": [
+        220,
+        0
+      ],
       "parameters": {
-        "jsCode": "// El backend agrega ?ejecucion=<id> al webhook. Se guarda la hora de inicio para medir la duracion.\nconst item = $input.first();\nreturn [{\n  json: { ejecucion: item.json.query.ejecucion, inicio: Date.now() },\n  binary: item.binary,\n}];"
+        "jsCode": "// El backend manda { ejecucion, filas } ya validado (backend/validar-cometidos.js).\n// `ejecucion` se revisa igual: termina dentro del comando y de una URL interna.\nconst body = $input.first().json.body || {};\nconst ejecucion = String(body.ejecucion ?? '');\nif (!/^\\d{1,9}$/.test(ejecucion)) throw new Error('ejecucion invalida');\nif (!Array.isArray(body.filas) || body.filas.length === 0 || body.filas.length > 200) {\n  throw new Error('filas invalidas');\n}\nconst contenido = Buffer.from(JSON.stringify({ filas: body.filas }), 'utf8');\nreturn [{\n  json: { ejecucion, inicio: Date.now() },\n  binary: {\n    archivo: { data: contenido.toString('base64'), mimeType: 'application/json', fileName: `cometidos-${ejecucion}.json` },\n  },\n}];"
       }
     },
     {
       "id": "a1000000-0000-4000-8000-000000000003",
-      "name": "Guardar CSV",
+      "name": "Guardar filas",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
-      "position": [440, 0],
+      "position": [
+        440,
+        0
+      ],
       "parameters": {
         "operation": "write",
-        "fileName": "/pdfs/uploaded-cometidos.csv",
+        "fileName": "=/pdfs/cometidos-{{ $json.ejecucion }}.json",
         "dataPropertyName": "archivo",
         "options": {}
       }
@@ -45,10 +54,13 @@
       "name": "Ejecutar automatizacion",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [660, 0],
+      "position": [
+        660,
+        0
+      ],
       "onError": "continueRegularOutput",
       "parameters": {
-        "command": "CDP_URL=http://localhost:9222 SLOW_MO=500 CSV_FILE=/pdfs/uploaded-cometidos.csv NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js || true"
+        "command": "=F=/pdfs/cometidos-{{ $('Preparar').first().json.ejecucion }}.json; CDP_URL=http://localhost:9222 SLOW_MO=500 COMETIDOS_FILE=\"$F\" NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js; rm -f \"$F\""
       }
     },
     {
@@ -56,7 +68,10 @@
       "name": "Armar resultado",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [880, 0],
+      "position": [
+        880,
+        0
+      ],
       "parameters": {
         "jsCode": "// La ultima linea de stdout del script es un JSON con el resultado (ver cometido-completo.js).\nconst prep = $('Preparar').first().json;\nconst out = $input.first().json;\n// Execute Command entrega la salida UTF-8 leida como latin1 (\"Ã³\" en vez de \"ó\"): se revierte.\nconst fixEnc = (s) => (/[ÃÂ]/.test(s) ? Buffer.from(s, 'latin1').toString('utf8') : s);\nlet resultado;\ntry {\n  const lineas = fixEnc(String(out.stdout || '')).trim().split('\\n');\n  resultado = JSON.parse(lineas[lineas.length - 1]);\n} catch (e) {\n  resultado = { ok: false, error: String(out.stderr || out.error || 'El script no entrego resultado').slice(-300) };\n}\nreturn [{ json: { ejecucion: prep.ejecucion, ok: resultado.ok !== false, duracionMs: Date.now() - prep.inicio, resultado } }];"
       }
@@ -66,7 +81,10 @@
       "name": "Informar al backend",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1100, 0],
+      "position": [
+        1100,
+        0
+      ],
       "parameters": {
         "method": "POST",
         "url": "=http://backend:3002/internal/ejecuciones/{{ $json.ejecucion }}/resultado",
@@ -79,11 +97,63 @@
     }
   ],
   "connections": {
-    "Webhook subir-cometidos": { "main": [[{ "node": "Preparar", "type": "main", "index": 0 }]] },
-    "Preparar": { "main": [[{ "node": "Guardar CSV", "type": "main", "index": 0 }]] },
-    "Guardar CSV": { "main": [[{ "node": "Ejecutar automatizacion", "type": "main", "index": 0 }]] },
-    "Ejecutar automatizacion": { "main": [[{ "node": "Armar resultado", "type": "main", "index": 0 }]] },
-    "Armar resultado": { "main": [[{ "node": "Informar al backend", "type": "main", "index": 0 }]] }
+    "Webhook subir-cometidos": {
+      "main": [
+        [
+          {
+            "node": "Preparar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar": {
+      "main": [
+        [
+          {
+            "node": "Guardar filas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar automatizacion": {
+      "main": [
+        [
+          {
+            "node": "Armar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar resultado": {
+      "main": [
+        [
+          {
+            "node": "Informar al backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar filas": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar automatizacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" }
+  "settings": {
+    "executionOrder": "v1"
+  }
 }

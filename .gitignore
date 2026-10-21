@@ -10,9 +10,10 @@ lerna-debug.log*
 n8n-workflows/pdfs/*
 !n8n-workflows/pdfs/.gitkeep
 
-# CSV subido en caliente por el webhook de n8n (frontend -> n8n), se
-# sobreescribe en cada ejecución -- no es código fuente.
-n8n-workflows/scripts/uploaded-cometidos.csv
+# Planillas de trabajo (pueden traer RUT y nombres reales). La plantilla oficial
+# se genera con scripts/plantilla/generar_plantilla.py en frontend/plantillas/.
+backend/data/*.xlsx
+backend/data/*.xls
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json

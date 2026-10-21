@@ -1,0 +1,77 @@
+{
+  "_comentario": [
+    "Fuente unica de la plantilla de cometidos: columnas, listas permitidas y valores de viatico.",
+    "La leen backend/validar-cometidos.js (validacion que manda) y scripts/plantilla/generar_plantilla.py.",
+    "Al cambiar algo aqui: regenerar la plantilla (python scripts/plantilla/generar_plantilla.py) y commitear ambos.",
+    "Valores 'rrhh*': texto exacto de las opciones del formulario de RRHH que llena el RPA.",
+    "A CONFIRMAR CON EL CLIENTE: descripcion de la atribucion 2698, catalogo completo de atribuciones y TD5.",
+    "TODO: reemplazar este archivo por un mantenedor de parametros (tablas en PostgreSQL) cargado con un scan de las opciones de RRHH (Roberto, EP-02). Ver CLAUDE.md."
+  ],
+  "vigencia": 2026,
+  "columnas": [
+    { "clave": "rut", "titulo": "RUT" },
+    { "clave": "fechaInicio", "titulo": "Fecha Inicio" },
+    { "clave": "fechaTermino", "titulo": "Fecha Término" },
+    { "clave": "dias", "titulo": "Días cometido" },
+    { "clave": "origen", "titulo": "Origen" },
+    { "clave": "destino", "titulo": "Destino" },
+    { "clave": "region", "titulo": "Región cometido" },
+    { "clave": "motivo", "titulo": "Motivo" },
+    { "clave": "considerando", "titulo": "Considerando" },
+    { "clave": "monto", "titulo": "Monto" },
+    { "clave": "porcentaje", "titulo": "Porc. Cometido" },
+    { "clave": "movilizacion", "titulo": "Tipo Movilización" },
+    { "clave": "atribucion", "titulo": "Atribución" },
+    { "clave": "td5", "titulo": "TD5 (caja)" }
+  ],
+  "valorDiarioPorPorcentaje": {
+    "35": 23363,
+    "40": 26700,
+    "50": 33376,
+    "60": 40051,
+    "70": 46726,
+    "100": 66751
+  },
+  "tiposMovilizacion": [
+    { "nombre": "Fiscal", "rrhh": "FISCAL" },
+    { "nombre": "Particular", "rrhh": "PARTICULAR" },
+    { "nombre": "Bus", "rrhh": "BUS" }
+  ],
+  "atribuciones": [
+    { "numero": "2698", "descripcion": "" },
+    { "numero": "2947", "descripcion": "LA RESOLUCION D.V. N° 2947 DEL 16-09-2025 Y LA RESOLUCION D.R.V. N° 1897 DEL 23-09-2025" }
+  ],
+  "td5": [
+    { "numero": "5018026", "tipo": "Contrata" },
+    { "numero": "32940", "tipo": "Código del trabajo" }
+  ],
+  "regiones": [
+    { "nombre": "Arica", "rrhhPrincipal": "Arica", "rrhhCasilla": "Arica" },
+    { "nombre": "Tarapacá", "rrhhPrincipal": "Tarapacá", "rrhhCasilla": "Tarapacá" },
+    { "nombre": "Antofagasta", "rrhhPrincipal": "Antofagasta", "rrhhCasilla": "Antofagasta" },
+    { "nombre": "Atacama", "rrhhPrincipal": "Atacama", "rrhhCasilla": "Atacama" },
+    { "nombre": "Coquimbo", "rrhhPrincipal": "Coquimbo", "rrhhCasilla": "Coquimbo" },
+    { "nombre": "Valparaíso", "rrhhPrincipal": "DE VALPARAISO", "rrhhCasilla": "Valparaiso" },
+    { "nombre": "Metropolitana", "rrhhPrincipal": "Metropolitana", "rrhhCasilla": "Metropolitana" },
+    { "nombre": "OHiggins", "rrhhPrincipal": "Ohiggins", "rrhhCasilla": "Ohiggins" },
+    { "nombre": "Maule", "rrhhPrincipal": "Maule", "rrhhCasilla": "Maule" },
+    { "nombre": "Ñuble", "rrhhPrincipal": "Ñuble", "rrhhCasilla": "Ñuble" },
+    { "nombre": "Biobío", "rrhhPrincipal": "Bio Bio", "rrhhCasilla": "Bio Bio" },
+    { "nombre": "Araucanía", "rrhhPrincipal": "Araucanía", "rrhhCasilla": "Araucanía" },
+    { "nombre": "Los Ríos", "rrhhPrincipal": "Los Ríos", "rrhhCasilla": "Los Ríos" },
+    { "nombre": "Los Lagos", "rrhhPrincipal": "Los Lagos", "rrhhCasilla": "Los Lagos" },
+    { "nombre": "Aysén", "rrhhPrincipal": "Aysén", "rrhhCasilla": "Aysén" },
+    { "nombre": "Magallanes", "rrhhPrincipal": "Magallanes", "rrhhCasilla": "Magallanes" }
+  ],
+  "origenesExtra": [
+    { "nombre": "Nivel Central", "rrhhPrincipal": "Nivel Central" }
+  ],
+  "limites": {
+    "filas": 200,
+    "destino": 240,
+    "considerando": 240,
+    "motivo": 150,
+    "diasMaximo": 31,
+    "aniosFuturo": 1
+  }
+}
