@@ -43,10 +43,12 @@ async function validarUsuario(data, creando, actual = {}) {
   return { campos };
 }
 
-// Mensaje para una violacion de unicidad de PostgreSQL (23505), o null si el error es otro.
+// Mensaje para una violacion de unicidad (Prisma P2002), o null si el error es otro.
+// La restriccion violada es usuarios_rut_key o usuarios_email_key.
 function mensajeDuplicado(err) {
-  if (err.code !== '23505') return null;
-  return `Ya existe un usuario con ese ${/rut/.test(err.constraint) ? 'RUT' : 'correo'}.`;
+  if (err.code !== 'P2002') return null;
+  const restriccion = err.meta?.driverAdapterError?.cause?.constraint?.index ?? String(err.meta?.target ?? '');
+  return `Ya existe un usuario con ese ${/rut/.test(restriccion) ? 'RUT' : 'correo'}.`;
 }
 
 module.exports = { validarUsuario, mensajeDuplicado };

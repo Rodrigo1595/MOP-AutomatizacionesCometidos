@@ -1,0 +1,82 @@
+// Esquema de la BD para Prisma. Los cambios de tablas se hacen aqui y se
+// versionan como migraciones (ver backend/README.md, "Base de datos y migraciones").
+// Los campos conservan el nombre de la columna (snake_case): el JSON que entrega
+// la API sale tal cual de los modelos y el frontend usa esos nombres.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Rol {
+  id          Int       @id @default(autoincrement())
+  nombre      String    @unique @db.VarChar(50)
+  descripcion String?
+  usuarios    Usuario[]
+
+  @@map("roles")
+}
+
+// Tiene un CHECK (email = lower(email)) que Prisma no representa: vive en la
+// migracion 0_init y se respeta igual en la BD.
+model Usuario {
+  id                Int       @id @default(autoincrement())
+  rol_id            Int
+  rut               String?   @unique @db.VarChar(12)
+  nombre            String    @db.VarChar(150)
+  email             String    @unique @db.VarChar(254)
+  unidad            String?   @db.VarChar(100)
+  password_hash     String    @db.VarChar(100)
+  activo            Boolean   @default(true)
+  intentos_fallidos Int       @default(0) @db.SmallInt
+  bloqueado_hasta   DateTime? @db.Timestamptz(6)
+  ultimo_acceso     DateTime? @db.Timestamptz(6)
+  creado_en         DateTime  @default(now()) @db.Timestamptz(6)
+  actualizado_en    DateTime  @default(now()) @db.Timestamptz(6)
+  rol               Rol       @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("usuarios")
+}
+
+// Cada carga enviada a la automatizacion.
+model Ejecucion {
+  id          Int        @id @default(autoincrement())
+  archivo     String?
+  estado      String     @default("en_proceso")
+  creada      DateTime   @default(now()) @db.Timestamptz(6)
+  terminada   DateTime?  @db.Timestamptz(6)
+  duracion_ms Int?
+  error       String?
+  cometidos   Cometido[]
+
+  @@map("ejecuciones")
+}
+
+// Cometidos de ejemplo (origen 'ejemplo') y los que procesa la automatizacion (origen 'n8n').
+model Cometido {
+  id                Int        @id @default(autoincrement())
+  ejecucion_id      Int?
+  origen            String
+  fecha             DateTime   @db.Timestamptz(6)
+  rut               String?
+  solicitante       String?
+  unidad            String?
+  numero_proceso    String?
+  numero_cometido   String?
+  numero_expediente String?
+  estado            String
+  monto             Int?
+  min_rrhh          Float?     @db.Real
+  min_ssd           Float?     @db.Real
+  min_firma         Float?     @db.Real
+  min_total         Float?     @db.Real
+  excepcion         String?
+  ejecucion         Ejecucion? @relation(fields: [ejecucion_id], references: [id], onUpdate: NoAction)
+
+  @@index([fecha])
+  @@index([numero_cometido], map: "cometidos_numero_idx")
+  @@map("cometidos")
+}

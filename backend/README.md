@@ -1,6 +1,6 @@
 # Backend (EP-04 acotado)
 
-Node 24 puro + `pg` + `bcryptjs`, sin framework, ordenado en capas (ver [Estructura](#estructura)).
+Node 24 puro + **Prisma 7** (sobre `pg`) + `bcryptjs`, sin framework, ordenado en capas (ver [Estructura](#estructura)).
 [`server.js`](server.js) solo arranca los dos servidores; el código está en [`src/`](src/).
 **Autenticación**: usuarios y roles en PostgreSQL, claves con bcryptjs y token JWT HS256 (ver [Autenticación](#autenticación)).
 
@@ -9,13 +9,14 @@ Node 24 puro + `pg` + `bcryptjs`, sin framework, ordenado en capas (ver [Estruct
 ```
 backend/
 ├── server.js            arranque: puerto público (3000) e interno (3002), inicia la BD
+├── prisma/              schema.prisma (tablas) y migrations/ (cambios versionados)
 ├── data/                catalogos.json (plantilla), claves-comunes.txt (política de contraseñas)
 ├── scripts/             hash-password.js (hash del admin inicial)
 ├── test/                node --test (npm test)
 └── src/
     ├── config.js        variables de entorno y constantes
-    ├── db/              pool.js, schema.js (tablas), seed.js (historial de ejemplo), iniciar.js
-    ├── models/          SOLO SQL: usuario, rol, cometido, ejecucion
+    ├── db/              prisma.js (cliente único), seed.js (historial de ejemplo), iniciar.js (migraciones al arrancar)
+    ├── models/          SOLO acceso a datos (Prisma): usuario, rol, cometido, ejecucion
     ├── services/        reglas de negocio, sin req/res: auth, password-policy, rut,
     │                    validar-cometidos, usuarios, ejecuciones, cometidos (chatbot), n8n
     ├── controllers/     leen la request, llaman servicios/modelos y responden JSON
@@ -25,8 +26,10 @@ backend/
 ```
 
 Reglas para mantener el orden:
-- **SQL solo en `models/`**, siempre parametrizado (`$1`, `$2`…). Las columnas dinámicas (crear/editar usuario) salen de
-  campos ya validados por el servicio, nunca del body.
+- **Acceso a datos solo en `models/`**, con Prisma. Cuando haga falta SQL (operaciones atómicas, locks), con
+  `` prisma.$queryRaw`...${valor}` `` (parametriza solo); **nunca `$queryRawUnsafe` con texto armado**. Los `campos` de
+  crear/editar usuario salen ya validados por el servicio, nunca directo del body.
+- Los modelos devuelven objetos con los nombres de columna (snake_case): es el JSON que consume el frontend.
 - **`services/` no conoce `req`/`res`**: recibe datos y devuelve resultados o errores. Así se prueba sin HTTP (`test/`).
 - **`controllers/` no escribe SQL ni reglas**: traduce HTTP ↔ servicio.
 - **Una ruta nueva** = una línea en `routes/publico.js` (o `interno.js`), con su rol vía `soloRoles(...)`.
@@ -61,7 +64,9 @@ Puerto interno `3002` (**no está en `ports:` del compose**, solo alcanzable des
 `GET /api/cometidos/:id` (cometido por N°, BD primero y luego mock de EP-08), que usa el chatbot. No exigen token.
 
 ## Base de datos
-Se crea sola al arrancar (reintenta hasta que PostgreSQL responda):
+Esquema en [`prisma/schema.prisma`](prisma/schema.prisma), cambios versionados en [`prisma/migrations/`](prisma/migrations/).
+Al arrancar, el backend aplica las migraciones pendientes (`prisma migrate deploy`, reintenta hasta que PostgreSQL
+responda), siembra el historial de ejemplo y crea el admin inicial si no hay usuarios:
 - `ejecuciones`: una por archivo subido (`estado`, `duracion_ms`, `error`).
 - `cometidos`: uno por funcionario. `origen` es `'n8n'` (procesado por la automatización) o `'ejemplo'`
   (historial sembrado la primera vez para que el dashboard tenga contexto). Estados reales: `en_firma` y `excepcion`.
@@ -69,8 +74,27 @@ Se crea sola al arrancar (reintenta hasta que PostgreSQL responda):
 - `usuarios`: según el MER (`rut` UK normalizado `12345678-K`, `email` UK en minúsculas, `password_hash` bcrypt,
   `activo`, `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`.
 
-Todo es `CREATE TABLE IF NOT EXISTS`: una tabla nueva aparece sola en la BD existente, pero **cambiar columnas de una
-tabla que ya existe no se aplica** (hace falta un `ALTER TABLE` explícito).
+### Migraciones (Prisma)
+Para cambiar tablas **nunca** se edita la BD a mano ni una migración ya commiteada (Prisma guarda su checksum):
+1. Editar `prisma/schema.prisma`.
+2. Generar la migración contra la BD local (con `docker compose up -d postgres` corriendo), desde la raíz del repo:
+   ```
+   docker compose run --rm --build --no-deps -v ./backend/prisma:/app/prisma backend npx prisma migrate dev --create-only --name agregar_algo
+   ```
+   Queda en `prisma/migrations/<fecha>_agregar_algo/migration.sql`: **revisar el SQL** (renombrar una columna Prisma lo
+   escribe como borrar + crear, y se pierden datos; corregirlo a `RENAME COLUMN` a mano antes del commit).
+   Con Node 24 local también sirve `npm run migracion:nueva -- agregar_algo` en `backend/`.
+3. `docker compose up --build backend`: la aplica al arrancar. En producción pasa lo mismo con el deploy.
+
+La CI (`migraciones = schema.prisma`) aplica las migraciones en una BD vacía y falla si `schema.prisma` no coincide
+con ellas, o sea, si alguien cambió el esquema sin su migración.
+
+**`0_init`** es el esquema que existía antes de Prisma y es idempotente. Una BD creada antes de Prisma (producción, o
+un volumen local antiguo) no tiene la tabla `_prisma_migrations` y `migrate deploy` la rechaza (P3005): el backend la
+detecta, ejecuta `0_init`, la marca como aplicada y sigue ([`src/db/iniciar.js`](src/db/iniciar.js)). No hay pasos manuales.
+
+El CHECK `email = lower(email)` de `usuarios` no se puede expresar en `schema.prisma`: vive en `0_init` y la BD lo
+sigue aplicando.
 
 ## Variables de entorno
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (si `DB_NAME`/`DB_USER` vienen vacíos se usa `postgres`),

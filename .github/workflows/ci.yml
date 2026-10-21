@@ -71,6 +71,52 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service.name }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}-${{ matrix.arch }}
 
+  # Si cambia el backend: las migraciones se aplican en una BD vacia y dejan
+  # exactamente lo que dice prisma/schema.prisma (nadie cambia el esquema sin su migracion).
+  prisma-migraciones:
+    name: migraciones = schema.prisma
+    needs: changes
+    if: contains(needs.changes.outputs.services, '"name":"backend"')
+    runs-on: ubuntu-24.04-arm
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      DB_HOST: localhost
+      DB_PASSWORD: ci
+      SHADOW_DATABASE_URL: postgresql://postgres:ci@localhost:5432/sombra
+      CHECKPOINT_DISABLE: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Esquema valido
+        run: npx prisma validate
+
+      - name: Migraciones aplican en una BD vacia
+        run: npx prisma migrate deploy
+
+      - name: Migraciones = schema.prisma
+        run: |
+          node -e "const c=new (require('pg').Client)({host:'localhost',user:'postgres',password:'ci'});c.connect().then(()=>c.query('CREATE DATABASE sombra')).then(()=>c.end())"
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code \
+            || { echo "::error::schema.prisma no coincide con las migraciones: crea una con 'npm run migracion:nueva -- <nombre>' (ver backend/README.md)"; exit 1; }
+
   # Corre en todo PR (es barato): la plantilla publicada no puede traer macros,
   # formulas, vinculos externos, rutas locales ni RUT reales, debe corresponder
   # al catalogo, y la validacion de la carga de cometidos debe pasar sus pruebas.

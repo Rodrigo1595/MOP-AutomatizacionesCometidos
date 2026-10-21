@@ -1,49 +1,52 @@
 // Modelo de cometidos (los de ejemplo y los que procesa la automatizacion).
-const pool = require('../db/pool');
+const prisma = require('../db/prisma');
 
-// Ultimo registro con ese numero, priorizando los reales sobre los de ejemplo.
+const PARA_CHATBOT = { numero_cometido: true, estado: true, fecha: true, solicitante: true };
+
+// Ultimo registro con ese numero, priorizando los reales (origen 'n8n') sobre los de ejemplo.
 async function porNumero(numero) {
-  const { rows } = await pool.query(
-    `SELECT numero_cometido, estado, fecha, solicitante FROM cometidos
-     WHERE numero_cometido = $1 ORDER BY origen = 'n8n' DESC, fecha DESC LIMIT 1`,
-    [numero]
-  );
-  return rows[0];
+  const masReciente = (where) => prisma.cometido.findFirst({ where, select: PARA_CHATBOT, orderBy: { fecha: 'desc' } });
+  return (await masReciente({ numero_cometido: numero, origen: 'n8n' }))
+    || (await masReciente({ numero_cometido: numero })) || undefined;
 }
 
 // Filas de los ultimos `dias` (hasta 2000), para el dashboard.
 async function ultimosDias(dias) {
-  const { rows } = await pool.query(
-    `SELECT id, origen, fecha, solicitante, unidad, numero_cometido, estado, monto,
-            min_rrhh, min_ssd, min_firma, min_total, excepcion
-     FROM cometidos WHERE fecha >= now() - ($1 || ' days')::interval
-     ORDER BY fecha DESC LIMIT 2000`,
-    [String(dias)]
-  );
-  return rows;
+  return prisma.cometido.findMany({
+    where: { fecha: { gte: new Date(Date.now() - dias * 86400000) } },
+    select: {
+      id: true, origen: true, fecha: true, solicitante: true, unidad: true, numero_cometido: true, estado: true,
+      monto: true, min_rrhh: true, min_ssd: true, min_firma: true, min_total: true, excepcion: true,
+    },
+    orderBy: { fecha: 'desc' },
+    take: 2000,
+  });
 }
 
 async function deEjecucion(ejecucionId) {
-  const { rows } = await pool.query(
-    `SELECT rut, solicitante, numero_proceso, numero_cometido, numero_expediente, estado, excepcion
-     FROM cometidos WHERE ejecucion_id = $1 ORDER BY id`,
-    [ejecucionId]
-  );
-  return rows;
+  return prisma.cometido.findMany({
+    where: { ejecucion_id: ejecucionId },
+    select: {
+      rut: true, solicitante: true, numero_proceso: true, numero_cometido: true, numero_expediente: true,
+      estado: true, excepcion: true,
+    },
+    orderBy: { id: 'asc' },
+  });
 }
 
-// Guarda una fila del resultado del RPA. Recibe el cliente de la transaccion.
-async function insertarDeEjecucion(client, ejecucionId, f, minPorFila) {
-  await client.query(
-    `INSERT INTO cometidos (ejecucion_id, origen, fecha, rut, solicitante, unidad, numero_proceso,
-                            numero_cometido, numero_expediente, estado, min_total, excepcion)
-     VALUES ($1, 'n8n', now(), $2, $3, 'Vialidad Valparaíso', $4, $5, $6, $7, $8, $9)`,
-    [
-      ejecucionId, f.rut || null, f.nombre || null, f.numeroProceso || null, f.numeroCometido || null,
-      f.numeroExpediente || null, f.ok ? 'en_firma' : 'excepcion', minPorFila,
-      f.ok ? null : (f.error || 'Error no especificado').slice(0, 300),
-    ]
-  );
+// El resultado viene del script del RPA: un valor no vacio se guarda como texto.
+const texto = (v) => (v ? String(v) : null);
+
+// Guarda una fila del resultado del RPA. Recibe el cliente de la transaccion (`tx`).
+async function insertarDeEjecucion(tx, ejecucionId, f, minPorFila) {
+  await tx.cometido.create({
+    data: {
+      ejecucion_id: ejecucionId, origen: 'n8n', fecha: new Date(), rut: texto(f.rut), solicitante: texto(f.nombre),
+      unidad: 'Vialidad Valparaíso', numero_proceso: texto(f.numeroProceso), numero_cometido: texto(f.numeroCometido),
+      numero_expediente: texto(f.numeroExpediente), estado: f.ok ? 'en_firma' : 'excepcion', min_total: minPorFila,
+      excepcion: f.ok ? null : (f.error || 'Error no especificado').slice(0, 300),
+    },
+  });
 }
 
 module.exports = { porNumero, ultimosDias, deEjecucion, insertarDeEjecucion };

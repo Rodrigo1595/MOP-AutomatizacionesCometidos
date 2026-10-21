@@ -1,14 +1,19 @@
 {
   "name": "mop-cometidos-backend",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "prisma:generate": "prisma generate",
+    "migracion:nueva": "prisma migrate dev --create-only --name"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "^2.4.3",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "prisma": "7.10.1"
   }
 }

@@ -1,5 +1,9 @@
-// Esquema de la BD (idempotente: se aplica en cada arranque).
-module.exports = `
+-- Migracion inicial: el mismo esquema que el backend creaba al arrancar antes de
+-- Prisma (CREATE TABLE IF NOT EXISTS en src/db/schema.js). Es idempotente a
+-- proposito: en una BD que ya tiene las tablas (produccion, volumenes locales de
+-- desarrollo) no cambia nada y solo queda registrada en _prisma_migrations.
+-- No editar: Prisma guarda el checksum. Los cambios van en migraciones nuevas.
+
   CREATE TABLE IF NOT EXISTS ejecuciones (
     id          SERIAL PRIMARY KEY,
     archivo     TEXT,
@@ -57,4 +61,3 @@ module.exports = `
     creado_en         TIMESTAMPTZ NOT NULL DEFAULT now(),
     actualizado_en    TIMESTAMPTZ NOT NULL DEFAULT now()
   );
-`;

@@ -1,92 +1,78 @@
-// Modelo de usuarios: todo el SQL de la tabla `usuarios` (con su rol).
+// Modelo de usuarios: todo el acceso a la tabla `usuarios` (con su rol).
 // Sin borrado fisico: se desactivan, porque otras tablas los van a referenciar.
-const pool = require('../db/pool');
+const prisma = require('../db/prisma');
 
-const COLUMNAS_USUARIO = `u.id, u.rut, u.nombre, u.email, r.nombre AS rol, u.unidad, u.activo,
-  coalesce(u.bloqueado_hasta > now(), false) AS bloqueado, u.ultimo_acceso, u.creado_en`;
+// Forma publica de un usuario (sin el hash), en el orden que entrega la API.
+function publico(u) {
+  return {
+    id: u.id, rut: u.rut, nombre: u.nombre, email: u.email, rol: u.rol.nombre, unidad: u.unidad,
+    activo: u.activo, bloqueado: estaBloqueado(u), ultimo_acceso: u.ultimo_acceso, creado_en: u.creado_en,
+  };
+}
+
+const estaBloqueado = (u) => u.bloqueado_hasta !== null && u.bloqueado_hasta > new Date();
 
 async function contar() {
-  const { rows } = await pool.query('SELECT count(*)::int AS n FROM usuarios');
-  return rows[0].n;
+  return prisma.usuario.count();
 }
 
 async function crearAdministrador(email, hash) {
-  await pool.query(
-    `INSERT INTO usuarios (rol_id, nombre, email, password_hash)
-     SELECT id, 'Administrador', $1, $2 FROM roles WHERE nombre = 'Administrador'`,
-    [email, hash]
-  );
+  await prisma.usuario.create({
+    data: { nombre: 'Administrador', email, password_hash: hash, rol: { connect: { nombre: 'Administrador' } } },
+  });
 }
 
 // Datos para el login (incluye el hash): solo lo usa el servicio de autenticacion.
 async function paraLogin(email) {
-  const { rows } = await pool.query(
-    `SELECT u.id, u.nombre, u.email, u.password_hash, u.activo,
-            u.bloqueado_hasta > now() AS bloqueado, r.nombre AS rol
-     FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.email = $1`,
-    [email]
-  );
-  return rows[0];
+  const u = await prisma.usuario.findUnique({ where: { email }, include: { rol: true } });
+  if (!u) return undefined;
+  return {
+    id: u.id, nombre: u.nombre, email: u.email, password_hash: u.password_hash, activo: u.activo,
+    bloqueado: estaBloqueado(u), rol: u.rol.nombre,
+  };
 }
 
 // Usuario activo de una sesion, con su rol actual.
 async function activoPorId(id) {
-  const { rows } = await pool.query(
-    `SELECT u.id, u.email, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id
-     WHERE u.id = $1 AND u.activo`,
-    [id]
-  );
-  return rows[0] || null;
+  const u = await prisma.usuario.findFirst({ where: { id, activo: true }, include: { rol: true } });
+  return u ? { id: u.id, email: u.email, rol: u.rol.nombre } : null;
 }
 
-// Al llegar al maximo se bloquea la cuenta y el contador parte de cero.
+// Al llegar al maximo se bloquea la cuenta y el contador parte de cero. Va en
+// una sola sentencia SQL para que dos intentos simultaneos no se pisen el contador.
 async function registrarFallo(id, maxFallos, bloqueo) {
-  await pool.query(
-    `UPDATE usuarios SET
-       bloqueado_hasta   = CASE WHEN intentos_fallidos + 1 >= $2 THEN now() + $3::interval ELSE bloqueado_hasta END,
-       intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= $2 THEN 0 ELSE intentos_fallidos + 1 END
-     WHERE id = $1`,
-    [id, maxFallos, bloqueo]
-  );
+  await prisma.$executeRaw`
+    UPDATE usuarios SET
+      bloqueado_hasta   = CASE WHEN intentos_fallidos + 1 >= ${maxFallos} THEN now() + ${bloqueo}::interval ELSE bloqueado_hasta END,
+      intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= ${maxFallos} THEN 0 ELSE intentos_fallidos + 1 END
+    WHERE id = ${id}`;
 }
 
 async function registrarAcceso(id) {
-  await pool.query(
-    'UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_acceso = now() WHERE id = $1',
-    [id]
-  );
+  await prisma.usuario.update({
+    where: { id },
+    data: { intentos_fallidos: 0, bloqueado_hasta: null, ultimo_acceso: new Date() },
+  });
 }
 
 async function obtener(id) {
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNAS_USUARIO} FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id = $1`, [id]
-  );
-  return rows[0];
+  const u = await prisma.usuario.findUnique({ where: { id }, include: { rol: true } });
+  return u ? publico(u) : undefined;
 }
 
 async function listar() {
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNAS_USUARIO} FROM usuarios u JOIN roles r ON r.id = u.rol_id ORDER BY u.nombre`
-  );
-  return rows;
+  const lista = await prisma.usuario.findMany({ include: { rol: true }, orderBy: { nombre: 'asc' } });
+  return lista.map(publico);
 }
 
 // `campos` ya viene validado por el servicio (sus claves son columnas conocidas).
 async function crear(campos) {
-  const cols = Object.keys(campos);
-  const { rows } = await pool.query(
-    `INSERT INTO usuarios (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
-    Object.values(campos)
-  );
-  return rows[0].id;
+  const u = await prisma.usuario.create({ data: campos, select: { id: true } });
+  return u.id;
 }
 
 async function actualizar(id, campos) {
-  const cols = Object.keys(campos);
-  await pool.query(
-    `UPDATE usuarios SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, actualizado_en = now() WHERE id = $1`,
-    [id, ...Object.values(campos)]
-  );
+  await prisma.usuario.update({ where: { id }, data: { ...campos, actualizado_en: new Date() } });
 }
 
 module.exports = {

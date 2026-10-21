@@ -1,1 +1,4 @@
 *.sh text eol=lf
+# Prisma guarda el checksum de cada migracion: con CRLF (autocrlf en Windows) una
+# imagen construida en local no coincidiria con la de produccion.
+backend/prisma/migrations/** text eol=lf
