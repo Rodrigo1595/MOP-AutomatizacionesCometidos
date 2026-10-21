@@ -1,0 +1,2 @@
+# Lo mantiene Prisma (prisma migrate). No editar.
+provider = "postgresql"

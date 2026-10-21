@@ -1,14 +1,13 @@
 // Modelo de roles.
-const pool = require('../db/pool');
+const prisma = require('../db/prisma');
 
 async function listar() {
-  const { rows } = await pool.query('SELECT id, nombre, descripcion FROM roles ORDER BY id');
-  return rows;
+  return prisma.rol.findMany({ select: { id: true, nombre: true, descripcion: true }, orderBy: { id: 'asc' } });
 }
 
 async function idPorNombre(nombre) {
-  const { rows } = await pool.query('SELECT id FROM roles WHERE nombre = $1', [nombre]);
-  return rows[0] ? rows[0].id : null;
+  const rol = await prisma.rol.findUnique({ where: { nombre }, select: { id: true } });
+  return rol ? rol.id : null;
 }
 
 module.exports = { listar, idPorNombre };

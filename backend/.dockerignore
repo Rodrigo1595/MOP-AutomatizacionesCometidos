@@ -1,0 +1,3 @@
+# node_modules local (Windows/macOS) pisaria el cliente de Prisma generado en la imagen.
+node_modules
+npm-debug.log

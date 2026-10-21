@@ -1,5 +1,5 @@
 // Autenticacion (EP-04): usuarios y roles en PostgreSQL (tablas `usuarios` y
-// `roles`, ver db/schema.js y models/usuario.model.js), claves con bcryptjs y token JWT HS256
+// `roles`, ver prisma/schema.prisma y models/usuario.model.js), claves con bcryptjs y token JWT HS256
 // firmado con JWT_SECRET (JWT implementado con `crypto`, sin libreria).
 //
 // Contrato hacia el frontend: POST /api/login {usuario, clave} -> { token },

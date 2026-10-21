@@ -1,6 +1,6 @@
 // Historial de ejemplo para que el dashboard tenga contexto: las ejecuciones
 // reales de n8n se suman a esto y se distinguen por la columna `origen`.
-const pool = require('./pool');
+const prisma = require('./prisma');
 
 // RNG determinista (mulberry32): el historial de ejemplo es el mismo en cada
 // base nueva, y asi la demo es reproducible.
@@ -22,14 +22,14 @@ const TIPOS_EXCEPCION = [
 ];
 
 async function sembrarEjemplo() {
-  const { rows } = await pool.query("SELECT count(*)::int AS n FROM cometidos WHERE origen = 'ejemplo'");
-  if (rows[0].n > 0) return;
+  if ((await prisma.cometido.count({ where: { origen: 'ejemplo' } })) > 0) return;
 
   const rnd = seededRandom(20261013);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
   const unidades = ['Vialidad', 'Obras Hidráulicas', 'Arquitectura', 'Gabinete Ministro', 'Aeropuertos', 'Finanzas'];
   const nombres = ['Juan Pérez', 'María González', 'Pedro Soto', 'Valentina Muñoz', 'Diego Contreras', 'Francisca Núñez', 'Camila Rojas', 'Andrés Vidal'];
   const now = Date.now();
+  const filas = [];
 
   for (let i = 0; i < 320; i++) {
     // Mas actividad reciente: rnd^1.4 sesga hacia 0 dias de antiguedad.
@@ -42,19 +42,17 @@ async function sembrarEjemplo() {
     else if (r > 0.82) estado = 'en_revision';
 
     const rrhh = 2 + rnd() * 4, ssd = 3 + rnd() * 6, firma = 1 + rnd() * 3;
-    await pool.query(
-      `INSERT INTO cometidos (origen, fecha, solicitante, unidad, numero_cometido, estado, monto,
-                              min_rrhh, min_ssd, min_firma, min_total, excepcion)
-       VALUES ('ejemplo', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [
-        new Date(now - dias * 86400000 - rnd() * 86400000),
-        pick(nombres), pick(unidades), String(1000 + i), estado,
-        Math.round(40 + rnd() * 460) * 1000,
-        rrhh, ssd, firma, rrhh + ssd + firma,
-        estado === 'excepcion' || estado === 'rechazado' ? pick(TIPOS_EXCEPCION) : null,
-      ]
-    );
+    // Mismo orden de llamadas a rnd() que siempre: cambiarlo cambia todo el historial.
+    filas.push({
+      origen: 'ejemplo',
+      fecha: new Date(now - dias * 86400000 - rnd() * 86400000),
+      solicitante: pick(nombres), unidad: pick(unidades), numero_cometido: String(1000 + i), estado,
+      monto: Math.round(40 + rnd() * 460) * 1000,
+      min_rrhh: rrhh, min_ssd: ssd, min_firma: firma, min_total: rrhh + ssd + firma,
+      excepcion: estado === 'excepcion' || estado === 'rechazado' ? pick(TIPOS_EXCEPCION) : null,
+    });
   }
+  await prisma.cometido.createMany({ data: filas });
   console.log('BD: historial de ejemplo sembrado (320 cometidos).');
 }
 
