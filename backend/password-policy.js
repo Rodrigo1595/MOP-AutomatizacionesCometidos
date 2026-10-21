@@ -18,6 +18,9 @@ const MIN = 12;
 const MAX = 64;
 const MAX_BYTES_BCRYPT = 72;
 const MIN_DISTINTOS = 5;
+// Mensaje generico para las reglas que solo se revisan en el servidor (lista de
+// filtradas y palabras del sistema): no se le dice a quien la escribe cual fallo.
+const NO_SEGURA = 'Esta contraseña no es segura. Elige otra (una frase de varias palabras funciona bien).';
 const PALABRAS_PLATAFORMA = ['mop', 'cometido', 'simplecometidos', 'duoc', 'obraspublicas', 'ministerio', 'viatico'];
 
 const COMUNES = new Set(
@@ -57,14 +60,14 @@ function validarClave(clave, usuario) {
 
   const minus = c.toLowerCase();
   if (COMUNES.has(minus) || COMUNES.has(minus.replace(/\s+/g, ''))) {
-    return 'Esa contraseña aparece en filtraciones conocidas. Elige otra (una frase de varias palabras funciona bien).';
+    return NO_SEGURA;
   }
   const simple = simplificar(c);
   if (PALABRAS_PLATAFORMA.some((p) => simple.includes(p))) {
-    return 'La contraseña no puede contener el nombre del sistema ni de la institución.';
+    return NO_SEGURA;
   }
   if (palabrasDelUsuario(usuario).some((p) => simple.includes(p))) {
-    return 'La contraseña no puede contener tu nombre, tu correo ni tu RUT.';
+    return 'La contraseña no puede incluir datos del usuario.';
   }
   return null;
 }

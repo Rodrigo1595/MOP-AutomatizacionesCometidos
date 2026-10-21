@@ -144,8 +144,17 @@
               </div>
               <div class="field modal__full">
                 <label for="f-clave" x-text="editingId === null ? 'Contraseña inicial' : 'Nueva contraseña (dejar vacío para no cambiarla)'"></label>
-                <input id="f-clave" type="password" x-model="form.clave" autocomplete="new-password" />
-                <p class="field__hint">Entre 12 y 64 caracteres. Se aceptan espacios y tildes; una frase de varias palabras es lo más seguro. No puede ser una contraseña filtrada ni contener el nombre, correo o RUT del usuario.</p>
+                <input id="f-clave" type="password" x-model="form.clave" autocomplete="new-password" aria-describedby="f-clave-reglas" />
+                <p class="field__hint">Usa una frase de varias palabras. Al guardar se hacen verificaciones adicionales.</p>
+                <ul class="reglas-clave" id="f-clave-reglas" x-show="form.clave" x-cloak aria-live="polite">
+                  <template x-for="r in reglasClave" :key="r.texto">
+                    <li :class="r.ok ? 'reglas-clave__item--ok' : 'reglas-clave__item--pendiente'">
+                      <span aria-hidden="true" x-text="r.ok ? '✓' : '•'"></span>
+                      <span x-text="r.texto"></span>
+                      <span class="sr-only" x-text="r.ok ? '(cumple)' : '(pendiente)'"></span>
+                    </li>
+                  </template>
+                </ul>
               </div>
               <div class="field modal__full">
                 <label class="check"><input type="checkbox" x-model="form.activo" style="width:auto" /> Usuario activo</label>
