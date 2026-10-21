@@ -8,9 +8,11 @@
 // (el RPA tipea estos valores en RRHH/SSD), y los campos de catalogo se comparan
 // contra valores conocidos. Nada de esto se concatena en SQL (siempre $1, $2...).
 //
-// Supuestos a confirmar con el cliente (ver CLAUDE.md):
-// - "Dias cometido" = cantidad de dias distintos del segmento 2 del Considerando.
-// - Persona en el segmento 2: letras, puntos y espacios (ej. "J.PEREZ").
+// Reglas confirmadas con el cliente (2026-10-21):
+// - La sigla de la camioneta (segmento 1) va siempre, tambien con Particular y Bus.
+// - Segmento 2: numero (dia del mes) y luego persona(s); '/' une personas del
+//   mismo dia y ',' separa un dia del siguiente. Ej. "DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS".
+// - "Dias cometido" = cantidad de dias listados en el segmento 2.
 const catalogo = require('./data/catalogos.json');
 const { normalizarRut } = require('./rut');
 
@@ -119,7 +121,7 @@ function diasDelConsiderando(considerando, inicio, termino) {
     if (!p) throw new ErrorCampo(`"${item}" debe ser 'día persona', ej. '6 J.PEREZ'`);
     const dia = Number(p[1]);
     if (p[2].split('/').some((persona) => !/^\p{L}[\p{L}. ]*$/u.test(persona.trim()))) {
-      throw new ErrorCampo(`personas no válidas en "${item}" (usa INICIAL.APELLIDO y '/' entre personas)`);
+      throw new ErrorCampo(`personas no válidas en "${item}" (solo letras y puntos; '/' entre personas del mismo día)`);
     }
     if (vistos.has(dia)) throw new ErrorCampo(`el día ${dia} aparece más de una vez`);
     vistos.add(dia);

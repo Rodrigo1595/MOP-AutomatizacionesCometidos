@@ -79,6 +79,8 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
   - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
 - `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**pendiente de aplicar**, 2026-10-21):
   - Expresión: `(http.host eq "n8n.simple-cometidos-mop.cl" and starts_with(http.request.uri.path, "/webhook"))`
+  - Escribirla en el editor de texto (**Edit expression**), no en "Use expression builder": el constructor visual no
+    soporta `starts_with()` y ofrece descartar la expresión ("Discard changes" → elegir **Cancel**). Ojo con el `)` final.
   - Acción: **Block**. Ordenarla **antes** de `n8n-managed-challenge`.
   - Por qué: el backend llama a n8n por la red interna (`vpn-connector:5678`), así que nadie de afuera necesita los
     webhooks; sin esta regla, cualquiera que pase el challenge puede lanzar el RPA sin login ni validación.

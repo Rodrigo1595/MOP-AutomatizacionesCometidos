@@ -51,8 +51,9 @@ DEFINICIONES = {
     "region": (16, "Region de destino del cometido.", "Valparaíso", "Elegir de la lista."),
     "motivo": (30, "Motivo del cometido.", "Traslado de personal", "Texto, maximo 150 caracteres."),
     "considerando": (60, "Nomenclatura en 4 partes separadas por '_' (guion bajo): "
-                     "1) sigla de la camioneta; 2) DIA + dias del mes y personas (ej. 'DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS'; "
-                     "'/' separa personas del mismo dia); 3) razones DS; 4) razon aparte (opcional).",
+                     "1) sigla de la camioneta (siempre, tambien con Particular o Bus); 2) DIA + numero del dia y "
+                     "persona(s): '/' une personas del mismo dia y ',' pasa al dia siguiente (ej. 'DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS'); "
+                     "3) razones DS; 4) razon aparte (opcional).",
                      EJEMPLO_CONSIDERANDO, "Maximo 240 caracteres. Los dias deben caer entre Fecha Inicio y Fecha Termino."),
     "monto": (12, "Monto del cometido en pesos.", "133502", "Entero. Debe ser Dias x valor diario del porcentaje (hoja Valores viatico)."),
     "porcentaje": (12, "Porcentaje del viatico.", "100", "Uno de 35, 40, 50, 60, 70 o 100."),
