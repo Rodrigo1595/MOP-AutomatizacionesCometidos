@@ -1,6 +1,7 @@
 # Si agregas un COPY de un archivo nuevo, agregalo tambien en .github/filters.yml
 # (si no, un cambio en ese archivo no dispara build ni deploy de esta imagen).
-FROM node:20-alpine
+# Node 24 LTS (soporte hasta 2028-04-30): n8n >= 2.40 lo exige.
+FROM node:24-alpine
 
 RUN apk add --no-cache \
     tesseract-ocr \
@@ -17,7 +18,10 @@ RUN apk add --no-cache \
     tini \
     su-exec
 
-RUN npm install -g n8n playwright
+# Versiones FIJAS: sin version, `npm install -g n8n` instala la ultima en cada
+# build sin cache (y desde n8n 2.40 eso exige Node 24). Para actualizar: cambiar
+# aqui, construir en local y probar el e2e (docs/e2e-demo.md) antes del PR.
+RUN npm install -g n8n@2.45.1 playwright@1.63.0
 
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium-browser

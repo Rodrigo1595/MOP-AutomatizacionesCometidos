@@ -1,4 +1,5 @@
-FROM node:20-alpine
+# Node 24 LTS (soporte hasta 2028-04-30). Node 20 dejo de tener parches el 2026-04-30.
+FROM node:24-alpine
 
 WORKDIR /app
 

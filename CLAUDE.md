@@ -20,6 +20,7 @@ EP-01 Formularios · EP-02 RPA Legacy (RRHH/SSD/Firmador) · EP-03 Validación T
 - Sin Kubernetes — un solo nodo, sobre-ingeniería para este tamaño.
 - Sin Raspberry Pi — todo en el servidor Oracle único.
 - Chatbot autoalojado (Ollama), no GPT-4o mini ni OpenAI — costo y soberanía de datos del MOP.
+- **Node 24 LTS** en todas las imágenes (soporte hasta 2028-04-30; Node 20 quedó sin parches el 2026-04-30) y **versiones fijas** de n8n y Playwright en `Dockerfile.n8n`: sin versión, una build sin caché instalaba la última y desde n8n 2.40 eso exige Node 24. Actualizar n8n = cambiar la versión, construir en local y correr el e2e antes del PR.
 - Imágenes Docker multi-arch (`docker buildx`, amd64 + arm64) — el equipo desarrolla en laptops x86, el servidor es ARM; nunca depender de emulación QEMU para desarrollo diario.
 
 ## Checklist de infraestructura (orden secuencial)
