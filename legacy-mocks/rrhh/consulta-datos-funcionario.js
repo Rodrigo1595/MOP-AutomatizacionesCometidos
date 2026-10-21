@@ -90,6 +90,8 @@ const ATRIBUCION_OPTIONS = [
   "LA RES. D.V. N° 1426 DEL 09-06-2023 Y LA RES. DRV N° 1158 DEL 14-06-2023",
   "LA RESOLUCION D.V. N° 1337 DEL 01-06-2023 Y LA RESOLUCION D.R.V. N° 1101 DEL 06-06-2023",
   "LA RESOLUCION D.V. N° 2947 DEL 16-09-2025 Y LA RESOLUCION D.R.V. N° 1897 DEL 23-09-2025",
+  // Atribución 2698: aparece en la plantilla del cliente; descripción real a confirmar.
+  "LA RESOLUCION D.V. N° 2698 (MOCK, DESCRIPCION A CONFIRMAR)",
 ].map((descripcion) => ({ descripcion, servicio: "204", region: "5" }));
 
 function renderAtribucionResultados(filtro) {
@@ -134,8 +136,9 @@ document.getElementById("buscarAtribucionInput").addEventListener("input", (e) =
 
 // --- Buscador de TD5 -----------------------------------------------------
 
-// Única opción disponible (según indicación de Roberto) -- año 2026 en vez
-// del 2024 que salía en la captura original, porque ese es el año en curso.
+// 5018026 (Contrata): según indicación de Roberto -- año 2026 en vez del 2024
+// que salía en la captura original, porque ese es el año en curso.
+// 32940 (Código del trabajo): de la plantilla del cliente; datos del mock.
 const TD5_OPTIONS = [
   {
     numero: "5018026",
@@ -147,6 +150,16 @@ const TD5_OPTIONS = [
     controlaSaldo: "SI",
     // Valor día completo (100%) -- confirmado contra captura real: con
     // 100=4 y 40=1 da Valor Cometido 293.704, y con 100=0 y 40=3 da 80.100.
+    valorDiario: 66751,
+  },
+  {
+    numero: "32940",
+    anio: "2026",
+    descripcion: "2026 CODIGO DEL TRABAJO (MOCK)",
+    centroCosto: "204 - VIALIDAD",
+    dependencia: "AREA DE BIENES Y SERV.",
+    saldo: "425.268",
+    controlaSaldo: "SI",
     valorDiario: 66751,
   },
 ];
@@ -167,7 +180,9 @@ function recalcularLineaPresupuestaria(valorDiario) {
   PORCENTAJES_VIATICO.forEach((pct) => {
     const input = fila.querySelector(`.pct-input[data-pct="${pct}"]`);
     const dias = Number(input.value) || 0;
-    monto += dias * Math.floor((pct / 100) * valorDiario);
+    // Redondeo, no truncado: así calza con la tabla oficial de la plantilla
+    // (35% = 23.363, 50% = 33.376, 60% = 40.051, 70% = 46.726) y con las capturas.
+    monto += dias * Math.round((pct / 100) * valorDiario);
   });
 
   fila.querySelector(".monto-cell").value = formatoMiles(monto);

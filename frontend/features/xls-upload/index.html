@@ -25,7 +25,7 @@
 
         <div class="uploader__actions">
           <button type="button" class="btn btn--ghost" @click="downloadTemplate()">
-            <span aria-hidden="true">⬇</span> Descargar template de subida
+            <span aria-hidden="true">⬇</span> Descargar plantilla oficial (.xlsx)
           </button>
         </div>
 
@@ -41,7 +41,7 @@
             type="file"
             class="dropzone__input"
             x-ref="fileInput"
-            accept=".xls,.xlsx,.csv"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             @change="handleSelect($event)"
             hidden
           />
@@ -50,7 +50,7 @@
             <div class="dropzone__empty">
               <span class="dropzone__icon" aria-hidden="true">📄</span>
               <p class="dropzone__text"><strong>Arrastra tu archivo XLS aquí</strong> o haz clic para seleccionarlo</p>
-              <p class="dropzone__hint">Formatos permitidos: .xls, .xlsx, .csv — tamaño máximo 10MB</p>
+              <p class="dropzone__hint">Solo la plantilla oficial .xlsx, sin fórmulas ni macros — tamaño máximo 10MB</p>
             </div>
           </template>
 

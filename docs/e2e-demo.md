@@ -12,10 +12,11 @@ sequenceDiagram
   participant C as Chromium del monitor
   participant M as legacy-mocks
   participant P as PostgreSQL
-  U->>U: valida el archivo (CSV/XLS/XLSX)
-  U->>B: POST /api/subir-cometidos
+  U->>U: lee la plantilla .xlsx (rechaza macros y fórmulas)
+  U->>B: POST /api/cometidos/validar (errores por fila)
+  U->>B: POST /api/subir-cometidos (JSON de celdas)
   B->>P: crea la ejecución
-  B->>N: reenvía el archivo al webhook (red interna)
+  B->>N: filas validadas y normalizadas (JSON, red interna)
   B-->>U: 202 {ejecucionId}
   N->>C: script cometido-completo.js por CDP (puerto 9222)
   C->>M: RRHH, SSD, RRHH, Firmador (visible en noVNC)
@@ -25,13 +26,14 @@ sequenceDiagram
 ```
 
 ## Piezas
-- **Frontend** `features/xls-upload/`: valida (encabezado `Nombre;RUT;Fecha;Origen;Destino;Motivo;Monto`, campos
-  obligatorios, RUT con dígito verificador, fecha `dd-mm-aaaa`, monto > 0) y sigue la ejecución con enlaces al monitor y a n8n.
-  Las reglas las propusimos nosotros: **confirmar con el cliente**. Excel se convierte a CSV en el navegador.
+- **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsx` (solo celdas; rechaza macros,
+  fórmulas y archivos renombrados) y muestra los errores por fila que devuelve el backend. Sigue la ejecución con enlaces
+  al monitor y a n8n. Las reglas viven en `backend/validar-cometidos.js` (ver [backend/README.md](../backend/README.md#carga-de-cometidos-plantilla-oficial)).
 - **Backend**: ver [`backend/README.md`](../backend/README.md).
 - **Workflow de n8n** [`n8n-workflows/workflows/subir-cometidos.json`](../n8n-workflows/workflows/subir-cometidos.json):
-  Webhook → guardar CSV en `/pdfs` → ejecutar el script → armar resultado → informar al backend. Se importa y publica solo
-  en cada arranque (`entrypoint-n8n.sh`). El comando termina siempre en 0 para conservar el `stdout` (cada fila trae su `ok`)
+  Webhook → `Preparar` (valida `ejecucion`) → guardar `/pdfs/cometidos-<id>.json` → ejecutar el script (y borrar el archivo,
+  trae RUT) → armar resultado → informar al backend. Se importa y publica solo en cada arranque (`entrypoint-n8n.sh`).
+  El comando termina siempre en 0 para conservar el `stdout` (cada fila trae su `ok`)
   y se corrige la codificación latin1 del nodo Execute Command.
 - **Monitor** `monitor.<dominio>`: noVNC; nginx redirige cualquier ruta a `/vnc_lite.html`. El Chromium se abre con
   `--remote-debugging-port=9222` y el script se conecta por CDP, por eso se ve el navegador moverse.
@@ -53,7 +55,11 @@ docker exec n8n wget -qO- --post-data='{}' --header='Content-Type: application/j
 ```
 Prueba por API:
 ```bash
-curl -s -X POST "http://localhost:3000/api/subir-cometidos?nombre=demo.csv" -F "archivo=@/tmp/demo.csv;type=text/csv"
+# con un token de Administrador o Analista RRHH; carga.json = {"encabezados": [...14 títulos...], "filas": [[...], ...]}
+curl -s -X POST "http://localhost:3000/api/cometidos/validar" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" --data-binary @carga.json
+curl -s -X POST "http://localhost:3000/api/subir-cometidos?nombre=demo.xlsx" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" --data-binary @carga.json
 curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada (~100 s para 3 filas)
 ```
 RUT que reconoce el mock de RRHH: `20529998-K`, `10195227-4` y `16401342-1`; cualquier otro falla esa fila con
@@ -68,7 +74,8 @@ y un `VNC_PASSWORD` fijo (si queda vacío se genera uno nuevo en cada arranque).
 |---|---|
 | Guardar muestra un error | `docker logs backend --tail 30`; que el workflow esté activo en n8n. |
 | La ejecución queda `en_proceso` | La ejecución en n8n (en qué nodo quedó) y `docker logs n8n --tail 50`. |
-| `con_errores` | El campo `error` de `GET /api/ejecuciones/:id` dice qué fila falló y por qué. |
+| `con_errores` | El campo `error` de `GET /api/ejecuciones/:id` dice qué fila falló y por qué (p. ej. monto que no calza con RRHH o un día del Considerando en fin de semana). |
+| Subir responde `409` | Hay otra ejecución `en_proceso` (de menos de 20 min). Esperar o revisar en n8n si quedó colgada. |
 | El monitor no se mueve | Puerto 9222 (comando de arriba); si `vpn-connector` se recreó, recrear también `n8n` (comparte su red). |
 | Dashboard dice "Sin conexión con el backend" | El backend está caído o falla la BD. |
 | En local, el backend no conecta a Postgres | El volumen `postgres_data` conserva la contraseña con la que se creó; no coincide con tu `.env` actual. |

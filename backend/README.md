@@ -1,6 +1,6 @@
 # Backend (EP-04 acotado)
 
-Node 20 puro + `pg` + `bcryptjs`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
+Node 24 puro + `pg` + `bcryptjs`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
 **Autenticación**: usuarios y roles en PostgreSQL, claves con bcryptjs y token JWT HS256 (ver [Autenticación](#autenticación)).
 
 ## Qué hace
@@ -17,12 +17,13 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | Método y ruta | Descripción |
 |---|---|
 | `GET /health` | `{"status":"ok"}` |
-| `POST /api/login` | `{usuario, clave}` (`usuario` = correo) → `200 {usuario, nombre, rol, token, expira}`, `401` credenciales malas, `403` usuario desactivado, `429` cuenta bloqueada (5 fallos) o IP bloqueada (10 fallos en 15 min), `503` si falta `JWT_SECRET`. |
+| `POST /api/login` | `{usuario, clave}` (`usuario` = correo) → `200 {usuario, nombre, rol, token, expira}`, `401` credenciales malas, `403` usuario desactivado, `429` cuenta bloqueada (3 fallos) o IP bloqueada (10 fallos en 15 min), `503` si falta `JWT_SECRET`. |
 | `GET /api/usuarios` | **Administrador.** Lista `{id, rut, nombre, email, rol, unidad, activo, bloqueado, ultimo_acceso, creado_en}` (nunca el hash). |
-| `POST /api/usuarios` | **Administrador.** `{nombre, email, rol, clave, rut?, unidad?, activo?}` → `201` con el usuario, `400` validación (RUT con dígito verificador), `409` correo/RUT duplicado. |
-| `PUT /api/usuarios/:id` | **Administrador.** Body parcial con los mismos campos (`clave` cambia la contraseña) + `desbloquear: true`. No hay borrado: se desactiva. Un admin no puede desactivarse ni quitarse el rol. |
+| `POST /api/usuarios` | **Administrador.** `{nombre, email, rut, rol, clave, unidad?, activo?}` → `201` con el usuario, `400` validación (RUT obligatorio con dígito verificador, [política de contraseñas](#política-de-contraseñas-owasp)), `409` correo/RUT duplicado. |
+| `PUT /api/usuarios/:id` | **Administrador.** Body parcial con los mismos campos (`clave` cambia la contraseña; el RUT no se puede borrar) + `desbloquear: true`. No hay borrado: se desactiva. Un admin no puede desactivarse ni quitarse el rol. |
 | `GET /api/roles` | **Administrador.** Roles disponibles. Otro rol → `403` en estas cuatro rutas. |
-| `POST /api/subir-cometidos?nombre=` | Multipart con el campo `archivo` (máx. 10 MB). Crea la ejecución y reenvía el archivo al webhook de n8n. Responde `202 {ejecucionId, estado}`. |
+| `POST /api/cometidos/validar` | **Administrador / Analista RRHH.** JSON `{encabezados, filas}` (celdas de la hoja `Cometidos` de la plantilla) → `200 {ok, filas, errores, advertencias}`. Sin efectos. |
+| `POST /api/subir-cometidos?nombre=` | **Administrador / Analista RRHH.** Mismo JSON. `400` con `errores` si no valida, `409` si ya hay una ejecución en curso, `413` si pasa de 512 KB, `415` si no es JSON. Si valida: crea la ejecución, manda `{ejecucion, filas}` normalizado al webhook de n8n y responde `202 {ejecucionId, estado, filas, advertencias}`. Ver [Carga de cometidos](#carga-de-cometidos-plantilla-oficial). |
 | `GET /api/ejecuciones/:id` | Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
 | `GET /api/kpis?days=` | Cometidos de los últimos `2×days` días (hasta 2000) y cuántos son reales. El frontend calcula los indicadores. |
 | `POST /api/chat` | Proxy hacia el chatbot. |
@@ -57,9 +58,28 @@ La protección está en el backend (el frontend estático solo redirige y oculta
   porque tiene `$`: `ADMIN_PASSWORD_HASH='$2a$10$...'`. Una vez creado, esas variables ya no se usan.
 - El token dura 8 h y va firmado con `JWT_SECRET`. En cada request se revisa en la BD que el usuario siga activo
   y se toma su rol actual: desactivar a alguien o cambiarle el rol rige de inmediato.
-- Bloqueos: 5 claves malas seguidas bloquean la **cuenta** 15 min (un admin puede desbloquearla); además, 10 fallos
+- Bloqueos: 3 claves malas seguidas bloquean la **cuenta** 15 min (un admin puede desbloquearla); además, 10 fallos
   desde una **IP** en 15 min la bloquean (memoria del proceso, frena a quien prueba correos inexistentes).
 - **Falla cerrado**: si falta `JWT_SECRET` (o es corto), el login responde `503` y todo `/api/*` `401`.
+
+### Carga de cometidos (plantilla oficial)
+- La plantilla (`frontend/plantillas/plantilla-cometidos.xlsx`) y sus listas salen de [`data/catalogos.json`](data/catalogos.json): columnas, regiones, tipos de movilización, atribuciones, TD5 y valor diario por porcentaje. Al cambiar el catálogo, regenerar con `python scripts/plantilla/generar_plantilla.py` (la CI lo verifica).
+- [`validar-cometidos.js`](validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.
+- Pruebas: `npm test` (node:test, sin dependencias).
+
+### Política de contraseñas (OWASP)
+Se valida en el backend ([`password-policy.js`](password-policy.js)), en `POST`/`PUT /api/usuarios` y en `scripts/hash-password.js`.
+El mantenedor solo repite el largo para avisar antes de enviar.
+- **12 a 64 caracteres**. Se acepta cualquier carácter imprimible (espacios, tildes, ñ). **No** se exigen mayúsculas/números/símbolos:
+  una frase de varias palabras es más segura que `P@ssw0rd!`. Se normaliza a Unicode NFKC al guardar y al comparar.
+- bcrypt solo usa 72 **bytes**: una clave con muchos emoji que los supere se rechaza en vez de truncarse sin aviso.
+- **Lista de bloqueo**: ~47 mil contraseñas filtradas reales de 12+ caracteres ([`data/claves-comunes.txt`](data/claves-comunes.txt),
+  de SecLists: xato-net top 1M + NCSC top 100k, en minúsculas). Tampoco puede contener el nombre, el correo o el RUT del usuario,
+  palabras de la plataforma (`mop`, `cometido`, `duoc`, `ministerio`…) ni ser repetitiva (menos de 5 caracteres distintos).
+- **Sin rotación obligatoria**: solo se cambia ante sospecha de filtración.
+- Las claves ya guardadas siguen sirviendo aunque no cumplan; la política rige al crear o cambiar una clave.
+- El **RUT es obligatorio** al crear un usuario (con dígito verificador). Solo el administrador inicial puede quedar sin RUT,
+  porque se crea desde el `.env`; se le agrega editándolo en el mantenedor.
 - Local: `docker-compose.override.yml` trae `demo@local.test` / `demo-cometidos`. Producción: solo en el `.env` del servidor.
 
 ### Recuperar el acceso de administrador

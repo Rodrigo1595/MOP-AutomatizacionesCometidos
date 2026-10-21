@@ -14,33 +14,37 @@
  * a los sistemas reales vía VPN (ver n8n-workflows/README.md).
  *
  * Dos modos:
- *   - Sin CSV_FILE: corre UN cometido con los datos de las variables de
+ *   - Sin COMETIDOS_FILE: corre UN cometido con los datos de las variables de
  *     entorno sueltas (modo original, útil para pruebas rápidas).
- *   - Con CSV_FILE: lee un archivo con el mismo formato que genera el botón
- *     "Descargar template de subida" de `frontend/features/xls-upload/`
- *     (encabezado `Nombre;RUT;Fecha;Origen;Destino;Motivo;Monto`,
- *     separador `;`) y corre un cometido POR FILA, uno detrás de otro.
+ *   - Con COMETIDOS_FILE: lee el JSON { filas: [...] } que arma n8n con las
+ *     filas YA VALIDADAS por el backend (backend/validar-cometidos.js, a
+ *     partir de la plantilla oficial frontend/plantillas/plantilla-cometidos.xlsx)
+ *     y corre un cometido POR FILA, uno detrás de otro. Cada fila trae fechas,
+ *     diasActividad (días del Considerando), origen/región/movilización con el
+ *     texto exacto de las opciones de RRHH, atribución, TD5, porcentaje y monto.
  *     El mock de RRHH solo reconoce los RUT de `FUNCIONARIOS_MOCK` en
- *     `legacy-mocks/rrhh/shell.js` -- cualquier otro RUT en el archivo hace
- *     fallar esa fila con "Funcionario no encontrado." (no detiene el resto).
+ *     `legacy-mocks/rrhh/shell.js` -- cualquier otro RUT hace fallar esa fila
+ *     con "Funcionario no encontrado." (no detiene el resto).
+ *     Si el monto que calcula RRHH no coincide con el del archivo, o un día de
+ *     actividad no aparece en el modal de días, la fila queda como excepción.
  *
  * Contrato con n8n (nodo Execute Command):
  *   - stdout: UNA línea JSON con el resultado.
  *     Modo single: { ok, modo:"single", rut, numeroProceso, numeroCometido,
  *       numeroExpediente, pdf, pasos }.
- *     Modo csv: { ok, modo:"csv", archivo, filas: [ { ok, rut, nombre,
+ *     Modo archivo: { ok, modo:"archivo", archivo, filas: [ { ok, rut, nombre,
  *       numeroProceso, numeroCometido, numeroExpediente, pdf, pasos } |
  *       { ok:false, rut, nombre, error } ] }.
  *   - stderr: log legible para depurar.
- *   - exit code: 0 si TODO pasó (o todas las filas en modo csv), 1 si algo falló.
+ *   - exit code: 0 si TODO pasó (o todas las filas en modo archivo), 1 si algo falló.
  *
  * Variables de entorno (todas opcionales):
  *   MOCKS_BASE_URL   URL base de legacy-mocks. Default "http://legacy-mocks"
  *                    (nombre del servicio Docker, válido corriendo DENTRO del
  *                    contenedor n8n). Si se corre fuera de Docker, usar
  *                    "http://localhost:8090".
- *   CSV_FILE         ruta a un CSV de cometidos (ver formato arriba). Si se
- *                    define, activa el modo csv e ignora RUT_FUNCIONARIO /
+ *   COMETIDOS_FILE   ruta al JSON de cometidos (ver arriba). Si se define,
+ *                    activa el modo archivo e ignora RUT_FUNCIONARIO /
  *                    FECHA_INICIO / FECHA_TERMINO / LUGAR_COMETIDO.
  *   RUT_FUNCIONARIO  (modo single) default "20529998k" (RUT propio de
  *                    Roberto; también reconoce a su familia, ver
@@ -59,7 +63,7 @@
  *
  * Uso dentro del contenedor n8n:
  *   NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
- *   CSV_FILE=/scripts/cometidos.csv NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
+ *   COMETIDOS_FILE=/pdfs/cometidos-1.json NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
  */
 const fs = require("fs");
 const os = require("os");
@@ -67,7 +71,7 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const MOCKS_BASE_URL = (process.env.MOCKS_BASE_URL || "http://legacy-mocks").replace(/\/+$/, "");
-const CSV_FILE = process.env.CSV_FILE || "";
+const COMETIDOS_FILE = process.env.COMETIDOS_FILE || "";
 const PDF_DIR = process.env.PDF_DIR || "/pdfs";
 const CDP_URL = process.env.CDP_URL || "";
 const HEADLESS = process.env.HEADLESS !== "false";
@@ -128,21 +132,21 @@ async function abrirNavegador() {
   return { browser, context };
 }
 
-// --- CSV (mismo formato que descarga xls-upload.js) -------------------------
+// --- Archivo de cometidos (JSON validado por el backend) ---------------------
 
-function parseCsv(filePath) {
-  const texto = fs.readFileSync(filePath, "utf8").trim();
-  const [cabecera, ...lineas] = texto.split(/\r?\n/);
-  const columnas = cabecera.split(";").map((c) => c.trim().toLowerCase());
+function leerCometidos(filePath) {
+  const { filas } = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  if (!Array.isArray(filas)) throw new Error(`${filePath} no trae "filas"`);
+  return filas;
+}
 
-  return lineas
-    .filter((linea) => linea.trim())
-    .map((linea) => {
-      const valores = linea.split(";").map((v) => v.trim());
-      const fila = {};
-      columnas.forEach((col, i) => (fila[col] = valores[i] || ""));
-      return fila;
-    });
+// "133.502" / "$ 133.502" -> 133502
+function aEntero(texto) {
+  return Number(String(texto).replace(/[^\d]/g, "")) || 0;
+}
+
+function escaparRegex(texto) {
+  return texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // --- 1. SSD: crear el documento y obtener el N° de Proceso -----------------
@@ -208,7 +212,8 @@ async function crearDocumentoSsd(context, materia, paso) {
 // documento en SSD; y `terminarCometidoRrhh` retoma esa misma pestaña para
 // completar el N° Proceso, grabar e imprimir.
 
-async function iniciarCometidoRrhh(context, { rut, fechaInicio, fechaTermino, lugar, objetivo }, paso) {
+async function iniciarCometidoRrhh(context, fila, paso) {
+  const { rut, fechaInicio, fechaTermino } = fila;
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const alerts = wireDialogs(page);
@@ -237,53 +242,79 @@ async function iniciarCometidoRrhh(context, { rut, fechaInicio, fechaTermino, lu
     throw new Error(`RRHH no reconoció el RUT ${rut}: "${mensaje}"`);
   }
 
-  paso("RRHH: completar fechas, objetivo y lugar del cometido");
+  paso("RRHH: completar fechas, objetivo, considerando y lugar del cometido");
   await page.locator("#fechaInicio").fill(fechaInicio);
   await page.locator("#fechaTermino").fill(fechaTermino);
-  await page.locator("#objetivo").fill(objetivo);
-  await page.locator("#considerando").fill(
-    "Cometido generado por la automatización EP-02 contra los mocks de legacy-mocks."
-  );
-  await page.locator("#lugarCometido").fill(lugar);
+  await page.locator("#objetivo").fill(fila.motivo.toUpperCase());
+  await page.locator("#considerando").fill(fila.considerando);
+  await page.locator("#lugarCometido").fill(fila.destino);
   await page.selectOption("#tipoObjetivo", "TRASLADO DE PERSONAL");
-  await page.selectOption("#tipoMovilizacion", "FISCAL");
-  await page.selectOption("#regionPrincipal", "DE VALPARAISO");
+  await page.selectOption("#tipoMovilizacion", { label: fila.movilizacion.rrhh });
+  await page.selectOption("#regionPrincipal", { label: fila.origen.rrhhPrincipal });
 
-  paso("RRHH: elegir Atribución (N° 2947)");
+  paso(`RRHH: marcar Región Cometido (${fila.region.rrhhCasilla})`);
+  await page
+    .locator(".region-checks label")
+    .filter({ hasText: new RegExp(`^\\s*${escaparRegex(fila.region.rrhhCasilla)}\\s*$`) })
+    .locator("input")
+    .check();
+
+  paso(`RRHH: elegir Atribución (N° ${fila.atribucion.numero})`);
   await page.locator("#btnBuscarAtribucion").click();
   await page.locator("#modalAtribucion:not(.hidden)").waitFor();
-  await page.locator("#buscarAtribucionInput").fill("2947");
+  await page.locator("#buscarAtribucionInput").fill(fila.atribucion.numero);
   await page.waitForTimeout(150);
-  await page.locator("#atribucionResultados .select-btn").first().click();
+  const atribucion = page.locator("#atribucionResultados tr").filter({ hasText: fila.atribucion.numero });
+  if ((await atribucion.count()) === 0) throw new Error(`RRHH no tiene la atribución N° ${fila.atribucion.numero}`);
+  await atribucion.first().locator(".select-btn").click();
 
-  paso("RRHH: elegir TD5 y su Imputación Presupuestaria");
+  paso(`RRHH: elegir TD5 ${fila.td5.numero} y su Imputación Presupuestaria`);
   await page.locator("#btnBuscarTd5").click();
   await page.locator("#modalTd5:not(.hidden)").waitFor();
-  await page.locator("#td5Resultados .select-btn").first().click();
+  await page.locator("#buscarTd5Input").fill(fila.td5.numero);
+  await page.waitForTimeout(150);
+  const td5 = page.locator("#td5Resultados tr").filter({ hasText: fila.td5.numero });
+  if ((await td5.count()) === 0) throw new Error(`RRHH no tiene el TD5 ${fila.td5.numero}`);
+  await td5.first().locator(".select-btn").click();
 
   await page.locator("#btnBuscarImputacion").click();
   await page.locator("#modalAsignacionesTd5:not(.hidden)").waitFor();
   await page.locator("#asignacionesTd5Resultados .select-btn").first().click();
 
+  paso(`RRHH: línea presupuestaria ${fila.dias} día(s) al ${fila.porcentaje}% y verificar el monto`);
+  const porcentajes = page.locator("#lineasBody .pct-input");
+  for (let i = 0; i < (await porcentajes.count()); i++) await porcentajes.nth(i).fill("");
+  await page.locator(`#lineasBody .pct-input[data-pct="${fila.porcentaje}"]`).fill(String(fila.dias));
+  const montoRrhh = aEntero(await page.locator("#valorCometido").inputValue());
+  if (montoRrhh !== fila.monto) {
+    throw new Error(`El monto que calcula RRHH (${montoRrhh}) no coincide con el del archivo (${fila.monto})`);
+  }
+
   paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
-  return { page, alerts, fechaInicio, fechaTermino };
+  return { page, alerts, fechaInicio, fechaTermino, diasActividad: fila.diasActividad };
 }
 
-async function terminarCometidoRrhh(page, alerts, numeroProceso, fechaInicio, fechaTermino, paso) {
+async function terminarCometidoRrhh(page, alerts, numeroProceso, { diasActividad }, paso) {
   paso(`RRHH: de vuelta en la pestaña abierta, completar N° Proceso SSD (${numeroProceso})`);
   await page.locator("#procesoSsd").fill(numeroProceso);
 
-  paso("RRHH: elegir Dias del Cometido");
+  paso(`RRHH: marcar los días con actividad (${diasActividad.join(", ")})`);
   await page.locator("#btnDiasCometido").click();
   await page.locator("#modalDiasCometido:not(.hidden)").waitFor();
-  const mensajeDias = await clickYEsperarAlerta(page.locator("#btnAgregarDias"), alerts);
-  if (mensajeDias === "Seleccione al menos un día.") {
-    // Rango sin días hábiles (p.ej. una sola fecha que cae en fin de semana)
-    // -- el modal no se cerró solo, se cierra a mano para no tapar el resto
-    // del formulario y se sigue igual (el cometido no exige días elegidos).
-    log(`Sin días hábiles entre ${fechaInicio} y ${fechaTermino}, se continúa sin marcar ninguno.`);
-    await page.locator("#modalDiasCometido [data-close]").first().click();
+  const filasDias = page.locator("#diasResultados tr");
+  const enModal = new Set();
+  for (let i = 0; i < (await filasDias.count()); i++) {
+    const filaDia = filasDias.nth(i);
+    const fecha = (await filaDia.locator("td").nth(1).innerText()).trim();
+    enModal.add(fecha);
+    await filaDia.locator(".dia-check").setChecked(diasActividad.includes(fecha));
   }
+  const faltantes = diasActividad.filter((d) => !enModal.has(d));
+  if (faltantes.length) {
+    // El modal de RRHH solo lista días hábiles entre Fecha Inicio y Término.
+    throw new Error(`RRHH no permite marcar ${faltantes.join(", ")} (¿fin de semana?) -- revisar el Considerando`);
+  }
+  await clickYEsperarAlerta(page.locator("#btnAgregarDias"), alerts);
 
   paso("RRHH: grabar cometido y capturar N° de Cometido");
   const mensajeGrabar = await clickYEsperarAlerta(page.locator("#btnGrabarCometido"), alerts);
@@ -380,23 +411,18 @@ async function procesarCometido(context, fila) {
     log(`[${fila.rut}] ${nombre}`);
   };
 
-  const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.nombre || fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
+  const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
 
   // Orden real: se empieza en RRHH, se deja esa pestaña abierta a medio
   // llenar, se va a SSD a sacar el N° de Proceso, y se vuelve a la MISMA
   // pestaña de RRHH para terminar -- no al revés.
-  const { page: paginaRrhh, alerts: alertsRrhh, fechaInicio, fechaTermino } = await iniciarCometidoRrhh(
-    context,
-    fila,
-    paso
-  );
+  const { page: paginaRrhh, alerts: alertsRrhh, ...fechas } = await iniciarCometidoRrhh(context, fila, paso);
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
   const { numeroCometido, pdfPath, nombreFuncionario } = await terminarCometidoRrhh(
     paginaRrhh,
     alertsRrhh,
     numeroProceso,
-    fechaInicio,
-    fechaTermino,
+    fechas,
     paso
   );
   const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
@@ -419,46 +445,48 @@ async function main() {
   const { browser, context } = await abrirNavegador();
 
   try {
-    if (CSV_FILE) {
-      const filasCsv = parseCsv(CSV_FILE);
-      log(`Leídas ${filasCsv.length} fila(s) de ${CSV_FILE}`);
+    if (COMETIDOS_FILE) {
+      const filas = leerCometidos(COMETIDOS_FILE);
+      log(`Leídas ${filas.length} fila(s) de ${COMETIDOS_FILE}`);
 
       const resultados = [];
-      for (const filaCsv of filasCsv) {
-        const fila = {
-          rut: filaCsv.rut,
-          nombre: filaCsv.nombre,
-          // Un cometido de un solo día: la planilla trae una sola Fecha.
-          fechaInicio: filaCsv.fecha,
-          fechaTermino: filaCsv.fecha,
-          lugar: filaCsv.destino || filaCsv.origen || "PETORCA-SAN FELIPE-LOS ANDES",
-          objetivo: filaCsv.motivo ? filaCsv.motivo.toUpperCase() : "TRASLADO DE PERSONAL A EMERGENCIAS",
-        };
-
+      for (const fila of filas) {
         try {
           resultados.push(await procesarCometido(context, fila));
         } catch (err) {
           log(`Fila RUT ${fila.rut} falló: ${err.message.split("\n")[0]}`);
-          resultados.push({ ok: false, rut: fila.rut, nombre: fila.nombre, error: err.message.split("\n")[0] });
+          resultados.push({ ok: false, rut: fila.rut, error: err.message.split("\n")[0] });
         }
       }
 
       console.log(
         JSON.stringify({
           ok: resultados.every((r) => r.ok),
-          modo: "csv",
-          archivo: CSV_FILE,
+          modo: "archivo",
+          archivo: COMETIDOS_FILE,
           filas: resultados,
         })
       );
       if (!resultados.every((r) => r.ok)) process.exitCode = 1;
     } else {
+      // Modo single (pruebas rápidas): una fila con la misma forma que manda el backend.
+      const fechaInicio = process.env.FECHA_INICIO || "03-08-2026";
       const fila = {
         rut: process.env.RUT_FUNCIONARIO || "20529998k",
-        fechaInicio: process.env.FECHA_INICIO || "03-08-2026",
+        fechaInicio,
         fechaTermino: process.env.FECHA_TERMINO || "07-08-2026",
-        lugar: process.env.LUGAR_COMETIDO || "PETORCA-SAN FELIPE-LOS ANDES",
-        objetivo: "TRASLADO DE PERSONAL A EMERGENCIAS",
+        diasActividad: [fechaInicio],
+        dias: 1,
+        porcentaje: 100,
+        monto: 66751,
+        origen: { rrhhPrincipal: "DE VALPARAISO" },
+        region: { rrhhCasilla: "Valparaiso" },
+        destino: process.env.LUGAR_COMETIDO || "PETORCA-SAN FELIPE-LOS ANDES",
+        motivo: "TRASLADO DE PERSONAL A EMERGENCIAS",
+        considerando: "SIGLA AB 1234_DIA 3 J.PEREZ_COMETIDO DE PRUEBA DE LA AUTOMATIZACION EP-02",
+        movilizacion: { rrhh: "FISCAL" },
+        atribucion: { numero: "2947" },
+        td5: { numero: "5018026" },
       };
 
       const resultado = await procesarCometido(context, fila);

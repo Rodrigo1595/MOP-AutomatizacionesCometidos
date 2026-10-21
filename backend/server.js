@@ -1,8 +1,9 @@
 // Backend minimo del sistema de Cometidos (EP-04).
 // Hace estas cosas, sin framework, y todo /api/* exige sesion (auth.js):
-//   1. Recibe el archivo subido desde el frontend y lo reenvia a n8n por la
-//      red interna (el navegador NO llama a n8n: n8n.<dominio> esta detras de
-//      un Managed Challenge de Cloudflare que bloquea fetch() desde JS).
+//   1. Valida la carga de cometidos (celdas de la plantilla .xlsx que el
+//      navegador lee y manda como JSON, ver validar-cometidos.js) y la reenvia
+//      ya limpia a n8n por la red interna (el navegador NO llama a n8n:
+//      n8n.<dominio> esta detras de un Managed Challenge de Cloudflare).
 //   2. Recibe de n8n (puerto interno 3002, NO publicado) el resultado de cada
 //      ejecucion y lo guarda en PostgreSQL.
 //   3. Entrega los cometidos para el dashboard de KPIs (GET /api/kpis).
@@ -12,12 +13,20 @@
 const http = require('http');
 const { Pool } = require('pg');
 const auth = require('./auth');
+const { validarClave } = require('./password-policy');
+const { normalizarRut } = require('./rut');
+const { validarCarga } = require('./validar-cometidos');
 
 const PORT = process.env.PORT || 3000;
 const INTERNAL_PORT = process.env.INTERNAL_PORT || 3002;
 const CHATBOT_URL = process.env.CHATBOT_URL || 'http://chatbot:3001';
 const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL || 'http://vpn-connector:5678/webhook/subir-cometidos';
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+// La carga llega como JSON de celdas (200 filas x 14 columnas caben de sobra).
+const MAX_CARGA_BYTES = 512 * 1024;
+const ROLES_CARGA = ['Administrador', 'Analista RRHH'];
+// El RPA usa un solo navegador: una carga a la vez. Pasado este tiempo sin que
+// n8n informe el resultado, la ejecucion se da por colgada y no bloquea.
+const CARGA_COLGADA = '20 minutes';
 
 // El frontend (app.simple-cometidos-mop.cl) y el backend (api.) son
 // subdominios distintos -> origenes distintos para CORS. Se permite la
@@ -283,42 +292,83 @@ async function getKpis(res, url) {
   });
 }
 
-// POST /api/subir-cometidos?nombre=archivo.csv
-// Crea la ejecucion y reenvia el multipart tal cual a n8n (sin parsearlo).
-async function subirCometidos(req, res, url) {
-  const largo = Number(req.headers['content-length'] || 0);
-  if (!largo || largo > MAX_UPLOAD_BYTES) {
+// Lee el JSON de la carga. Solo JSON: el .xlsx nunca llega al servidor.
+async function leerCarga(req, res) {
+  if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] || '')) {
     req.resume();
-    return json(res, largo ? 413 : 411, { error: 'Archivo vacío o excede el máximo de 10MB.' });
+    json(res, 415, { error: 'La carga se envía como JSON desde la página de subida.' });
+    return null;
   }
-
-  const nombre = (url.searchParams.get('nombre') || 'archivo').slice(0, 200);
-  let ejecucionId;
+  if (Number(req.headers['content-length'] || 0) > MAX_CARGA_BYTES) {
+    req.resume();
+    json(res, 413, { error: 'La carga es demasiado grande (máximo 200 filas).' });
+    return null;
+  }
   try {
-    const { rows } = await pool.query('INSERT INTO ejecuciones (archivo) VALUES ($1) RETURNING id', [nombre]);
+    return await leerJson(req, MAX_CARGA_BYTES);
+  } catch {
+    json(res, 400, { error: 'Carga inválida o demasiado grande.' });
+    return null;
+  }
+}
+
+// POST /api/cometidos/validar -- misma validacion que la subida, sin efectos.
+async function validarCometidos(req, res) {
+  const data = await leerCarga(req, res);
+  if (!data) return;
+  const { ok, filas, errores, advertencias } = validarCarga(data);
+  json(res, 200, { ok, filas: filas.length, errores, advertencias });
+}
+
+// POST /api/subir-cometidos?nombre=archivo.xlsx   Body: { encabezados, filas }
+// Valida, crea la ejecucion y manda a n8n { ejecucion, filas } ya normalizado.
+async function subirCometidos(req, res, url) {
+  const data = await leerCarga(req, res);
+  if (!data) return;
+  const r = validarCarga(data);
+  if (!r.ok) return json(res, 400, { error: 'El archivo tiene errores.', errores: r.errores, advertencias: r.advertencias });
+
+  const nombre = (url.searchParams.get('nombre') || 'archivo.xlsx').normalize('NFKC')
+    .replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 200);
+  let ejecucionId;
+  const client = await pool.connect();
+  try {
+    // Lock + chequeo en la misma transaccion: dos cargas simultaneas no pasan las dos.
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(4201)');
+    const enCurso = await client.query(
+      `SELECT id FROM ejecuciones WHERE estado = 'en_proceso' AND creada > now() - $1::interval LIMIT 1`,
+      [CARGA_COLGADA]
+    );
+    if (enCurso.rows[0]) {
+      await client.query('ROLLBACK');
+      return json(res, 409, { error: 'Ya hay una automatización en curso. Espera a que termine.', ejecucionId: enCurso.rows[0].id });
+    }
+    const { rows } = await client.query('INSERT INTO ejecuciones (archivo) VALUES ($1) RETURNING id', [nombre]);
+    await client.query('COMMIT');
     ejecucionId = rows[0].id;
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error('No se pudo crear la ejecucion:', err.message);
-    req.resume();
     return json(res, 503, { error: 'Base de datos no disponible.' });
+  } finally {
+    client.release();
   }
 
-  const destino = new URL(N8N_WEBHOOK_URL);
-  destino.searchParams.set('ejecucion', ejecucionId);
-
   const falla = async (mensaje, err) => {
-    console.error(`Reenvio a n8n fallo (ejecucion ${ejecucionId}):`, err ? err.message : mensaje);
+    console.error(`Envio a n8n fallo (ejecucion ${ejecucionId}):`, err ? err.message : mensaje);
     await pool.query("UPDATE ejecuciones SET estado = 'error', terminada = now(), error = $2 WHERE id = $1", [ejecucionId, mensaje]).catch(() => {});
     if (!res.headersSent) json(res, 502, { error: 'No se pudo iniciar la automatización en n8n.', ejecucionId });
   };
 
+  const cuerpo = JSON.stringify({ ejecucion: ejecucionId, filas: r.filas });
   const proxyReq = http.request(
-    destino,
-    { method: 'POST', headers: { 'Content-Type': req.headers['content-type'], 'Content-Length': largo }, timeout: 15000 },
+    N8N_WEBHOOK_URL,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(cuerpo) }, timeout: 15000 },
     (proxyRes) => {
       proxyRes.resume();
       if (proxyRes.statusCode >= 200 && proxyRes.statusCode < 300) {
-        json(res, 202, { ejecucionId, estado: 'en_proceso' });
+        json(res, 202, { ejecucionId, estado: 'en_proceso', filas: r.filas.length, advertencias: r.advertencias });
       } else {
         falla(`n8n respondió ${proxyRes.statusCode} (¿workflow publicado y activo?)`);
       }
@@ -326,7 +376,7 @@ async function subirCometidos(req, res, url) {
   );
   proxyReq.on('timeout', () => proxyReq.destroy(new Error('timeout')));
   proxyReq.on('error', (err) => falla('No se pudo conectar con n8n.', err));
-  req.pipe(proxyReq);
+  proxyReq.end(cuerpo);
 }
 
 async function getEjecucion(res, id) {
@@ -390,24 +440,10 @@ async function guardarResultado(req, res, id) {
 const COLUMNAS_USUARIO = `u.id, u.rut, u.nombre, u.email, r.nombre AS rol, u.unidad, u.activo,
   coalesce(u.bloqueado_hasta > now(), false) AS bloqueado, u.ultimo_acceso, u.creado_en`;
 
-// RUT chileno: se guarda como "12345678-K" (sin puntos) y se valida el digito verificador.
-function normalizarRut(valor) {
-  const limpio = String(valor).replace(/[.\s-]/g, '').toUpperCase();
-  if (!/^\d{7,8}[\dK]$/.test(limpio)) return null;
-  const cuerpo = limpio.slice(0, -1);
-  let suma = 0, factor = 2;
-  for (let i = cuerpo.length - 1; i >= 0; i--) {
-    suma += Number(cuerpo[i]) * factor;
-    factor = factor === 7 ? 2 : factor + 1;
-  }
-  const dv = 11 - (suma % 11);
-  const esperado = dv === 11 ? '0' : dv === 10 ? 'K' : String(dv);
-  return limpio.slice(-1) === esperado ? `${cuerpo}-${esperado}` : null;
-}
-
 // Valida y normaliza los campos presentes en `data`. En creacion exige los obligatorios.
-// Devuelve { campos } o { error }.
-async function validarUsuario(data, creando) {
+// `actual` es el usuario guardado (al editar), para validar la clave contra su
+// nombre/correo/RUT aunque no vengan en el body. Devuelve { campos } o { error }.
+async function validarUsuario(data, creando, actual = {}) {
   const campos = {};
   if (creando || data.nombre !== undefined) {
     const nombre = String(data.nombre || '').trim();
@@ -419,9 +455,11 @@ async function validarUsuario(data, creando) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { error: 'El correo no tiene un formato válido.' };
     campos.email = email;
   }
-  if (data.rut !== undefined) {
-    if (data.rut === null || String(data.rut).trim() === '') campos.rut = null;
-    else if (!(campos.rut = normalizarRut(data.rut))) return { error: 'El RUT no es válido.' };
+  // Obligatorio al crear; al editar no se puede borrar (la columna admite NULL
+  // solo por el administrador inicial, que se crea desde el .env sin RUT).
+  if (creando || data.rut !== undefined) {
+    if (data.rut === null || data.rut === undefined || String(data.rut).trim() === '') return { error: 'El RUT es obligatorio.' };
+    if (!(campos.rut = normalizarRut(data.rut))) return { error: 'El RUT no es válido (revisa el dígito verificador).' };
   }
   if (data.unidad !== undefined) campos.unidad = String(data.unidad || '').trim().slice(0, 100) || null;
   if (data.activo !== undefined) campos.activo = Boolean(data.activo);
@@ -432,7 +470,10 @@ async function validarUsuario(data, creando) {
   }
   if (creando || (data.clave !== undefined && data.clave !== '')) {
     const clave = String(data.clave || '');
-    if (clave.length < 10 || clave.length > 72) return { error: 'La contraseña debe tener entre 10 y 72 caracteres.' };
+    const errorClave = validarClave(clave, {
+      nombre: campos.nombre ?? actual.nombre, email: campos.email ?? actual.email, rut: campos.rut ?? actual.rut,
+    });
+    if (errorClave) return { error: errorClave };
     campos.password_hash = await auth.hashClave(clave);
   }
   return { campos };
@@ -485,14 +526,15 @@ async function crearUsuario(req, res) {
 async function actualizarUsuario(req, res, sesion, id) {
   let data;
   try { data = await leerJson(req, 16 * 1024); } catch { return json(res, 400, { error: 'Solicitud inválida.' }); }
-  if (!(await obtenerUsuario(id))) return json(res, 404, { error: 'Usuario no encontrado.' });
+  const actual = await obtenerUsuario(id);
+  if (!actual) return json(res, 404, { error: 'Usuario no encontrado.' });
 
   // Evita que el administrador se deje a si mismo sin acceso.
   if (id === sesion.id && (data.activo === false || (data.rol !== undefined && data.rol !== 'Administrador'))) {
     return json(res, 400, { error: 'No puedes desactivarte ni quitarte el rol de Administrador.' });
   }
 
-  const { campos, error } = await validarUsuario(data, false);
+  const { campos, error } = await validarUsuario(data, false, actual);
   if (error) return json(res, 400, { error });
   if (data.desbloquear) { campos.intentos_fallidos = 0; campos.bloqueado_hasta = null; }
 
@@ -527,7 +569,14 @@ const publico = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/chat' && req.method === 'POST') return proxyChat(req, res);
-    if (url.pathname === '/api/subir-cometidos' && req.method === 'POST') return await subirCometidos(req, res, url);
+    const esCarga = url.pathname === '/api/subir-cometidos' || url.pathname === '/api/cometidos/validar';
+    if (esCarga && req.method === 'POST') {
+      if (!auth.tieneRol(sesion, ...ROLES_CARGA)) {
+        req.resume();
+        return json(res, 403, { error: 'Tu rol no permite subir cometidos.' });
+      }
+      return url.pathname === '/api/subir-cometidos' ? await subirCometidos(req, res, url) : await validarCometidos(req, res);
+    }
     if (url.pathname === '/api/kpis' && req.method === 'GET') return await getKpis(res, url);
 
     const ej = url.pathname.match(/^\/api\/ejecuciones\/(\d+)$/);

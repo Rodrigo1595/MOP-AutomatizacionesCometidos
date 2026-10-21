@@ -71,6 +71,35 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service.name }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}-${{ matrix.arch }}
 
+  # Corre en todo PR (es barato): la plantilla publicada no puede traer macros,
+  # formulas, vinculos externos, rutas locales ni RUT reales, debe corresponder
+  # al catalogo, y la validacion de la carga de cometidos debe pasar sus pruebas.
+  plantilla-y-validacion:
+    name: plantilla segura + validacion de carga
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verificar plantilla publicada
+        run: python scripts/plantilla/verificar_xlsx.py frontend/plantillas/*.xlsx
+
+      - name: Plantilla al dia con backend/data/catalogos.json
+        run: |
+          pip install -r scripts/plantilla/requirements.txt
+          python scripts/plantilla/generar_plantilla.py --comparar
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Pruebas del backend (node --test)
+        working-directory: backend
+        run: npm test
+
   compose-validate:
     name: validar docker-compose.yml
     runs-on: ubuntu-24.04-arm
