@@ -1,6 +1,6 @@
 # Backend (EP-04 acotado)
 
-Node 20 puro + `pg` + `bcryptjs`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
+Node 24 puro + `pg` + `bcryptjs`, sin framework: [`server.js`](server.js) y [`auth.js`](auth.js).
 **Autenticación**: usuarios y roles en PostgreSQL, claves con bcryptjs y token JWT HS256 (ver [Autenticación](#autenticación)).
 
 ## Qué hace
