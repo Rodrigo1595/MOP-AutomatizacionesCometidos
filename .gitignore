@@ -154,4 +154,5 @@ vite.config.ts.timestamp-*
 
 **/ssh/
 
-.claude
+# Respaldo que deja .claude/skills/anti-slop/scripts/clean_slop.py --save
+*.backup
