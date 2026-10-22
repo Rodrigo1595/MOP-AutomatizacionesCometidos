@@ -103,3 +103,23 @@ ssh deploy@<ORACLE_HOST>
 ```
 
 Confirmar que las tablas y datos esperados aparecen después de restaurar.
+
+## 10. Alerta si el backup no llega a R2
+
+Si `rclone` falla los 3 intentos o el cron no corre, el error solo queda en `~/mop-cometidos/backup.log` y nadie se entera. El workflow [`.github/workflows/backup-check.yml`](../.github/workflows/backup-check.yml) revisa el bucket todos los días a las **06:17 UTC** (3 h después del backup) y **falla** si el backup más nuevo tiene más de **26 h** o pesa menos de **10 KB**. GitHub manda un correo por cada workflow fallido. En un workflow programado, el aviso le llega a quien editó por última vez la línea `cron` del archivo. Gasta ~1 min de Actions al día (~30 min al mes).
+
+No se usa un servicio externo de monitoreo (healthchecks.io y similares) para no agregar terceros que el cliente no haya autorizado.
+
+**Configuración (una vez):**
+
+1. **Token de solo lectura en R2** (no reutilizar el de `rclone`, que escribe): R2 → `Manage API tokens` → `Create API token` → permiso **Object Read only**, limitado al bucket `mop-cometidos-backup`. Guardar el *Access Key ID* y el *Secret Access Key*.
+2. **Secrets en GitHub** (`Settings → Secrets and variables → Actions → New repository secret`):
+   - `R2_ACCOUNT_ID`: el ID de la cuenta, el que aparece en el endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
+   - `R2_LECTURA_ACCESS_KEY_ID`
+   - `R2_LECTURA_SECRET_ACCESS_KEY`
+3. **Probarlo**: `Actions → Revisar backup en R2 → Run workflow`. Debe terminar en verde y mostrar en el resumen el backup más nuevo, su tamaño y su antigüedad.
+4. **Correo**: revisar en `github.com/settings/notifications` → *Actions* que esté activado *Notify me only for failed workflows* por correo.
+
+**Si llega la alerta:** entrar al servidor y revisar `tail -50 ~/mop-cometidos/backup.log`; correr el backup a mano (paso 8) y volver a lanzar el workflow. Si el error es `HTTP 401/403` al listar, venció o se revocó el token de lectura (paso 1).
+
+**Ajustes:** `MAX_HORAS` y `MIN_BYTES` están al inicio del job. Si cambia la hora del cron del backup, mover también la del workflow.

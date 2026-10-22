@@ -1,0 +1,77 @@
+name: Revisar backup en R2
+
+# Alerta si el backup diario no llego a R2. El cron del servidor sube un
+# pg_dump a las 03:00 UTC (scripts/backup-postgres.sh); si rclone falla los 3
+# intentos o el cron no corre, solo queda en backup.log y nadie se entera.
+# Este job lee el bucket y falla si el backup mas nuevo es viejo o muy chico:
+# GitHub manda un correo por el workflow fallido (a quien edito por ultima vez
+# la linea `cron` de este archivo). Costo: ~1 min de Actions al dia.
+# Ver docs/backups.md#10-alerta-si-el-backup-no-llega-a-r2.
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 06:17 UTC (03:17 Chile), 3 h despues del backup; minuto impar para evitar la cola de la hora en punto
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  revisar:
+    name: backup reciente en R2
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    env:
+      BUCKET: mop-cometidos-backup
+      MAX_HORAS: "26" # un dia + margen; si fallo el de hoy, el mas nuevo tiene ~27 h
+      MIN_BYTES: "10000" # hoy pesan ~17 KB; uno vacio o cortado pesa mucho menos
+    steps:
+      - name: Listar el bucket (S3 ListObjectsV2 firmado con curl)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_KEY_ID: ${{ secrets.R2_LECTURA_ACCESS_KEY_ID }}
+          R2_SECRET: ${{ secrets.R2_LECTURA_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_KEY_ID" ] || [ -z "$R2_SECRET" ]; then
+            echo "::error::Faltan los secrets R2_ACCOUNT_ID / R2_LECTURA_ACCESS_KEY_ID / R2_LECTURA_SECRET_ACCESS_KEY (ver docs/backups.md#10)"
+            exit 1
+          fi
+          codigo=$(curl -sS -o listado.xml -w "%{http_code}" --max-time 30 --retry 3 \
+            --aws-sigv4 "aws:amz:auto:s3" --user "${R2_KEY_ID}:${R2_SECRET}" \
+            "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${BUCKET}?list-type=2&prefix=cometidos-")
+          if [ "$codigo" != "200" ]; then
+            echo "::error::R2 respondio HTTP $codigo al listar el bucket (token vencido o sin permiso de lectura?)"
+            cat listado.xml
+            exit 1
+          fi
+
+      - name: Revisar el backup mas nuevo
+        shell: python
+        run: |
+          import os, sys, datetime as dt, xml.etree.ElementTree as ET
+
+          ns = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
+          objetos = [
+              (o.find("s3:LastModified", ns).text, o.find("s3:Key", ns).text, int(o.find("s3:Size", ns).text))
+              for o in ET.parse("listado.xml").getroot().findall("s3:Contents", ns)
+          ]
+          resumen = open(os.environ["GITHUB_STEP_SUMMARY"], "a")
+          if not objetos:
+              print("::error::No hay ningun backup cometidos-*.sql.gz en el bucket")
+              sys.exit(1)
+
+          fecha, clave, tamano = max(objetos)
+          edad = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(fecha.replace("Z", "+00:00"))
+          horas = edad.total_seconds() / 3600
+          linea = f"`{clave}`: {tamano:,} bytes, hace {horas:.1f} h ({len(objetos)} backups en el bucket)"
+          print(linea)
+          resumen.write(f"### Backup mas nuevo en R2\n\n{linea}\n")
+
+          errores = []
+          if horas > float(os.environ["MAX_HORAS"]):
+              errores.append(f"el backup mas nuevo tiene {horas:.1f} h (maximo {os.environ['MAX_HORAS']} h): el de hoy no llego")
+          if tamano < int(os.environ["MIN_BYTES"]):
+              errores.append(f"el backup mas nuevo pesa {tamano} bytes (minimo {os.environ['MIN_BYTES']}): dump vacio o cortado")
+          for e in errores:
+              print(f"::error::{e}. Revisar ~/mop-cometidos/backup.log en el servidor.")
+              resumen.write(f"\n**Error:** {e}\n")
+          sys.exit(1 if errores else 0)
