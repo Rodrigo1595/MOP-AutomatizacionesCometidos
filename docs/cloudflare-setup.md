@@ -74,20 +74,20 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
 `Security > Security rules` (Cloudflare renombró "WAF" a esto en el dashboard nuevo):
 - Pestaña `Managed rules` → activar el **Cloudflare Free Managed Ruleset**.
 - `Rate limiting rules > Create rule` — regla `login-brute-force`:
-  - Cuando: URI Path `contains` `/auth` y Hostname `equals` `api.simple-cometidos-mop.cl`
+  - Cuando: URI Path `equals` `/api/login` (antes era `contains /auth`, ruta que ya no existe)
   - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)
   - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
-  - Verificado (2026-10-22): bloquea `POST /api/login` con `error code: 1015` (429) al 6.º intento en 10 s. El login
-    ya no está bajo `/auth`; si la regla sigue filtrando por `/auth`, ajustarla a `/api/login`.
-- `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**aplicada** 2026-10-22; ese día un
-  `POST /webhook/...` todavía respondía `Cf-Mitigated: challenge`, señal de que el challenge corre antes: revisar el orden):
+  - Verificado (2026-10-22): bloquea con `error code: 1015` (429) al 6.º intento en 10 s.
+- `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**aplicada y verificada** 2026-10-22):
   - Expresión: `(http.host eq "n8n.simple-cometidos-mop.cl" and starts_with(http.request.uri.path, "/webhook"))`
   - Escribirla en el editor de texto (**Edit expression**), no en "Use expression builder": el constructor visual no
     soporta `starts_with()` y ofrece descartar la expresión ("Discard changes" → elegir **Cancel**). Ojo con el `)` final.
-  - Acción: **Block**. Ordenarla **antes** de `n8n-managed-challenge`.
+  - Acción: **Block**. Execution order: **First** (antes de `n8n-managed-challenge`). Si queda después, nunca se
+    evalúa: el challenge responde primero y la regla marca 0 eventos (pasó el 2026-10-22).
   - Por qué: el backend llama a n8n por la red interna (`vpn-connector:5678`), así que nadie de afuera necesita los
     webhooks; sin esta regla, cualquiera que pase el challenge puede lanzar el RPA sin login ni validación.
-  - Verificar: `curl -s -o /dev/null -w "%{http_code}" -X POST https://n8n.simple-cometidos-mop.cl/webhook/subir-cometidos` → `403`.
+  - Verificar: `curl -s -X POST https://n8n.simple-cometidos-mop.cl/webhook/subir-cometidos | grep -o "you have been blocked"`.
+    Solo mirar el `403` no basta: el challenge también responde 403 (con el header `cf-mitigated: challenge`).
 
 ## 9. Protección de n8n y del monitor: Managed Challenge (no Cloudflare Access)
 
