@@ -1,5 +1,8 @@
-# Node 24 LTS (soporte hasta 2028-04-30). Node 20 dejo de tener parches el 2026-04-30.
-FROM node:24-alpine
+# Node 24 LTS (soporte hasta 2028-04-30), version fija: con la etiqueta flotante
+# "24-alpine" la version real dependia del dia del build y el deploy selectivo
+# no reconstruye por parches de la base. Subir aqui y en Dockerfile.n8n/chatbot.
+# 24.22.1: CVEs de octubre 2026 (Brotli RCE, verificacion de hostname TLS).
+FROM node:24.22.1-alpine
 
 WORKDIR /app
 # Sin telemetria ni aviso de version del CLI de Prisma.

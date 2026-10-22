@@ -55,7 +55,7 @@ Carpeta: [`chatbot/`](../chatbot/) — hoy es un Dockerfile base (Ollama + `entr
 
 Carpeta: [`backend/`](../backend/) — hoy es un backend mínimo (Node puro + Prisma sobre `pg`, sin framework) con PostgreSQL, proxy hacia n8n, KPIs y consulta de cometidos (ver [`backend/README.md`](../backend/README.md)); **aún sin autenticación ni usuarios en BD**, que es lo que falta de EP-04. Puedes crecer sobre esa base o reemplazarla; el `Dockerfile` y el `docker-compose.yml` ya están armados para lo que sea que pongas ahí, mientras:
 - Siga escuchando en el puerto `3000` (o cambia `EXPOSE`/el mapeo de puerto en `docker-compose.yml` si necesitas otro, avisa para que lo actualice también en `scripts/cloudflared-config.example.yml` y el Tunnel).
-- El `Dockerfile` siga siendo `node:24-alpine` (o compatible arm64/amd64 — evita imágenes con binarios nativos sin verificar soporte arm64 antes de depender de ellos).
+- El `Dockerfile` siga en `node:24.x.y-alpine` con versión fija (hoy `24.22.1`; o compatible arm64/amd64 — evita imágenes con binarios nativos sin verificar soporte arm64 antes de depender de ellos).
 
 Conexión a Postgres: el contenedor `postgres` está en la misma red Docker, alcanzable en `postgres:5432` desde el backend (variable `DB_HOST=postgres` ya seteada en `docker-compose.yml`). Las credenciales (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) vienen de tu `.env` local.
 

@@ -1,7 +1,8 @@
 # Si agregas un COPY de un archivo nuevo, agregalo tambien en .github/filters.yml
 # (si no, un cambio en ese archivo no dispara build ni deploy de esta imagen).
-# Node 24 LTS (soporte hasta 2028-04-30): n8n >= 2.40 lo exige.
-FROM node:24-alpine
+# Node 24 LTS (soporte hasta 2028-04-30): n8n >= 2.40 lo exige. Version fija,
+# igual que backend/Dockerfile (24.22.1: CVEs de Node de octubre 2026).
+FROM node:24.22.1-alpine
 
 RUN apk add --no-cache \
     tesseract-ocr \
