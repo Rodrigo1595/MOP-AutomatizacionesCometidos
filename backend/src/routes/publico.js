@@ -34,13 +34,20 @@ const RUTAS_CON_SESION = [
   { metodo: 'GET', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.listar) },
   { metodo: 'POST', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.crear) },
   { metodo: 'PUT', ruta: /^\/api\/usuarios\/(\d+)$/, handler: soloAdmin(usuariosCtrl.actualizar) },
-  // Cualquier otro metodo sobre usuarios/roles: 403 si no es admin; si lo es, cae a la respuesta por defecto.
-  { ruta: /^\/api\/(usuarios(\/\d+)?|roles)$/, handler: soloAdmin(porDefecto) },
+  // Cualquier otro metodo sobre usuarios/roles: 403 si no es admin, 405 si lo es.
+  { ruta: /^\/api\/(usuarios(\/\d+)?|roles)$/, handler: soloAdmin(metodoNoPermitido) },
 ];
 
-function porDefecto(req, res) {
-  res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Backend MOP Cometidos');
+function metodoNoPermitido(req, res) {
+  req.resume();
+  json(res, 405, { error: 'Método no permitido.' });
+}
+
+// Antes respondia 200 "Backend MOP Cometidos" a cualquier ruta: un escaner veia
+// existir todo (p. ej. /.well-known/security.txt). Mismo criterio que interno.js.
+function noEncontrado(req, res) {
+  req.resume();
+  json(res, 404, { error: 'Ruta no encontrada.' });
 }
 
 async function manejar(req, res) {
@@ -57,7 +64,7 @@ async function manejar(req, res) {
       return json(res, 401, { error: 'Sesión inválida o expirada. Vuelve a iniciar sesión.' });
     }
     if (await despachar(RUTAS_CON_SESION, req, res, { url, sesion })) return;
-    porDefecto(req, res);
+    noEncontrado(req, res);
   } catch (err) {
     console.error(`Error en ${req.method} ${url.pathname}:`, err);
     if (!res.headersSent) json(res, 500, { error: 'Error interno del servidor.' });

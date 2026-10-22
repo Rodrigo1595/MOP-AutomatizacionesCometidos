@@ -1,0 +1,68 @@
+// Pruebas del router publico (node:test, sin BD): rutas inexistentes -> 404,
+// metodo no permitido -> 405, sin sesion -> 401, sin rol -> 403.
+// Los controladores y auth.service se reemplazan por stubs antes de cargar el
+// router, para no tocar Prisma ni PostgreSQL.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const path = require('node:path');
+
+const SESIONES = { 'token-admin': { id: 1, rol: 'Administrador' }, 'token-consulta': { id: 2, rol: 'Consulta' } };
+
+function stub(rel, exportsObj) {
+  const archivo = require.resolve(path.join('..', 'src', rel));
+  require.cache[archivo] = { id: archivo, filename: archivo, loaded: true, exports: exportsObj };
+}
+const ok = (nombre) => (req, res) => { req.resume(); res.writeHead(200); res.end(nombre); };
+
+stub('services/auth.service', {
+  sesionDeRequest: async (req) => SESIONES[(req.headers.authorization || '').replace('Bearer ', '')] || null,
+  tieneRol: (sesion, ...roles) => Boolean(sesion) && roles.includes(sesion.rol),
+});
+stub('controllers/auth.controller', { login: ok('login') });
+stub('controllers/chat.controller', { proxyChat: ok('chat') });
+stub('controllers/cometidos.controller', { subir: ok('subir'), validar: ok('validar') });
+stub('controllers/ejecuciones.controller', { obtener: ok('ejecucion') });
+stub('controllers/kpis.controller', { obtener: ok('kpis') });
+stub('controllers/usuarios.controller', { listarRoles: ok('roles'), listar: ok('usuarios'), crear: ok('crear'), actualizar: ok('actualizar') });
+
+const { manejar } = require('../src/routes/publico');
+
+let servidor;
+let base;
+before(async () => {
+  servidor = http.createServer(manejar);
+  await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${servidor.address().port}`;
+});
+after(() => servidor.close());
+
+const pedir = (metodo, ruta, token) =>
+  fetch(base + ruta, { method: metodo, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('rutas inexistentes fuera de /api responden 404 JSON', async () => {
+  for (const ruta of ['/', '/.well-known/security.txt', '/no-existe']) {
+    const r = await pedir('GET', ruta);
+    assert.equal(r.status, 404, ruta);
+    assert.deepEqual(await r.json(), { error: 'Ruta no encontrada.' });
+  }
+});
+
+test('ruta inexistente bajo /api: 401 sin sesion, 404 con sesion', async () => {
+  assert.equal((await pedir('GET', '/api/no-existe')).status, 401);
+  assert.equal((await pedir('GET', '/api/no-existe', 'token-consulta')).status, 404);
+});
+
+test('/health y las rutas conocidas siguen respondiendo', async () => {
+  assert.equal((await pedir('GET', '/health')).status, 200);
+  assert.equal(await (await pedir('POST', '/api/login')).text(), 'login');
+  assert.equal(await (await pedir('GET', '/api/kpis', 'token-consulta')).text(), 'kpis');
+});
+
+test('metodo no permitido sobre usuarios/roles: 403 sin rol admin, 405 con admin', async () => {
+  assert.equal((await pedir('DELETE', '/api/usuarios/5', 'token-consulta')).status, 403);
+  const r = await pedir('DELETE', '/api/usuarios/5', 'token-admin');
+  assert.equal(r.status, 405);
+  assert.deepEqual(await r.json(), { error: 'Método no permitido.' });
+  assert.equal((await pedir('POST', '/api/roles', 'token-admin')).status, 405);
+});
