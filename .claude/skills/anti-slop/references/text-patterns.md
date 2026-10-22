@@ -1,202 +1,82 @@
 ---
 name: text-patterns
-description: Reference guide for detecting AI slop patterns in natural language text including overused phrases, buzzwords, and meta-commentary. Use as reference when reviewing text content for quality.
+description: Catálogo de relleno típico de texto generado por IA en español (frases de relleno, metacomentario, rodeos, jerga, fórmulas de estructura) con cómo corregirlo. Referencia para revisar documentación, PRs, informes y mensajes.
 ---
 
-# Text Slop Patterns
+# Relleno en textos en español
 
-This reference documents common "AI slop" patterns in natural language writing that should be avoided or cleaned up.
+Las reglas que el detector aplica están en `scripts/patrones.py` (la fuente de verdad). Esta guía explica cada categoría, agrega lo que un script no puede detectar y dice cómo corregirlo.
 
-## Table of Contents
-- Overused Transition Phrases
-- Generic Hedge Language
-- Unnecessary Meta-Commentary
-- Corporate Buzzword Clusters
-- Redundant Qualifiers
-- Empty Intensifiers
-- Filler Constructions
-- Detection Patterns
+## Lo que detecta `detect_slop.py`
 
-## Overused Transition Phrases
+### Frases de relleno
+Anuncian que viene algo importante en vez de decirlo. Casi siempre se borran sin perder nada.
 
-These phrases appear disproportionately in AI-generated text and signal low-quality content:
+| Relleno | Corrección |
+|---|---|
+| "Cabe destacar que el backup corre a las 3" | "El backup corre a las 3" |
+| "Es importante tener en cuenta que…" | Decir lo importante |
+| "Vale la pena mencionar que…" | Borrar |
+| "En el mundo actual, los datos…" | "Los datos…" |
+| "juega un papel fundamental" | Decir qué hace: "valida el RUT antes de guardar" |
+| "sin lugar a dudas", "no cabe duda de que" | Borrar, o dar la evidencia |
+| "sumergirnos en", "navegar las complejidades" | "revisar", "resolver" |
 
-### High-Risk Phrases (Nearly Always Slop)
-- "delve into"
-- "dive deep into"
-- "unpack"
-- "navigate the complexities"
-- "in the ever-evolving landscape"
-- "in today's fast-paced world"
-- "in today's digital age"
-- "at the end of the day"
-- "it's important to note that"
-- "it's worth noting that"
-- "in conclusion" (in contexts where it's obvious)
+### Metacomentario
+El texto habla de sí mismo: "En este documento veremos…", "A continuación se presenta…", "Como vimos anteriormente…", "Antes de continuar…". Se reescribe empezando directo por el contenido. Un título ya dice de qué trata la sección.
 
-### Medium-Risk Phrases (Often Slop in Certain Contexts)
-- "however, it is important to"
-- "furthermore"
-- "moreover"
-- "in essence"
-- "essentially"
-- "fundamentally"
-- "ultimately"
-- "that being said"
+### Conectores y muletillas
+"En esencia", "básicamente", "en definitiva", "dicho esto", "es por ello que", "asimismo", "por otro lado". Sueltos son normales; el problema es que aparezcan en casi todos los párrafos. Si se borran y la idea se entiende igual, sobraban.
 
-## Generic Hedge Language
+### Rodeos
+"Podría potencialmente", "pareciera que", "en cierta medida", "se podría decir que", "de alguna manera". Si hay incertidumbre real, se dice cuál: "no lo probamos con más de 3 filas" en vez de "podría potencialmente no escalar".
 
-Excessive hedging that adds no value:
+### Jerga corporativa y anglicismos
+"Sinergia", "holístico", "disruptivo", "de vanguardia", "solución integral", "valor agregado", "empoderar", "llevar al siguiente nivel", "wirear", "approach", "insights". Se reemplazan por lo concreto: qué hace, para quién, con qué número.
 
-- "may or may not"
-- "could potentially"
-- "might possibly"
-- "it appears that"
-- "it seems that"
-- "one could argue"
-- "some might say"
-- "to a certain extent"
-- "in some cases"
-- "generally speaking"
+Los términos técnicos no son jerga: "deploy", "commit", "pull request", "endpoint" son el vocabulario del equipo.
 
-**Better approach:** Be direct. If uncertain, state the uncertainty concretely.
+### Frases largas
+| Larga | Corta |
+|---|---|
+| "a fin de" / "con el fin de" + infinitivo | "para" |
+| "debido a que", "debido al hecho de que" | "porque" |
+| "en la actualidad" | "hoy" |
+| "tiene la capacidad de", "es capaz de" | "puede" |
+| "llevar a cabo" | "hacer" |
+| "tomar una decisión" | "decidir" |
+| "con anterioridad a" / "con posterioridad a" | "antes de" / "después de" |
+| "en caso de que" + subjuntivo | "si" + indicativo (*a mano*: "en caso de que falle" → "si falla") |
 
-## Unnecessary Meta-Commentary
+"A fin de mes" no es "para": el detector solo marca "a fin de" seguido de un infinitivo o de "que".
 
-Self-referential statements that add no information:
+### Redundancias e intensificadores
+"Subir arriba", "volver a repetir", "resultado final", "lapso de tiempo", "absolutamente esencial", "muy único", "realmente importante". Los intensificadores ("sumamente", "increíblemente", "literalmente") rara vez agregan algo que un dato no diga mejor.
 
-- "In this article, I will discuss..."
-- "As we explore..."
-- "Let's take a closer look..."
-- "Now that we've covered..."
-- "Before we proceed..."
-- "It's crucial to understand..."
-- "We must consider..."
+### Estructura
+- **Párrafos que empiezan con conector**: si más de un tercio arranca con "Además,", "Asimismo,", "Sin embargo,", "Por lo tanto,", cada párrafo depende del anterior en vez de tener su idea.
+- **Rayas (—) en exceso**: una incisa por párrafo está bien; muchas seguidas cansan y son una marca típica de texto generado. Usar punto o paréntesis.
+- **"No solo X, sino Y" repetido**: una vez es énfasis; varias es fórmula.
 
-**Better approach:** Just say the thing. Skip the stage directions.
+## Lo que el script no detecta (revisar a mano)
 
-## Corporate Buzzword Clusters
+- **Tríadas automáticas**: todo en grupos de tres ("rápido, seguro y escalable") aunque haya dos cosas o cuatro.
+- **Pregunta retórica + respuesta**: "¿El resultado? Un sistema más robusto."
+- **Cierre que repite el inicio**: "En resumen, …" que vuelve a decir lo mismo sin agregar nada.
+- **Negritas por todos lados**: si todo está destacado, nada lo está. Destacar lo que el lector no puede pasar por alto (un riesgo, un "no hacer").
+- **Títulos con dos puntos** ("Backups: la clave de la continuidad") y emojis decorativos en documentación técnica.
+- **Afirmaciones sin dato**: "mejora significativamente el rendimiento" sin decir cuánto ni contra qué.
+- **Voz pasiva y sujetos difusos**: "se realizó la validación" → "el backend valida el RUT".
+- **Explicar lo obvio al público equivocado**: un README para el equipo no necesita definir qué es Docker.
 
-Excessive business jargon that obscures meaning:
+## Cómo corregir
 
-### Meaningless Modifiers
-- "synergistic"
-- "holistic approach"
-- "paradigm shift"
-- "game-changer"
-- "revolutionary"
-- "cutting-edge" (when not literally about edges)
-- "next-generation"
-- "world-class"
-- "best-in-class"
-- "leverage" (when "use" would work)
-- "utilize" (when "use" would work)
+1. **Ir al grano**: la primera frase dice lo más importante. Sin preámbulo.
+2. **Concreto antes que abstracto**: nombres de archivos, comandos, números, fechas. "El backup de hoy pesa 17 KB" en vez de "el backup tiene un tamaño adecuado".
+3. **Una idea por frase**: si una oración tiene tres paréntesis anidados, son tres oraciones.
+4. **Verbos precisos**: "valida", "rechaza", "reintenta" en vez de "gestiona", "maneja", "procesa".
+5. **Releer en voz alta**: si suena a folleto, sobra algo.
 
-### Vague Action Phrases
-- "drive innovation"
-- "unlock potential"
-- "empower users"
-- "enable success"
-- "foster growth"
-- "facilitate collaboration"
-- "optimize outcomes"
-- "maximize value"
+## El contexto manda
 
-## Redundant Qualifiers
-
-Phrases that repeat themselves:
-
-- "completely finish"
-- "absolutely essential"
-- "totally unique"
-- "very unique"
-- "really important"
-- "quite significant"
-- "past history"
-- "future plans"
-- "end result"
-- "final outcome"
-
-## Empty Intensifiers
-
-Words that try to add emphasis but fail:
-
-- Overuse of "very"
-- Overuse of "really"
-- Overuse of "extremely"
-- Overuse of "incredibly"
-- "quite literally"
-- "actually" (when not contrasting)
-
-## Filler Constructions
-
-### Wordy Phrases with Simple Alternatives
-| Wordy | Simple |
-|-------|--------|
-| "in order to" | "to" |
-| "due to the fact that" | "because" |
-| "at this point in time" | "now" |
-| "for the purpose of" | "for" |
-| "has the ability to" | "can" |
-| "is able to" | "can" |
-| "in spite of the fact that" | "although" |
-| "take into consideration" | "consider" |
-| "make a decision" | "decide" |
-| "conduct an investigation" | "investigate" |
-
-### Existential Constructions
-- "There are many people who..." → "Many people..."
-- "It is important to..." → Just state the important thing
-- "There exists a need for..." → "We need..."
-
-## Detection Patterns
-
-### Sentence-Level Red Flags
-1. Sentences starting with "It is important to note that"
-2. Sentences with 3+ hedge words ("might possibly perhaps")
-3. Sentences with both "navigate" and "landscape/complexity"
-4. Opening sentences that describe what the text will do instead of doing it
-
-### Paragraph-Level Red Flags
-1. Opening paragraphs that are pure meta-commentary
-2. Paragraphs that restate the title in different words
-3. Closing paragraphs that say "in conclusion" then summarize without adding insight
-4. Every paragraph starting with a transition word
-
-### Document-Level Red Flags
-1. High density of buzzwords (>5% of unique words)
-2. Excessive passive voice (>30% of sentences)
-3. High Flesch-Kincaid grade level without justification
-4. Generic structure: intro meta-commentary, list of points, conclusion meta-commentary
-
-## Cleanup Strategies
-
-### Immediate Cuts
-Remove entirely:
-- Meta-commentary about what you will discuss
-- Obvious transitions between clearly connected ideas
-- Redundant qualifiers
-- Empty intensifiers
-
-### Rewrites
-- Turn passive voice to active
-- Replace buzzwords with specific terms
-- Replace hedge clusters with one precise statement
-- Replace wordy constructions with simple alternatives
-
-### Structural Improvements
-- Lead with the actual point, not a preamble
-- Use concrete examples instead of abstract statements
-- Break up walls of uniform paragraph structure
-- Vary sentence length and structure
-
-## Context Matters
-
-Not all these patterns are always slop. Consider:
-
-- **Audience**: Academic writing may need more hedging than blog posts
-- **Purpose**: Legal documents need precision; marketing needs energy
-- **Length**: Longer pieces need more transitions than short ones
-- **Domain**: Technical writing has different norms than creative writing
-
-The key is *overuse* and *unconscious repetition*, not the existence of these patterns.
+No todo lo que el detector marca es un error. "Asimismo" en un informe formal para Duoc está bien; "en caso de que" en una política de seguridad puede ser la redacción correcta. El problema es la **repetición automática**, no que la frase exista. Ante la duda, preguntarse: ¿qué pierde el lector si borro esto?

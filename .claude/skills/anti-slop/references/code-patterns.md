@@ -1,352 +1,116 @@
 ---
 name: code-patterns
-description: Reference guide for detecting AI slop patterns in code including generic variable names, obvious comments, and unnecessary abstractions. Use as reference when reviewing code quality.
+description: Patrones de código genérico generado por IA (nombres vacíos, comentarios obvios, abstracciones de sobra, manejo de errores vacío) con ejemplos y convenciones de este repo (Node CommonJS, Python, Dockerfiles, GitHub Actions). Referencia para revisar código y PRs.
 ---
 
-# Code Slop Patterns
+# Relleno en código
 
-This reference documents common "AI slop" patterns in code that indicate low-quality, AI-generated content that should be cleaned up.
+No hay script para código: se revisa a mano. Las convenciones del repo mandan sobre cualquier regla general. Antes de cambiar algo, mirar cómo está escrito el código de alrededor.
 
-## Table of Contents
-- Naming Antipatterns
-- Comment Antipatterns
-- Structure Antipatterns
-- Implementation Antipatterns
-- Documentation Antipatterns
+## Convenciones de este repo
 
-## Naming Antipatterns
+- **Nombres en español** y del dominio: `cometido`, `ejecucion`, `soloRoles`, `validarCarga`, `RUT_EJEMPLO`. No `data`, `result`, `item`, `handler2`.
+- **Comentarios en español sin tildes** en el código (`// Version fija`, `# Solo usa la libreria estandar`). La documentación (`.md`) sí lleva tildes.
+- **Comentarios que explican el porqué**, a menudo con fecha o con el incidente que los motivó: `# 2026-10-21: Launchpad caido dejo la imagen sin poder construirse`.
+- **Sin dependencias de más**: Node puro sin framework en el backend, Python solo con la librería estándar en `scripts/`.
 
-### Overly Generic Names
-**Bad:** `data`, `result`, `temp`, `value`, `item`, `thing`, `obj`, `info`
+## Nombres
 
-These names appear frequently in AI-generated code and provide no semantic meaning.
+**Genéricos** (no dicen nada): `data`, `result`, `res2`, `temp`, `info`, `obj`, `item`, `valor`, `datos`, `manejar()`, `procesarDatos()`, `gestionarUsuarios()`.
 
-**Better:** Name things after what they represent:
-- `userData` → `currentUser`, `userProfile`, `activeSession`
-- `result` → `parsedDocument`, `sortedItems`, `validationError`
-- `temp` → `formattedDate`, `normalizedInput`, `previousValue`
+```js
+// Mal
+const data = await prisma.cometido.findMany();
+const result = data.filter((x) => x.excepcion);
 
-### Unnecessarily Verbose Names
-**Bad:** `getUserDataFromDatabaseByUserIdAndReturnResult()`, `calculateTotalSumOfAllItemPricesInCart()`
-
-**Better:** `getUser(userId)`, `calculateCartTotal()`
-
-The function signature and context provide enough information.
-
-### Generic Placeholder Patterns
-Watch for repeated use of:
-- `foo`, `bar`, `baz` in production code
-- `test1`, `test2`, `test3` as function names
-- `MyClass`, `MyFunction`, `MyVariable` prefixes
-- `Helper`, `Manager`, `Handler` suffixes without specificity
-
-## Comment Antipatterns
-
-### Obvious Comments
-Comments that restate what the code clearly does:
-
-```python
-# Bad
-# Create a user
-user = User()
-
-# Increment the counter
-counter += 1
-
-# Return the result
-return result
-
-# Loop through the items
-for item in items:
-    process(item)
+// Bien
+const cometidos = await prisma.cometido.findMany();
+const conExcepcion = cometidos.filter((c) => c.excepcion);
 ```
 
-**Rule:** If the code is self-documenting, delete the comment.
+**Demasiado largos**: `obtenerCometidoDesdeBaseDeDatosPorIdYDevolverlo()`. El contexto (archivo `cometido.model.js`, parámetro `id`) ya dice el resto: `porId(id)`.
 
-### Generic TODO Comments
-```python
-# Bad
-# TODO: Implement this function
-# TODO: Add error handling
-# TODO: Optimize this code
-# TODO: Refactor this
+En un ámbito de tres líneas, `i`, `c`, `m` están bien.
 
-# Better
-# TODO(user): Handle case where API returns 429 rate limit
-# TODO(user): Profile this loop - suspected O(n²) bottleneck with n>10000
+## Comentarios
+
+### Obvios: borrar
+```js
+// Crear el usuario
+const usuario = await crearUsuario(datos);
+
+// Recorrer las filas
+for (const fila of filas) { ... }
 ```
 
-Include WHO should do it, WHAT specifically, and WHY if not obvious.
+### De bitácora: el historial va en git, no en el código
+```js
+// Mal: describe el cambio, no el codigo
+// Antes respondia 200 a todo; ahora 404 (PR #26)
 
-### Over-Explained Simple Logic
-```python
-# Bad
-# Check if the user is authenticated by examining the session token
-# and verifying it matches our stored tokens in the database
-if session.token in valid_tokens:
-    # If authenticated, proceed with the request
-    process_request()
+// Bien: el porque que sigue valiendo
+// 404 explicito: con un 200 generico un escaner ve existir cualquier ruta.
 ```
+Excepción útil: la fecha de un incidente que explica una decisión que alguien podría querer revertir ("no volver a usar el PPA: el 2026-10-21 Launchpad cayó").
 
-**Better:** Just write clear code, or if truly complex, explain the business rule, not the syntax.
-
-### Comment Blocks That Announce Sections
+### Secciones anunciadas con banners
 ```python
-# Bad
 ########################################
-# INITIALIZATION
-########################################
-
-########################################
-# MAIN PROCESSING LOGIC
+# PROCESAMIENTO PRINCIPAL
 ########################################
 ```
+Si hace falta un banner para entender la estructura, hace falta una función.
 
-**Better:** Use functions or classes to organize code. Comments shouldn't be needed to show structure.
+### TODO genéricos
+`// TODO: mejorar esto` no sirve. Decir qué, por qué y quién: `// TODO(EP-04): paginar /api/usuarios cuando pasen de ~200`.
 
-## Structure Antipatterns
+## Estructura
 
-### Unnecessary Abstraction Layers
-```python
-# Bad - AI-generated overengineering
-class UserManagerFactory:
-    def create_user_manager(self):
-        return UserManager()
+- **Capas sin necesidad**: una fábrica que devuelve un manager que devuelve un repositorio que hace una consulta. En este backend las capas son `routes → controllers → services → models` y ninguna más.
+- **Patrones de diseño porque sí**: Singleton, Strategy o Factory solo si resuelven un problema que existe hoy.
+- **Configuración para casos que no existen**: opciones, flags y parámetros "por si acaso". Se agregan cuando aparece el caso.
+- **Copiar y pegar con variaciones mínimas**: tres funciones casi iguales → una con un parámetro.
 
-class UserManager:
-    def get_user_repository(self):
-        return UserRepository()
+## Manejo de errores
 
-class UserRepository:
-    def get_user(self, user_id):
-        return db.query(User).filter(User.id == user_id).first()
+```js
+// Mal: el error desaparece
+try { await enviarAN8n(filas); } catch (e) {}
 
-# Better
-def get_user(user_id):
-    return db.query(User).filter(User.id == user_id).first()
+// Mal: captura todo y sigue como si nada
+} catch (err) { console.log('Ocurrio un error'); }
+
+// Bien: se registra con contexto y se responde algo util sin filtrar detalles internos
+} catch (err) {
+  console.error(`Error en ${req.method} ${url.pathname}:`, err);
+  if (!res.headersSent) json(res, 500, { error: 'Error interno del servidor.' });
+}
 ```
+Si ignorar un error es correcto, un comentario dice por qué.
 
-**Rule:** Don't add abstraction layers until you need them. YAGNI.
-
-### Over-Use of Design Patterns
-Not everything needs to be:
-- Factory Pattern
-- Singleton Pattern
-- Observer Pattern
-- Strategy Pattern
-- Adapter Pattern
-
-Use patterns when they solve real problems, not because you learned about them.
-
-### Generic Error Handling
-```python
-# Bad
-try:
-    result = dangerous_operation()
-except Exception as e:
-    print(f"An error occurred: {e}")
-    pass  # Continue anyway
-```
-
-**Better:** Catch specific exceptions and handle them appropriately.
-
-### Empty Catch Blocks
-```python
-# Bad
-try:
-    risky_operation()
-except:
-    pass
-```
-
-This is nearly always wrong. If you truly need to ignore an exception, explain why in a comment.
-
-## Implementation Antipatterns
-
-### Unnecessarily Complex Implementations
-```python
-# Bad - AI overthinking simple tasks
-def is_even(n):
-    """Check if a number is even using mathematical properties."""
-    return (n / 2) == (n // 2)
-
-# Better
-def is_even(n):
-    return n % 2 == 0
-```
-
-### Premature Optimization
-```python
-# Bad - optimizing before profiling
-# Using bit manipulation for "performance"
-def multiply_by_two(n):
-    return n << 1
-
-# Better - clear and correct
-def multiply_by_two(n):
-    return n * 2
-```
-
-**Rule:** Clear code first, then optimize based on profiling data.
-
-### Copy-Paste Code Blocks
-Watch for:
-- Similar functions with slight variations
-- Repeated conditional logic
-- Duplicated error handling
-
-**Better:** Extract common logic into shared functions.
-
-### Magic Numbers Without Explanation
-```python
-# Bad
-if len(input) > 255:
-    raise ValueError()
-
-# Better
-MAX_INPUT_LENGTH = 255  # Database column limit
-if len(input) > MAX_INPUT_LENGTH:
-    raise ValueError(f"Input exceeds maximum length of {MAX_INPUT_LENGTH}")
-```
-
-## Documentation Antipatterns
-
-### Generic Docstrings
-```python
-# Bad
-def process_data(data):
-    """Process the data.
-    
-    Args:
-        data: The data to process
-        
-    Returns:
-        The processed data
-    """
-    pass
-```
-
-This adds zero information. Either document properly or don't document at all.
-
-### README Boilerplate
-Watch for:
-- "This project aims to..."
-- "Welcome to our amazing project!"
-- Generic installation instructions that don't match the actual project
-- Placeholder sections never filled in
-- Excessive emoji and "inspirational" quotes
-
-### Over-Documented Internal APIs
-Not everything needs exhaustive documentation:
+## Números mágicos
 
 ```python
-# Bad - Internal helper function
-def _format_date(date_obj):
-    """Format a date object into a string.
-    
-    This function takes a date object and formats it according to
-    ISO 8601 standards. It is used internally by the DateProcessor
-    class to ensure consistent date formatting across the application.
-    
-    Args:
-        date_obj (datetime): A datetime object representing the date
-                            to be formatted. Must be a valid datetime
-                            instance with timezone information.
-    
-    Returns:
-        str: A string representation of the date in ISO 8601 format.
-             The format includes year, month, day, hour, minute, and
-             second components with timezone offset.
-    
-    Raises:
-        ValueError: If date_obj is None or not a datetime instance.
-        TypeError: If date_obj is of an incompatible type.
-    
-    Example:
-        >>> dt = datetime.now()
-        >>> _format_date(dt)
-        '2024-01-15T14:30:00+00:00'
-    
-    Note:
-        This is an internal function and should not be called directly
-        by external code. Use the public DateProcessor.format() method
-        instead.
-    
-    See Also:
-        - DateProcessor.format()
-        - parse_date()
-        - validate_date()
-    """
-    return date_obj.isoformat()
-
-# Better for internal helper
-def _format_date(date_obj):
-    """Return ISO 8601 formatted string."""
-    return date_obj.isoformat()
+if horas > 26:  # ?
+```
+```yaml
+MAX_HORAS: "26" # un dia + margen; si fallo el de hoy, el mas nuevo tiene ~27 h
 ```
 
-## Language-Specific Slop
+## Infraestructura (Dockerfiles, compose, workflows)
 
-### Python
-- Unnecessary use of `lambda` when a function would be clearer
-- List comprehensions when a simple loop would be more readable
-- Overuse of `*args, **kwargs` without clear need
-- Generic exception catching: `except Exception:`
+- **Versiones fijas** y un comentario con el porqué cuando no es obvio (`node:24.22.1-alpine`, no `node:24-alpine` ni `latest`).
+- **Nada de pasos "por si acaso"** (`apt-get install` de paquetes que no se usan): cada paquete suma vulnerabilidades.
+- **Comentarios en el workflow que expliquen lo que no se ve en el YAML**: el costo en minutos, quién recibe el correo, por qué ese horario.
 
-### JavaScript/TypeScript
-- Unnecessary use of arrow functions everywhere
-- Over-chaining array methods for simple operations
-- Generic `any` types in TypeScript
-- Excessive use of ternary operators for complex logic
+## Señales de código generado sin criterio
 
-### Java
-- Excessive getter/setter boilerplate for simple data holders
-- Unnecessary use of interfaces with single implementations
-- Generic `Object` types instead of generics
-- Over-reliance on inheritance vs composition
+1. Todas las funciones tienen docstring, incluso las de una línea.
+2. Validaciones de casos imposibles (verificar `null` de algo que la función acaba de crear).
+3. El mismo patrón aplicado igual en todas partes, aunque no venga al caso.
+4. Nombres en inglés en un archivo donde todo lo demás está en español (o al revés).
+5. Comentarios que repiten la línea de abajo con otras palabras.
 
-## Detection Signals
+## El contexto manda
 
-### High-Confidence Slop Indicators
-1. Variable named `result` that holds different types
-2. Functions with generic verbs: `handleData`, `processInfo`, `manageItems`
-3. Comments that explain syntax rather than intent
-4. Every function has a docstring, even trivial ones
-5. Consistent over-engineering across codebase
-
-### Medium-Confidence Indicators
-1. Very long function/variable names that include the full context
-2. Excessive defensive programming (checking for impossible conditions)
-3. Empty or minimal implementations with "TODO" comments
-4. Uniform structure across all functions (same patterns everywhere)
-
-## Cleanup Strategies
-
-### Immediate Actions
-1. Delete obvious comments
-2. Rename generic variables in their immediate scope
-3. Remove empty catch blocks or add proper handling
-4. Delete unused imports and functions
-
-### Refactoring
-1. Extract repeated code into functions
-2. Simplify complex conditionals
-3. Remove unnecessary abstraction layers
-4. Replace generic names with domain-specific names
-
-### Testing-Required Changes
-1. Removing error handling (ensure safe to remove)
-2. Simplifying algorithms (verify behavior matches)
-3. Removing "defensive" null checks (ensure they're truly unnecessary)
-
-## Context Matters
-
-Sometimes patterns that look like slop are actually appropriate:
-
-- **Generic names in small scopes:** `i`, `x`, `acc` in a 3-line function is fine
-- **Verbose names in public APIs:** Better too clear than too cryptic
-- **Defensive programming:** In public-facing APIs or critical systems
-- **Detailed docstrings:** For public libraries and complex algorithms
-- **Design patterns:** In large codebases where they genuinely help
-
-The key is distinguishing between **intentional engineering decisions** and **mindless pattern repetition**.
+Un docstring largo en una función pública compleja está bien; validar entradas en un endpoint expuesto a internet es necesario, no "defensivo de más". La pregunta es si cada línea responde a una necesidad real de este código.
