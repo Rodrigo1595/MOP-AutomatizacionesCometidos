@@ -1,4 +1,6 @@
-FROM ollama/ollama:latest
+# Version fija (antes "latest": cambiaba sola en cada build). Subir a mano,
+# probar el chatbot en local y revisar las notas de Ollama antes del PR.
+FROM ollama/ollama:0.40.8
 
 ENV DEBIAN_FRONTEND=noninteractive
 

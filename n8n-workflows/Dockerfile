@@ -5,7 +5,7 @@
 # existe como snap, asi que se instalaba desde el PPA de un tercero
 # (ppa:xtradeb/apps): cuando Launchpad se caia la imagen no se podia construir
 # (2026-10-21, 503 en ambas arquitecturas) y apt confiaba como root en ese repo.
-FROM debian:trixie-slim
+FROM debian:13.7-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 

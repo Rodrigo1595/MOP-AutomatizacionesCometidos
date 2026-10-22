@@ -40,7 +40,9 @@ services:
     mem_limit: 512m
 
   postgres:
-    image: postgres:16-alpine
+    # Version fija: subir de 16.x a 16.y es seguro (mismo formato de datos), pero
+    # recrea el contenedor; hacer backup antes. Cambiar de mayor (17) exige pg_upgrade.
+    image: postgres:16.15-alpine
     container_name: postgres
     environment:
       POSTGRES_DB: "${DB_NAME}"

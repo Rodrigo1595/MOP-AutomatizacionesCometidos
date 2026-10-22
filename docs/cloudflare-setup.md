@@ -77,7 +77,10 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
   - Cuando: URI Path `contains` `/auth` y Hostname `equals` `api.simple-cometidos-mop.cl`
   - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)
   - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
-- `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**pendiente de aplicar**, 2026-10-21):
+  - Verificado (2026-10-22): bloquea `POST /api/login` con `error code: 1015` (429) al 6.º intento en 10 s. El login
+    ya no está bajo `/auth`; si la regla sigue filtrando por `/auth`, ajustarla a `/api/login`.
+- `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**aplicada** 2026-10-22; ese día un
+  `POST /webhook/...` todavía respondía `Cf-Mitigated: challenge`, señal de que el challenge corre antes: revisar el orden):
   - Expresión: `(http.host eq "n8n.simple-cometidos-mop.cl" and starts_with(http.request.uri.path, "/webhook"))`
   - Escribirla en el editor de texto (**Edit expression**), no en "Use expression builder": el constructor visual no
     soporta `starts_with()` y ofrece descartar la expresión ("Discard changes" → elegir **Cancel**). Ojo con el `)` final.
