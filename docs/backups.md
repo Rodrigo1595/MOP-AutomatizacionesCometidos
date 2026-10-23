@@ -20,7 +20,7 @@ Al crear, Cloudflare muestra **una sola vez**:
 - `Secret Access Key`
 - El **Account ID** de R2 (aparece en la URL del endpoint S3, formato `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`)
 
-Guardar estos 3 valores — van en `n8n-workflows`... no, van en el `.env` del servidor (ver paso 4), nunca en el repo ni en GitHub Secrets (los backups corren por cron en el servidor, no por GitHub Actions).
+Guardar estos 3 valores. Van en `~/.config/rclone/rclone.conf` del servidor (paso 4), nunca en el repo ni en GitHub Secrets: los backups corren por cron en el servidor, no por GitHub Actions. El token de solo lectura del [paso 10](#10-alerta-si-el-backup-no-llega-a-r2) sí va en GitHub Secrets, y es otro distinto.
 
 ## 3. Instalar rclone en el servidor
 
@@ -46,7 +46,7 @@ EOF
 chmod 600 ~/.config/rclone/rclone.conf
 ```
 
-`no_check_bucket = true` es necesario: sin esto, `rclone copy`/`rcat` fallan con `AccessDenied` porque intentan verificar la existencia del bucket con una llamada que un token scoped-a-bucket (Object Read & Write, no admin) no tiene permiso de hacer — aunque `rclone lsd` (listar) sí funcione sin este flag. Es un problema conocido de rclone + R2 con tokens de bucket específico.
+`no_check_bucket = true` es necesario: sin esto, `rclone copy`/`rcat` fallan con `AccessDenied` porque intentan verificar la existencia del bucket con una llamada que un token limitado a un bucket (Object Read & Write, no admin) no tiene permiso de hacer; `rclone lsd` (listar) sí funciona sin este flag. Es un problema conocido de rclone con R2 y tokens de un solo bucket.
 
 Verificar:
 ```bash
@@ -54,7 +54,7 @@ rclone lsd r2:mop-cometidos-backup
 ```
 (debe correr sin error, aunque el bucket esté vacío)
 
-Nota: R2 no implementa el 100% de la API de S3 — es normal ver un error `NotImplemented` (501) en el primer intento de una subida, que `rclone` resuelve solo reintentando con otro método. No indica un problema real si el segundo intento tiene éxito.
+Nota: R2 no implementa toda la API de S3. Es normal ver un error `NotImplemented` (501) en el primer intento de una subida: `rclone` lo resuelve solo, reintentando con otro método. Si el segundo intento tiene éxito, no es un problema.
 
 ## 5. Configurar retención de 30 días (lifecycle rule en el dashboard, no en el script)
 
@@ -71,6 +71,8 @@ Más simple y confiable que borrar objetos viejos a mano desde el script.
 scp scripts/backup-postgres.sh deploy@<ORACLE_HOST>:~/mop-cometidos/
 ssh deploy@<ORACLE_HOST> chmod +x ~/mop-cometidos/backup-postgres.sh
 ```
+
+El deploy **no** actualiza este script (solo copia `docker-compose.yml`): si cambia en el repo, hay que copiarlo de nuevo.
 
 ## 7. Cron diario a las 3 AM (como usuario `deploy`)
 

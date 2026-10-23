@@ -1,8 +1,8 @@
 # Onboarding
 
-Guía de arranque para Roberto y Evelyn. La infraestructura (Docker, servidor, CI/CD, Cloudflare) es responsabilidad del líder de equipo — aquí solo lo que necesitas para programar tu parte.
+Guía de arranque para Roberto y Evelyn. Aquí está lo que necesitas para programar tu parte; la infraestructura (servidor, CI/CD, Cloudflare) la lleva el líder de equipo.
 
-## Setup general (una sola vez)
+## Setup (una sola vez)
 
 ```bash
 git clone <url-del-repo>
@@ -11,58 +11,58 @@ cp .env.example .env
 cp n8n-workflows/.env.example n8n-workflows/.env
 ```
 
-Completa ambos `.env` — para desarrollo local no necesitas las credenciales reales de la VPN del MOP (`VPN_SERVER`/`VPN_USER`/`VPN_PASSWORD` en `n8n-workflows/.env` pueden quedar vacíos, `docker-compose.override.yml` ya desactiva la conexión VPN automática en local). El resto de las variables (`DB_*`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`) sí necesitan un valor — para desarrollo pueden ser cualquier string, no tienen que coincidir con producción.
+Completa ambos `.env`:
+- **VPN**: en local no necesitas las credenciales del MOP. `VPN_SERVER`, `VPN_USER` y `VPN_PASSWORD` de `n8n-workflows/.env` pueden quedar vacíos, porque `docker-compose.override.yml` desactiva la conexión automática.
+- **Resto** (`DB_*`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`): necesitan un valor, pero en local sirve cualquier texto. `JWT_SECRET` pide al menos 32 caracteres (el override trae uno de desarrollo).
 
 ```bash
 docker compose up -d --build
-```
-
-El `--build` es importante: sin él, Docker puede intentar bajar la imagen ya publicada en GHCR en vez de construir desde tu código local.
-
-Verifica que todo levantó:
-```bash
 docker compose ps
 ```
 
-## Convenciones del proyecto (ya decididas, no reabrir sin razón nueva)
+El `--build` es importante: sin él, Docker puede bajar la imagen publicada en GHCR en vez de construir tu código local.
 
-- Ramas: `feature/EP-XX-descripcion-breve` (ver tu épica abajo).
-- PR hacia `main`, no push directo. CI (`ci.yml`) corre automático en cada PR — build de todos los Dockerfiles en amd64 y arm64.
-- **`bcryptjs`, no `bcrypt` nativo** — el backend corre en contenedores multi-arch (amd64 en laptops, arm64 en el servidor), y `bcrypt` nativo requiere compilación específica por arquitectura. `bcryptjs` es puro JS, funciona igual en ambas sin configuración extra.
-- Nunca commitear `.env` reales ni credenciales — si agregas una variable nueva, actualiza el `.env.example` correspondiente en el mismo PR.
+Con el stack arriba, entras a `http://localhost:8080` con el administrador de desarrollo `demo@local.test` / `demo-cometidos`. Las URLs de los demás servicios están en el [README](../README.md#levantarlo-en-local).
 
-## Roberto — EP-02 (RPA Legacy) y EP-08 (Chatbot)
+## Convenciones (ya decididas, no reabrir sin razón nueva)
 
-### EP-02: Automatización RRHH/SSD/Firmador
+- **Ramas**: `feature/EP-XX-descripcion-breve` para trabajo de una épica; `fix/`, `chore/` y `docs/` para arreglos, tareas y documentación.
+- **PR hacia `main`**, sin push directo. La CI corre en cada PR y construye (amd64 y arm64) solo las imágenes de los servicios que cambiaste.
+- **`bcryptjs`, no `bcrypt` nativo**: el backend corre en laptops x86 y en un servidor ARM, y `bcrypt` nativo exige compilar por arquitectura. `bcryptjs` es JavaScript puro y funciona igual en ambas.
+- **Versiones fijas** en las imágenes base y en las dependencias críticas (ver [CLAUDE.md](../CLAUDE.md)). Si cambias una, hazlo en un PR aparte.
+- **Nunca commitear `.env` ni credenciales.** Si agregas una variable, actualiza el `.env.example` correspondiente en el mismo PR.
 
-Carpeta: [`n8n-workflows/`](../n8n-workflows/). El contenedor `n8n` corre en la misma red que `vpn-connector` (comparten `network_mode`), con Playwright preinstalado apuntando a Chromium vía CDP.
+## Roberto: EP-02 (RPA Legacy) y EP-08 (Chatbot)
 
-- UI de n8n en local: `http://localhost:5678` (usuario/password los que pusiste en `n8n-workflows/.env`, claves `N8N_BASIC_AUTH_USER`/`N8N_BASIC_AUTH_PASSWORD` — aunque n8n hoy usa su propio sistema de cuentas, esas variables quedan como referencia histórica, el primer arranque te pide crear un usuario admin directo en la UI).
-- Monitor visual (noVNC, para ver el navegador controlado por Playwright): `http://localhost:6080` (cualquier ruta redirige a `/vnc_lite.html`).
-- Scripts de Playwright/OCR: `n8n-workflows/scripts/`. En local se montan como volumen `/scripts` (el override los trae del repo, así editas sin reconstruir); **en producción van dentro de la imagen** de n8n, porque el deploy solo copia `docker-compose.yml` al servidor. Workflows de n8n versionados en `n8n-workflows/workflows/` (se importan y publican solos al arrancar). Flujo completo de la demo en [e2e-demo.md](e2e-demo.md).
-- **Sin la VPN real conectada**, los nodos que necesitan llegar a RRHH/SSD (dominio `conecta.mop.gob.cl`) no van a completar en tu laptop — desarrolla la lógica del workflow y pruébala contra el servidor cuando esté lista, o pide acceso temporal a la VPN si necesitas iterar rápido contra los sistemas reales.
-- `n8n-workflows/Dockerfile` (el de `vpn-connector`) usa Debian 13 (trixie), que trae Chromium en sus repositorios oficiales para amd64 y arm64 (antes era Ubuntu 22.04 + un PPA de Launchpad, que dejaba de compilar cuando Launchpad se caía)s al reconstruir localmente.
+### EP-02: automatización RRHH, SSD y Firmador
 
-### EP-08: Chatbot inteligente de consultas
+Carpeta: [`n8n-workflows/`](../n8n-workflows/README.md). El contenedor `n8n` comparte red con `vpn-connector` (`network_mode`) y se conecta por CDP al Chromium que se ve en el monitor.
 
-Carpeta: [`chatbot/`](../chatbot/) — hoy es un Dockerfile base (Ollama + `entrypoint.sh` que descarga `llama3.2:3b` al primer arranque), sin lógica de aplicación todavía. Es tu punto de partida.
+- **n8n en local**: `http://localhost:5678`. El primer arranque te pide crear un usuario administrador en la propia interfaz. Las variables `N8N_BASIC_AUTH_*` del `.env` ya no se usan para entrar (n8n 2.x tiene sus propias cuentas).
+- **Monitor visual (noVNC)**: `http://localhost:6080`. Cualquier ruta redirige a `/vnc_lite.html`. La clave es `VNC_PASSWORD` del `.env`; si la dejas vacía, se genera una al azar y aparece en los logs.
+- **Scripts de Playwright**: `n8n-workflows/scripts/`. En local se montan desde el repo (editas sin reconstruir); en producción van dentro de la imagen de n8n, porque el deploy solo copia `docker-compose.yml` al servidor.
+- **Workflows**: `n8n-workflows/workflows/`. Se importan y publican solos en cada arranque. El flujo completo de la demo está en [e2e-demo.md](e2e-demo.md).
+- **Sin la VPN conectada** no llegas a RRHH ni a SSD reales (`conecta.mop.gob.cl`). Desarrolla contra los sistemas emulados ([`legacy-mocks/`](../legacy-mocks/README.md), `http://localhost:8090`) y prueba contra los reales en el servidor, o pide acceso temporal a la VPN.
+- La imagen de `vpn-connector` parte de Debian 13 (trixie), que trae Chromium en sus repositorios oficiales para amd64 y arm64. Antes usaba Ubuntu 22.04 con un PPA de terceros, y la imagen dejó de construirse cuando Launchpad cayó (2026-10-21).
 
-- El contenedor expone Ollama en el puerto `11434` **solo dentro de la red de Docker** (no publicado al host) — el backend le habla por `http://chatbot:11434`, no por `localhost`. Si necesitas pegarle directo para probar, agrega temporalmente `ports: ["11434:11434"]` en tu propio `docker-compose.override.yml` local sin commitearlo.
-- La primera vez que levantes el contenedor, va a tardar varios minutos en bajar el modelo (varios GB) — es normal, solo pasa una vez (el modelo queda en el volumen `ollama_data`).
-- Pendiente de decidir (ver `CLAUDE.md`): si el chatbot solo valida estatus de cometidos o también otras consultas — no asumas el alcance, confirma con el equipo antes de diseñar el prompt.
+### EP-08: chatbot de consultas
 
-## Evelyn — EP-04 (Backend Centralizado y API REST)
+Carpeta: [`chatbot/`](../chatbot/). Funciona de punta a punta: `server.js` decide la respuesta por palabras clave y usa Ollama (`llama3.2:3b`) solo para redactar el estado de un cometido con los datos reales del backend. El contrato y las razones de ese diseño están en [chatbot-api.md](chatbot-api.md).
 
-Carpeta: [`backend/`](../backend/) — hoy es un backend mínimo (Node puro + Prisma sobre `pg`, sin framework) con PostgreSQL, proxy hacia n8n, KPIs y consulta de cometidos (ver [`backend/README.md`](../backend/README.md)); **aún sin autenticación ni usuarios en BD**, que es lo que falta de EP-04. Puedes crecer sobre esa base o reemplazarla; el `Dockerfile` y el `docker-compose.yml` ya están armados para lo que sea que pongas ahí, mientras:
-- Siga escuchando en el puerto `3000` (o cambia `EXPOSE`/el mapeo de puerto en `docker-compose.yml` si necesitas otro, avisa para que lo actualice también en `scripts/cloudflared-config.example.yml` y el Tunnel).
-- El `Dockerfile` use Node con versión fija (hoy `node:24.22.1-alpine`) u otra imagen que exista para arm64 y amd64. Evita dependencias con binarios nativos sin antes verificar que compilan en arm64.
+- Ollama escucha en el puerto `11434` **dentro** del contenedor y no se publica. El navegador le habla al backend (`POST /api/chat`) y el backend al chatbot (`http://chatbot:3001`). Para probar el chatbot directo, usa `http://localhost:3001`.
+- La primera vez baja el modelo (~2 GB) y puede tardar varios minutos. Queda en el volumen `ollama_data`.
+- Pendiente: historial de conversación, autorización por cometido (depende de EP-04) y KPIs reales. El alcance quedó confirmado el 2026-10-05; confírmalo con el equipo antes de ampliarlo.
 
-Conexión a Postgres: el contenedor `postgres` está en la misma red Docker, alcanzable en `postgres:5432` desde el backend (variable `DB_HOST=postgres` ya seteada en `docker-compose.yml`). Las credenciales (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) vienen de tu `.env` local.
+## Evelyn: EP-04 (Backend y API REST)
 
-- Auth: JWT + `bcryptjs` (ver convenciones arriba) — el secret vive en `JWT_SECRET` de tu `.env`.
-- Épica de referencia completa: EP-04 en `README.md` — "API REST en Node.js y base de datos PostgreSQL, tabla de usuarios, módulo de autenticación, mantenedor de usuarios".
-- Las tablas se definen en `backend/prisma/schema.prisma` y cada cambio es una **migración de Prisma** que el backend aplica al arrancar (cómo crear una: `backend/README.md`, sección "Migraciones"). La CI falla si el esquema y las migraciones no coinciden.
+Carpeta: [`backend/`](../backend/README.md). Node sin framework, en capas, con Prisma sobre PostgreSQL. Ya tiene login con usuarios y roles, mantenedor de usuarios, validación de las cargas, KPIs, proxy al chatbot y recepción de los resultados de n8n. Lo que falta del modelo de datos (`cargas`, `estados_proceso`, `log_operaciones`, `alertas`, `reportes_diarios`) está en [CLAUDE.md](../CLAUDE.md).
 
-## Dudas / bloqueos
+- **Puerto**: el backend escucha en `3000`. Si necesitas otro, avisa para actualizar también `scripts/cloudflared-config.example.yml` y el Tunnel.
+- **Dockerfile**: Node con versión fija (hoy `node:24.22.1-alpine`) u otra imagen que exista para arm64 y amd64. Evita dependencias con binarios nativos sin verificar que compilan en arm64.
+- **Postgres**: el contenedor `postgres` es alcanzable en `postgres:5432` desde la red Docker (`DB_HOST=postgres`). Las credenciales vienen de tu `.env`.
+- **Tablas**: se definen en `backend/prisma/schema.prisma`, y cada cambio es una migración de Prisma que el backend aplica al arrancar (cómo crearla: [backend/README.md](../backend/README.md#migraciones-prisma)). La CI falla si el esquema y las migraciones no coinciden.
+- **Autenticación**: JWT y `bcryptjs`, con `JWT_SECRET` en tu `.env`. Las reglas de contraseñas y de bloqueo están en el README del backend.
 
-Si algo de esta guía no coincide con lo que ves en el repo (rutas movidas, puertos distintos, etc.), probablemente cambió después de escribirse esto — avisa al líder de equipo antes de asumir.
+## Dudas o bloqueos
+
+Si algo de esta guía no coincide con lo que ves en el repo (rutas movidas, puertos distintos), probablemente cambió después de escribirse. Avisa al líder de equipo antes de asumir.

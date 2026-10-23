@@ -6,7 +6,7 @@
 
 | Subdominio | Contenedor | Expuesto públicamente |
 |---|---|---|
-| `app.simple-cometidos-mop.cl` | Frontend (Uploader + monitor noVNC + dashboard + chatbot UI) | Sí |
+| `app.simple-cometidos-mop.cl` | Frontend: login, carga de planillas, dashboard, mantenedor de usuarios y widget del chatbot | Sí |
 | `api.simple-cometidos-mop.cl` | Backend REST | Sí (el navegador le pega directo) |
 | `n8n.simple-cometidos-mop.cl` | n8n UI | Sí, detrás de Managed Challenge (ver ítem 9) |
 | `monitor.simple-cometidos-mop.cl` | noVNC (ver navegador Playwright en vivo) | Sí, detrás de Managed Challenge + password propio de VNC (ver ítem 9) |
@@ -28,7 +28,7 @@ Dentro del servidor (SSH):
 cloudflared tunnel login
 ```
 
-Muestra una URL — abrirla en tu navegador local y autorizar el dominio `simple-cometidos-mop.cl`. Deja un certificado en `/root/.cloudflared/cert.pem` (o `~/.cloudflared/` si no corres como root).
+Muestra una URL. Abrirla en tu navegador local y autorizar el dominio `simple-cometidos-mop.cl`. Deja un certificado en `/root/.cloudflared/cert.pem` (o `~/.cloudflared/` si no corres como root).
 
 ## 3. Crear el tunnel
 
@@ -36,7 +36,7 @@ Muestra una URL — abrirla en tu navegador local y autorizar el dominio `simple
 sudo cloudflared tunnel create mop-cometidos
 ```
 
-Anota el `TUNNEL_ID` (UUID) que imprime — lo necesitas para el `config.yml`. Genera además `/root/.cloudflared/<TUNNEL_ID>.json` (credenciales del tunnel, no compartir ni commitear).
+Anota el `TUNNEL_ID` (UUID) que imprime, porque lo necesitas para el `config.yml`. Genera además `/root/.cloudflared/<TUNNEL_ID>.json` (credenciales del tunnel, no compartir ni commitear).
 
 ## 4. Configurar el tunnel
 
@@ -73,12 +73,12 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
 
 `Security > Security rules` (Cloudflare renombró "WAF" a esto en el dashboard nuevo):
 - Pestaña `Managed rules` → activar el **Cloudflare Free Managed Ruleset**.
-- `Rate limiting rules > Create rule` — regla `login-brute-force`:
-  - Cuando: URI Path `equals` `/api/login` (antes era `contains /auth`, ruta que ya no existe)
+- `Rate limiting rules > Create rule`, regla `login-brute-force`:
+  - Cuando: URI Path `equals` `/api/login`
   - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)
-  - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10s también — sigue siendo efectivo porque se re-aplica en cada ráfaga)
+  - Acción: Block, duración según lo que ofrezca el dropdown (en Free suele quedar fijo en 10 s también, y sigue siendo efectivo porque se vuelve a aplicar en cada ráfaga)
   - Verificado (2026-10-22): bloquea con `error code: 1015` (429) al 6.º intento en 10 s.
-- `Custom rules > Create rule` — regla `n8n-webhooks-bloqueados` (**aplicada y verificada** 2026-10-22):
+- `Custom rules > Create rule`, regla `n8n-webhooks-bloqueados` (**aplicada y verificada** 2026-10-22):
   - Expresión: `(http.host eq "n8n.simple-cometidos-mop.cl" and starts_with(http.request.uri.path, "/webhook"))`
   - Escribirla en el editor de texto (**Edit expression**), no en "Use expression builder": el constructor visual no
     soporta `starts_with()` y ofrece descartar la expresión ("Discard changes" → elegir **Cancel**). Ojo con el `)` final.
@@ -91,20 +91,20 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
 
 ## 9. Protección de n8n y del monitor: Managed Challenge (no Cloudflare Access)
 
-Cloudflare Access (Zero Trust) pide tarjeta de crédito incluso en el tier gratuito de hasta 50 usuarios — se decidió no activarlo por ahora. Alternativa sin costo ni tarjeta, en `Security > Security rules > Custom rules > Create rule`:
+Cloudflare Access (Zero Trust) pide tarjeta de crédito incluso en el tier gratuito de hasta 50 usuarios, así que no se activó por ahora. Alternativa sin costo ni tarjeta, en `Security > Security rules > Custom rules > Create rule`:
 
 - Nombre: `n8n-managed-challenge` (cubre ambos hostnames, el nombre quedó del original)
-- Expresión: `Hostname is in {n8n.simple-cometidos-mop.cl, monitor.simple-cometidos-mop.cl}` (operador `Hostname is in`, no `equals` — con `equals` + `and` la regla nunca matchea nada porque un request no puede tener dos hostnames a la vez; usar `is in` u `or` entre condiciones)
+- Expresión: `Hostname is in {n8n.simple-cometidos-mop.cl, monitor.simple-cometidos-mop.cl}` (operador `Hostname is in`, no `equals`: con `equals` + `and` la regla nunca calza, porque un request no puede tener dos hostnames a la vez; usar `is in` u `or` entre condiciones)
 - Acción: **Managed Challenge**
 - Status: `Active`
 
-Cualquiera que entre a esos hostnames pasa primero por una verificación tipo captcha invisible de Cloudflare, y recién después llega al login real (n8n) o al password de VNC (monitor) — que siguen siendo la barrera real de autenticación.
+Cualquiera que entre a esos hostnames pasa primero por una verificación tipo captcha invisible de Cloudflare, y recién después llega al login real (n8n) o al password de VNC (monitor), que siguen siendo la barrera real de autenticación.
 
-**Pendiente:** cuando el equipo tenga una IP de salida fija (ej. VPN del MOP con IP estática), reemplazar o complementar esto con una regla de firewall que restrinja estos hostnames a esas IPs — más fuerte que un challenge. También se puede reconsiderar activar Cloudflare Access en ese momento.
+**Pendiente:** cuando el equipo tenga una IP de salida fija (ej. VPN del MOP con IP estática), reemplazar o complementar esto con una regla de firewall que restrinja estos hostnames a esas IPs, que es más fuerte que un challenge. También se puede reconsiderar activar Cloudflare Access en ese momento.
 
 ## Notas
 
-- El archivo de credenciales del tunnel (`/root/.cloudflared/<TUNNEL_ID>.json`) y `cert.pem` viven solo en el servidor — no se commitean ni se copian al repo.
+- El archivo de credenciales del tunnel (`/root/.cloudflared/<TUNNEL_ID>.json`) y `cert.pem` viven solo en el servidor: no se commitean ni se copian al repo.
 - Si se reinstala el servidor, hay que repetir los pasos 2-6 (el tunnel y sus credenciales son por-servidor).
-- **Los puertos de `docker-compose.yml` deben publicarse solo en `127.0.0.1`** (ej. `127.0.0.1:6080:6080`), nunca en `0.0.0.0` — de lo contrario quedan alcanzables directo por IP si el firewall de Oracle llegara a permitirlos, saltándose el Tunnel por completo.
-- El monitor noVNC (`monitor.`) es lento por naturaleza al pasar por el Tunnel (protocolo VNC es "chatty", más saltos de red que en LAN) — se mitigó bajando la resolución de Xvfb y, sobre todo, subiendo `mem_limit` de `vpn-connector` (512m dejaba el contenedor al 83% de uso con Chromium abierto, causando lentitud adicional por presión de memoria). Verificar con `docker stats <container>` antes de asumir que es solo la red.
+- **Los puertos de `docker-compose.yml` deben publicarse solo en `127.0.0.1`** (ej. `127.0.0.1:6080:6080`), nunca en `0.0.0.0`. De lo contrario quedan alcanzables directo por IP si el firewall de Oracle llegara a permitirlos, y se saltan el Tunnel por completo.
+- El monitor noVNC (`monitor.`) es lento por naturaleza al pasar por el Tunnel (VNC envía muchos paquetes pequeños y hay más saltos de red que en una LAN). Se mitigó bajando la resolución de Xvfb y, sobre todo, subiendo `mem_limit` de `vpn-connector`: con 512m el contenedor llegaba al 83% de memoria con Chromium abierto, y esa presión sumaba lentitud. Verificar con `docker stats <container>` antes de asumir que es solo la red.
