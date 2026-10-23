@@ -39,7 +39,7 @@ Ejemplo: `feature/EP-02-automatizacion-rrhh`.
 
 Como el deploy ya no hace un `pull` general, las imágenes de terceros no se actualizan solas:
 - **Reconstruir/redesplegar a mano**: Actions → *Deploy* → *Run workflow*, con `servicios` = `todos` o una lista (ej. `chatbot` para traer una base nueva de `ollama/ollama`).
-- **PostgreSQL** (`postgres:16-alpine`, sin build propio): en el servidor, `docker compose -f docker-compose.yml pull postgres && docker compose -f docker-compose.yml up -d postgres`, idealmente justo después del backup diario.
+- **PostgreSQL** (`postgres:16.15-alpine`, versión fija en `docker-compose.yml`, sin build propio): para actualizar, cambiar la etiqueta en un PR; al fusionarlo, el deploy recrea el contenedor con la versión nueva (los datos viven en el volumen `postgres_data`). Correr un backup manual antes ([docs/backups.md](docs/backups.md), paso 8). Dentro de 16.x es seguro; pasar a 17 exige `pg_upgrade`.
 
 ## Variables de entorno y secretos
 

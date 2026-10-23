@@ -1,73 +1,133 @@
 # Automatización de Confección de Cometidos — MOP
 
 [![CI](https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos/actions/workflows/ci.yml/badge.svg)](https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos/actions/workflows/ci.yml)
+[![Deploy](https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos/actions/workflows/deploy.yml/badge.svg)](https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos/actions/workflows/deploy.yml)
 
-Proyecto APT (Portafolio de Título) para la Dirección de Vialidad del Ministerio de Obras Públicas, Región de Valparaíso. Automatiza la confección de cometidos, hoy ejecutada manualmente a través de sistemas aislados (RRHH, SSD, Firmador) sin API ni integración entre sí.
+Proyecto APT (Portafolio de Título, Duoc UC) para la Dirección de Vialidad del Ministerio de Obras Públicas, Región de Valparaíso. Automatiza la confección de cometidos, que hoy se hace a mano en tres sistemas aislados (RRHH, SSD y Firmador) sin API ni integración entre ellos.
 
 ## Tabla de contenido
 
 - [Visión](#visión)
+- [Estado actual](#estado-actual)
 - [Equipo](#equipo)
 - [Arquitectura](#arquitectura)
 - [Stack tecnológico](#stack-tecnológico)
-- [Servidor](#servidor)
+- [Levantarlo en local](#levantarlo-en-local)
+- [Despliegue y operación](#despliegue-y-operación)
+- [Documentación](#documentación)
 - [Épicas del producto](#épicas-del-producto)
 - [Metodología y QA](#metodología-y-qa)
 - [Información del proyecto](#información-del-proyecto)
 
 ## Visión
 
-La solución orquesta los sistemas RRHH, SSD y Firmador mediante n8n y Playwright sobre el protocolo CDP, desplegada en contenedores Docker, para completar el trámite de forma desatendida —desde el ingreso de datos hasta el cometido firmado—, priorizando software libre y autoalojado sobre soluciones licenciadas.
+Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y completa el trámite en RRHH, SSD y Firmador de forma desatendida, de la carga de datos al cometido firmado. Lo que no calza (por ejemplo, un monto distinto al que calcula RRHH) queda como excepción para revisarlo a mano. La orquestación usa n8n y Playwright sobre el protocolo CDP, en contenedores Docker, con software libre y autoalojado en vez de soluciones licenciadas.
 
 | | |
 |---|---|
 | **Grupo objetivo** | Dirección de Vialidad (MOP); funcionarios administrativos; personal en terreno que solicita viáticos |
 | **Necesidades** | Reducir la digitación manual; integrar plataformas aisladas; estandarizar y normalizar los datos |
-| **Producto/Servicio** | Sistema n8n + Playwright con monitoreo; API y BD contenerizada; chatbot de IA para consultas |
-| **Valor** | Elimina carga operativa manual; reduce el error humano; entrega trazabilidad centralizada del estado |
+| **Producto/Servicio** | Automatización con n8n + Playwright y monitor visual; API y base de datos en contenedores; chatbot para consultar el estado de un cometido |
+| **Valor** | Menos carga operativa manual; menos errores de digitación; trazabilidad centralizada del estado de cada cometido |
+
+## Estado actual
+
+*Al 2026-10-23.*
+
+**Funciona en producción**, contra páginas que emulan RRHH, SSD y Firmador (`legacy-mocks`):
+
+1. Login con usuarios y roles en la base de datos (Administrador, Supervisor, Analista RRHH, Consulta).
+2. Carga de la planilla oficial `.xlsx`: el navegador la lee y el backend valida cada fila (RUT, catálogos, monto = días × valor diario).
+3. n8n ejecuta el flujo RRHH → SSD → RRHH → Firmador con Playwright; el avance se ve en vivo en el monitor (noVNC).
+4. El resultado queda en PostgreSQL y alimenta el dashboard de KPIs y el chatbot.
+
+**Pendiente:**
+- Conexión con los sistemas reales del MOP, que requiere la VPN institucional.
+- Tablas restantes del modelo de datos (cargas, estados, log de operaciones, alertas, reportes diarios).
+- Segundo factor de autenticación (MFA), mantenedor de parámetros e historial de conversación en el chatbot.
 
 ## Equipo
 
 | Rol | Integrante | Responsabilidades |
 |---|---|---|
-| Líder de Equipo | Rodrigo Amigo Morgado | Infraestructura base (Docker, SO, VPN, contenedor n8n) y liderazgo de la arquitectura |
-| Equipo de Desarrollo | Roberto Febre Bahamondes | Automatizaciones RRHH/SSD/Firmador y desarrollo del chatbot de estatus |
-| Equipo de Desarrollo | Evelyn López Baeza | Backend con APIs y base de datos propia en contenedor Docker |
+| Líder de Equipo / DevOps | Rodrigo Amigo Morgado | Arquitectura, servidor, Docker, CI/CD, Cloudflare, backups y VPN |
+| Equipo de Desarrollo | Roberto Febre Bahamondes | Automatizaciones RRHH/SSD/Firmador (EP-02) y chatbot de estado (EP-08) |
+| Equipo de Desarrollo | Evelyn López Baeza | Backend, API, base de datos y autenticación (EP-04) |
 
 ## Arquitectura
 
-Toda la solución corre sobre un único servidor Oracle Cloud, en 4 contenedores Docker independientes:
+Todo corre en un único servidor Oracle Cloud, en 7 contenedores Docker. Ningún puerto queda expuesto a internet: cada servicio escucha solo en `127.0.0.1` y Cloudflare Tunnel lo publica en su subdominio.
 
-1. **Frontend + Monitor Procesos** — Uploader (HTML5 + Alpine.js), monitor visual vía noVNC, dashboard embebido y chatbot UI. Protegido por autenticación (login) para las 4 pestañas.
-2. **Entorno n8n** — orquestación de los flujos de automatización (RRHH, SSD, Firmador) mediante Playwright sobre CDP.
-3. **Entorno de Datos** — API REST en Node.js y base de datos PostgreSQL. Incluye la tabla de usuarios, el módulo de autenticación (JWT + bcrypt) y el mantenedor de usuarios.
-4. **ChatBot LLM** — Llama 3.2 3B autoalojado vía Ollama, consulta el estado de los cometidos a través de la API del backend.
+| Contenedor | Qué hace | Subdominio | Memoria |
+|---|---|---|---|
+| `frontend` | Interfaz web (nginx): login, carga de planillas, dashboard de KPIs, mantenedor de usuarios y widget del chatbot | `app.` | 128 MB |
+| `backend` | API REST en Node.js: autenticación, validación de cargas, KPIs y consulta de cometidos; aplica las migraciones de Prisma al arrancar | `api.` | 512 MB |
+| `postgres` | Base de datos | (interno) | 512 MB |
+| `vpn-connector` | Cliente VPN hacia el MOP y escritorio virtual con Chromium, visible por noVNC | `monitor.` | 2 GB |
+| `n8n` | Orquesta los flujos y ejecuta los scripts de Playwright (comparte la red de `vpn-connector`) | `n8n.` | 2 GB |
+| `legacy-mocks` | Páginas que emulan RRHH, SSD y Firmador para la demo | (interno) | 64 MB |
+| `chatbot` | Ollama con Llama 3.2 3B y el servicio de chat | (interno) | 4 GB |
 
-> El diagrama de arquitectura detallado (versión Canva) se referencia por separado; no se reproduce aquí.
+El chatbot responde con texto fijo casi todo (saludos, qué es un cometido, el flujo) y usa el modelo solo para redactar el estado de un cometido a partir de los datos reales del backend. Con un modelo de 3B, dejarlo generar libremente producía datos inventados.
 
 ## Stack tecnológico
 
-- **n8n** — motor de automatización de flujos de trabajo de código abierto
-- **Playwright** — automatización de navegador sobre el protocolo Chrome DevTools (CDP), usado por la ausencia de APIs oficiales en RRHH/SSD/Firmador
-- **Docker** — contenerización de los 4 componentes del sistema
-- **Node.js + PostgreSQL** — backend y persistencia de datos
-- **Alpine.js + Tailwind CSS** (vía CDN, sin build step) — frontend del Uploader y shell que embebe dashboard y chatbot
-- **Ollama + Llama 3.2 3B** — chatbot de estatus autoalojado
-- **Looker Studio** — dashboard de KPIs
-- **Claude Opus 5** — análisis periódico de vulnerabilidades de seguridad, ejecutado desde la Semana 5 en paralelo con el desarrollo (no solo al cierre del proyecto)
-
-## Servidor
-
-Oracle Cloud Infrastructure — nivel *Always Free*:
-
-| Parámetro | Valor |
+| Capa | Tecnología |
 |---|---|
-| Shape | `VM.Standard.A1.Flex` (Ampere A1) |
-| Arquitectura | ARM |
-| CPU | 2 OCPU |
-| RAM | 12 GB |
-| Almacenamiento | 200 GB SSD NVMe |
-| Sistema operativo | Ubuntu 24.04 (aarch64) |
+| Frontend | HTML + CSS propio + Alpine.js 3.14, sin build step; SheetJS 0.20.3 (servido localmente) para leer las planillas en el navegador |
+| Backend | Node.js 24.22.1 sin framework, en capas (routes, controllers, services, models); Prisma 7.10.1 sobre PostgreSQL 16.15; JWT + bcryptjs |
+| Automatización | n8n 2.45.1 + Playwright 1.63.0, conectado por CDP al Chromium del escritorio virtual (Debian 13.7) que muestra el monitor |
+| Chatbot | Ollama 0.40.8 + `llama3.2:3b`, autoalojado |
+| Infraestructura | Docker multi-arquitectura (amd64 + arm64), GitHub Actions, imágenes en GitHub Container Registry |
+| Red y seguridad | Cloudflare: DNS, Tunnel, SSL Full Strict, WAF, HSTS, rate limit en el login |
+| Respaldos | `pg_dump` diario a Cloudflare R2 con 30 días de retención |
+
+Todas las imágenes base usan versión exacta (sin `latest`): la base no cambia sola entre un build y otro, y un parche de seguridad se aplica cambiando la versión en el Dockerfile.
+
+## Levantarlo en local
+
+Requiere Docker con Compose. El primer arranque descarga el modelo del chatbot (~2 GB).
+
+```bash
+git clone https://github.com/Rodrigo1595/MOP-AutomatizacionesCometidos.git
+cd MOP-AutomatizacionesCometidos
+cp .env.example .env
+cp n8n-workflows/.env.example n8n-workflows/.env
+# completar ambos .env
+docker compose up -d --build
+```
+
+`docker-compose.override.yml` se aplica solo en local: desactiva la VPN y crea el administrador de desarrollo `demo@local.test` / `demo-cometidos`.
+
+| Servicio | URL local |
+|---|---|
+| Frontend | http://localhost:8080 |
+| API | http://localhost:3000/health |
+| n8n | http://localhost:5678 |
+| Monitor (noVNC) | http://localhost:6080 |
+| Sistemas emulados | http://localhost:8090 |
+
+Ramas, flujo de PR y reglas de trabajo: [CONTRIBUTING.md](CONTRIBUTING.md). Guía por épica: [docs/onboarding.md](docs/onboarding.md).
+
+## Despliegue y operación
+
+- **CI** ([ci.yml](.github/workflows/ci.yml)): en cada PR construye en amd64 y arm64 solo las imágenes de los servicios que cambiaron, valida que las migraciones calcen con `schema.prisma`, corre las pruebas del backend y verifica que la plantilla de carga no traiga macros, fórmulas ni datos reales.
+- **Deploy** ([deploy.yml](.github/workflows/deploy.yml)): al fusionar en `main`, publica las imágenes cambiadas y las actualiza en el servidor por SSH. Un cambio solo en documentación no despliega nada.
+- **Backups**: cron diario a las 03:00 UTC hacia R2; un workflow ([backup-check.yml](.github/workflows/backup-check.yml)) revisa cada día que el backup haya llegado y avisa por correo si no. La restauración está probada ([docs/backups.md](docs/backups.md)).
+- **Secretos**: GitHub guarda solo el acceso SSH al servidor y un token de lectura de R2; las claves de la aplicación viven en el `.env` del servidor y nunca pasan por el repo.
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup local, ramas, flujo de PR, variables de entorno |
+| [docs/onboarding.md](docs/onboarding.md) | Guía para empezar por épica |
+| [docs/e2e-demo.md](docs/e2e-demo.md) | Flujo completo de la demo, cómo verificarlo y solución de problemas |
+| [docs/chatbot-api.md](docs/chatbot-api.md) | Contrato entre el chatbot y el backend |
+| [docs/cloudflare-setup.md](docs/cloudflare-setup.md) | DNS, Tunnel, SSL y reglas de seguridad |
+| [docs/backups.md](docs/backups.md) | Backups a R2, restauración y alerta diaria |
+| [backend/README.md](backend/README.md) | Estructura del backend, autenticación y migraciones |
+| [frontend/README.md](frontend/README.md) | Pantallas y cómo correr el frontend solo |
 
 ## Épicas del producto
 
@@ -88,15 +148,17 @@ Oracle Cloud Infrastructure — nivel *Always Free*:
 
 Metodología ágil e iterativa (Kanban), en tres fases del Portafolio de Título:
 
-- **Fase 1 (S1–S4)** — Levantamiento de requerimientos y diseño de la arquitectura técnica.
-- **Fase 2 (S5–S16)** — Desarrollo de flujos, backend, autenticación y chatbot. QA y análisis de vulnerabilidades (Claude Opus 5) sobre cada componente, en paralelo con el desarrollo (enfoque *shift-left*).
-- **Fase 3 (S17–S18)** — Auditoría final de seguridad, despliegue en Oracle Cloud y cierre documental.
+- **Fase 1 (S1–S4):** levantamiento de requerimientos y diseño de la arquitectura técnica.
+- **Fase 2 (S5–S16):** desarrollo de flujos, backend, autenticación y chatbot, con QA y análisis de vulnerabilidades en paralelo al desarrollo (enfoque *shift-left*).
+- **Fase 3 (S17–S18):** auditoría final de seguridad, despliegue y cierre documental.
+
+Controles de seguridad aplicados: política de contraseñas según OWASP, bloqueo de cuenta tras 3 intentos fallidos, validación de las cargas con lista permitida de caracteres y protección contra inyección de fórmulas, y revocación inmediata de sesiones. El análisis de vulnerabilidades con Claude Opus 5 está planificado para integrarse a la CI; el último escaneo de las imágenes fue manual (`docker scout`, 2026-09-16).
 
 ## Información del proyecto
 
 | | |
 |---|---|
-| Organización | Duoc UC — Escuela de Informática y Telecomunicaciones |
+| Organización | Duoc UC, Escuela de Informática y Telecomunicaciones |
 | Sección | 001V |
 | Docente | Jorge Alejandro Gómez Flores |
 | Patrocinador principal | Dirección de Vialidad, Región de Valparaíso (MOP) |
