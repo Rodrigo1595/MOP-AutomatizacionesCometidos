@@ -72,7 +72,7 @@ Verificar que arranca sin errores y que los hostnames responden (una vez que `do
 ## 8. WAF (dashboard de Cloudflare, plan Free)
 
 `Security > Security rules` (Cloudflare renombró "WAF" a esto en el dashboard nuevo):
-- Pestaña `Managed rules` → activar el **Cloudflare Free Managed Ruleset**.
+- **Cloudflare Free Managed Ruleset** (**activo**, verificado el 2026-10-23 en `Security > Settings`). En el plan Free Cloudflare lo despliega por defecto. La pestaña `Managed rules` de `Security rules` puede mostrar "No Managed rules created" igual: ahí solo aparecen los rulesets que se agregan a mano.
 - `Rate limiting rules > Create rule`, regla `login-brute-force`:
   - Cuando: URI Path `equals` `/api/login`
   - Rate: el plan Free solo permite período de **10 segundos** (no 1 min/1 hora, eso es Pro+) → usar **5 requests / 10 segundos** (≈30 req/min, equivalente razonable al objetivo original de 20/min)

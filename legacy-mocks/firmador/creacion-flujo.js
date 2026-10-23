@@ -2,11 +2,10 @@
   // Único proceso de ejemplo reconocido -- el mismo "N° Proceso SSD" usado
   // en el resto de este mock (RRHH -> SSD -> Firmador). La Materia real
   // capturada traía el nombre de un funcionario real (no reproducido acá,
-  // se usa el nombre propio de Roberto en su lugar, igual criterio que en
-  // el resto del proyecto).
+  // se usa un apellido ficticio, igual criterio que en el resto del proyecto).
   const PROCESOS_SSD = {
     20408456: {
-      materia: "COMETIDO DE SERVICIO EMERGENCIA FEBRE BAHAMONDES 3-5-7 AGOSTO 2026",
+      materia: "COMETIDO DE SERVICIO EMERGENCIA PEREZ GONZALEZ 3-5-7 AGOSTO 2026",
       tipoDocumentoSsd: "RESOLUCIÓN COMETIDO DE SERVICIO",
       destino: "OFICINA DE PARTES DRV V REGION",
       tipoDocumentoFlujo: "RESOLUCIÓN DE COMETIDO (OPV)",

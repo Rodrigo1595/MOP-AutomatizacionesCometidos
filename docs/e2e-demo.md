@@ -62,7 +62,7 @@ curl -s -X POST "http://localhost:3000/api/subir-cometidos?nombre=demo.xlsx" -H 
   -H "Content-Type: application/json" --data-binary @carga.json
 curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada (~100 s para 3 filas)
 ```
-RUT que reconoce el mock de RRHH: `20529998-K`, `10195227-4` y `16401342-1`; cualquier otro falla esa fila con
+RUT que reconoce el mock de RRHH (funcionarios ficticios): `11111111-1`, `22222222-2` y `12345678-5`; cualquier otro falla esa fila con
 "Funcionario no encontrado" sin detener las demás.
 
 ## Variables del servidor

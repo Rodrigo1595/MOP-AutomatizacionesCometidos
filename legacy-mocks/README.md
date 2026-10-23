@@ -87,8 +87,8 @@ El footer del login muestra una versión distinta a las demás páginas de RRHH 
 **`consulta-datos-funcionario.html`** (real: `https://personal.mop.gob.cl/Viatico/ConsultaDatosFuncionario`) es el paso 2, lo que muestra el sistema real tras buscar al funcionario.
 
 *Búsqueda del funcionario*
-- No hay backend. Solo "encuentra" un funcionario si el RUT está en `FUNCIONARIOS_MOCK` (`shell.js`), que contiene datos de Roberto y de su familia, dados por él para sus pruebas: `20529998-k` Roberto Febre, `10195227-4` Luisa Bahamondes Anacona y `16401342-1` Francisco Bahamondes Moreno.
-- `buscarFuncionarioMock()` (en `shell.js`, usada por `crear-cometido-individual.js` y `consulta-datos-funcionario.js`) ignora puntos, guion, mayúsculas y el dígito verificador: "20529998", "20.529.998-K" y "20529998k" sirven igual.
+- No hay backend. Solo "encuentra" un funcionario si el RUT está en `FUNCIONARIOS_MOCK` (`shell.js`), que contiene tres funcionarios ficticios, con RUT de dígito verificador válido: `11111111-1` Juan Andrés Pérez González, `22222222-2` María Isabel Soto Muñoz y `12345678-5` Pedro Antonio Rojas Díaz. El primero es el RUT de ejemplo de la plantilla de carga, así que su fila de ejemplo funciona en la demo.
+- `buscarFuncionarioMock()` (en `shell.js`, usada por `crear-cometido-individual.js` y `consulta-datos-funcionario.js`) ignora puntos, guion, mayúsculas y el dígito verificador: "11111111", "11.111.111-1" y "111111111" sirven igual.
 - Cualquier otro RUT muestra "Funcionario no encontrado." y no avanza. Si se vuelve a buscar estando ya en `consulta-datos-funcionario.html`, limpia los campos en vez de recargar.
 
 *Campos del formulario*
@@ -118,5 +118,5 @@ Las capturas reales mostraban nombres, cargos y RUT de funcionarios reales. Ning
 
 - **Usuario**: el "Bienvenido(a)" y el "Usuario" de los encabezados muestran lo que se escribió en el login (`rrhh_mock_user`), nunca un nombre fijo.
 - **Firmador**: cargo genérico "Funcionario (mock)"; tabla de expedientes inventada; "JEFE DIRECTO (MOCK)" en los modales Pasos y Bitácora; "[DV-VALPARAISO] JEFE DIRECTO (MOCK)", sin RUT, en `creacion-flujo.html`; "(ejemplo)" en la fila de ejemplo de `bandeja-entrada.html`. Los otros dos firmantes del flujo de ejemplo real tampoco se reprodujeron por nombre.
-- **RRHH**: "Imprimir Cometido" usa siempre los datos del mock (nombre, RUT y grado de Roberto y lo escrito en Objetivo y Considerando), no el cometido del funcionario real que mostraba la captura.
-- **Excepción**: `FUNCIONARIOS_MOCK` contiene los datos reales de Roberto y de su familia, autorizados por él para sus pruebas. Pendiente: reemplazarlos por datos ficticios.
+- **RRHH**: "Imprimir Cometido" usa siempre los datos del mock (el funcionario ficticio buscado y lo escrito en Objetivo y Considerando), no el cometido del funcionario real que mostraba la captura.
+- **Funcionarios del mock**: los tres de `FUNCIONARIOS_MOCK` son ficticios. Los RUT tienen dígito verificador válido pero no corresponden a personas del proyecto.
