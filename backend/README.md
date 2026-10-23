@@ -58,6 +58,7 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `GET /api/ejecuciones/:id` | Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
 | `GET /api/kpis?days=` | Cometidos de los últimos `2×days` días (hasta 2000) y cuántos son reales. El frontend calcula los indicadores. |
 | `POST /api/chat` | Proxy hacia el chatbot. |
+| Cualquier otra ruta | `404 {error}` (con sesión; sin sesión, `/api/*` responde `401`). Un método no soportado en `/api/usuarios` o `/api/roles` responde `405` al Administrador. |
 
 Puerto interno `3002` (**no está en `ports:` del compose**, solo alcanzable desde la red de Docker):
 `POST /internal/ejecuciones/:id/resultado`, que llama el workflow de n8n al terminar, y
