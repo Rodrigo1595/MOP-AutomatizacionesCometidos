@@ -50,7 +50,7 @@ python -I .claude/skills/anti-slop/scripts/clean_slop.py docs/backups.md --save 
 
 - [references/text-patterns.md](references/text-patterns.md): relleno en textos en español, lo que el script no detecta y cómo corregirlo.
 - [references/code-patterns.md](references/code-patterns.md): nombres, comentarios, abstracciones y manejo de errores, con las convenciones de este repo.
-- [references/design-patterns.md](references/design-patterns.md): diseño y textos de interfaz para el frontend (Alpine + Tailwind, sistema interno para el sector público).
+- [references/design-patterns.md](references/design-patterns.md): diseño y textos de interfaz para el frontend (Alpine.js + CSS propio, sistema interno para el sector público).
 
 ## Principios
 

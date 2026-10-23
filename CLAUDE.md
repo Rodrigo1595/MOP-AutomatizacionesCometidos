@@ -5,7 +5,7 @@ Proyecto APT (Portafolio de Título, Duoc UC). Rol de quien trabaja en este repo
 ## Stack
 
 - **Servidor**: Oracle Cloud Infrastructure, `VM.Standard.A1.Flex` (Ampere A1, **ARM**), 2 OCPU, 12 GB RAM, 200 GB SSD NVMe, Ubuntu 24.04.
-- **4 contenedores Docker**: (1) frontend (Alpine.js + Tailwind, sin build step) + monitor visual noVNC, (2) n8n + Playwright sobre CDP, (3) backend Node.js + PostgreSQL + autenticación (JWT + bcryptjs, **no** `bcrypt` nativo por compilación multi-arch), (4) chatbot Ollama + Llama 3.2 3B autoalojado.
+- **4 contenedores Docker**: (1) frontend (Alpine.js + CSS propio en `frontend/shared/css/`, sin Tailwind ni build step) + monitor visual noVNC, (2) n8n + Playwright sobre CDP, (3) backend Node.js + PostgreSQL + autenticación (JWT + bcryptjs, **no** `bcrypt` nativo por compilación multi-arch), (4) chatbot Ollama + Llama 3.2 3B autoalojado.
 - **Dominio + Cloudflare**: `simple-cometidos-mop.cl`, comprado y agregado a Cloudflare. Subdominios: `app.` (frontend), `api.` (backend), `n8n.` (n8n, protegido con Managed Challenge — Cloudflare Access no se activó por pedir tarjeta y no tener IP fija aún). DNS, proxy/CDN, SSL Full Strict, WAF, Cloudflare Tunnel (evitar exponer puertos directos) — ver [docs/cloudflare-setup.md](docs/cloudflare-setup.md).
 - **GitHub**: repo privado, monorepo. Runners ARM64 nativos gratis (`ubuntu-24.04-arm`) — evita self-hosted runner en el propio servidor.
 - **Seguridad**: análisis de vulnerabilidades con **Claude Opus 5** (no Fable, por costo), ejecutado en paralelo desde la Semana 5 (shift-left QA), no solo al cierre.

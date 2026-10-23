@@ -1,6 +1,6 @@
 ---
 name: design-patterns
-description: Patrones de diseño y textos de interfaz genéricos generados por IA (degradados, todo en tarjetas, botones "Comenzar", mensajes vacíos) con criterios para el frontend de este repo (Alpine + Tailwind, sistema interno para el sector público). Referencia para revisar pantallas y textos de interfaz.
+description: Patrones de diseño y textos de interfaz genéricos generados por IA (degradados, todo en tarjetas, botones "Comenzar", mensajes vacíos) con criterios para el frontend de este repo (Alpine.js + CSS propio, sistema interno para el sector público). Referencia para revisar pantallas y textos de interfaz.
 ---
 
 # Relleno en diseño e interfaz
@@ -52,7 +52,7 @@ El frontend es una herramienta de trabajo para funcionarios (cargar cometidos, v
 ## Trampas propias del stack
 
 - **Alpine y atributos booleanos**: `:disabled="loading || error"` con `error = ""` deja el atributo puesto; usar `!!error` (ver CLAUDE.md, pasó en producción).
-- **Sin build step**: no hay purga de clases de Tailwind ni hash en los archivos; no agregar librerías de UI pesadas para un detalle visual.
+- **Sin build step ni framework de CSS**: los estilos son propios (`frontend/shared/css/`) y los archivos no llevan hash, por eso nginx manda `Cache-Control: no-cache` (ver CLAUDE.md). Reusar las clases de `base.css` antes de crear nuevas, y no agregar librerías de UI pesadas para un detalle visual.
 
 ## Revisión rápida de una pantalla
 
