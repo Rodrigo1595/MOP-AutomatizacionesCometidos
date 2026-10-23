@@ -55,7 +55,7 @@
         aprobador: usuarioActual(),
         responsables: f.responsables,
       });
-    } catch (e) {
+    } catch {
       // localStorage corrupto -- se ignora y se muestra solo el ejemplo.
     }
   }

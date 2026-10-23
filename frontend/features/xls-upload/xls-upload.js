@@ -211,7 +211,7 @@ function xlsUploader() {
           const data = await res.json();
           this.run = { id: data.id, estado: data.estado, filas: data.filas, error: data.error };
           if (data.estado !== "en_proceso") this.stopPolling();
-        } catch (err) {
+        } catch {
           /* error de red transitorio: se reintenta en el próximo ciclo */
         }
       }, POLL_MS);

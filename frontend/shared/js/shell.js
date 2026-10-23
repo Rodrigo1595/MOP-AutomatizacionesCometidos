@@ -93,7 +93,7 @@ function appShell() {
           from: "bot",
           text: data.reply || data.error || "No pude procesar tu consulta, intenta de nuevo.",
         });
-      } catch (err) {
+      } catch {
         this.chatMessages.push({ from: "bot", text: "No pude conectarme al asistente, intenta de nuevo." });
       } finally {
         this.chatSending = false;

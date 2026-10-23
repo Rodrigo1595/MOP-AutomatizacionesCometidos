@@ -1,5 +1,5 @@
 // Cliente unico de Prisma (lo usan los modelos). Usa el driver `pg` a traves del
-// adaptador, con la misma configuracion de conexion que antes tenia el pool.
+// adaptador, con la configuracion de conexion de config.DB.
 const { PrismaClient } = require('@prisma/client');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { DB } = require('../config');
