@@ -112,7 +112,7 @@ No se usa un servicio externo de monitoreo (healthchecks.io y similares) para no
 
 **Configuración (una vez):**
 
-1. **Token de solo lectura en R2** (no reutilizar el de `rclone`, que escribe): R2 → `Manage API tokens` → `Create API token` → permiso **Object Read only**, limitado al bucket `mop-cometidos-backup`. Guardar el *Access Key ID* y el *Secret Access Key*.
+1. **Token de solo lectura en R2** (no reutilizar el de `rclone`, que escribe). El botón `Manage API tokens` está en la página general de **R2 Object Storage**, no en la del bucket. `Create API token` → permiso **Object Read only**, limitado al bucket `mop-cometidos-backup`. Guardar el *Access Key ID* y el *Secret Access Key* (el secreto se muestra una sola vez).
 2. **Secrets en GitHub** (`Settings → Secrets and variables → Actions → New repository secret`):
    - `R2_ACCOUNT_ID`: el ID de la cuenta, el que aparece en el endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
    - `R2_LECTURA_ACCESS_KEY_ID`
