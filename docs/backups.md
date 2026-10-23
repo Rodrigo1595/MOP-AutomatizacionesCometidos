@@ -72,7 +72,7 @@ scp scripts/backup-postgres.sh deploy@<ORACLE_HOST>:~/mop-cometidos/
 ssh deploy@<ORACLE_HOST> chmod +x ~/mop-cometidos/backup-postgres.sh
 ```
 
-El deploy **no** actualiza este script (solo copia `docker-compose.yml`): si cambia en el repo, hay que copiarlo de nuevo.
+El deploy **no** actualiza este script (solo copia `docker-compose.yml`): si cambia en el repo, hay que copiarlo de nuevo. Desde el 2026-10-23 el dump usa `pg_dump --clean --if-exists`; hasta copiar la versión nueva, los backups siguen saliendo sin esa opción.
 
 ## 7. Cron diario a las 3 AM (como usuario `deploy`)
 
@@ -105,6 +105,8 @@ ssh deploy@<ORACLE_HOST>
 ```
 
 Confirmar que las tablas y datos esperados aparecen después de restaurar.
+
+Los dumps hechos con `--clean --if-exists` (desde el 2026-10-23, una vez copiado el script nuevo) reemplazan una base con datos. Los anteriores no traen `DROP`: solo restauran sobre una base vacía, y sobre una con datos fallan con `already exists` sin cambiar nada. Para usar uno de esos, primero vaciar la base (`DROP DATABASE` y `CREATE DATABASE`).
 
 ## 10. Alerta si el backup no llega a R2
 

@@ -3,6 +3,10 @@
 # contenedor 'postgres'. USAR CON CUIDADO: sobreescribe la base de datos
 # actual. Pensado para probar restauraciones, no para uso casual.
 #
+# Los dumps hechos antes del 2026-10-23 no traen DROP (se generaban sin
+# --clean): solo restauran sobre una base vacia; sobre una con datos fallan
+# con "already exists" y no reemplazan nada.
+#
 # Uso: ./restore-postgres.sh <nombre-del-archivo.sql.gz>
 #   (busca primero en ./backups/, si no esta lo descarga de R2)
 set -euo pipefail
