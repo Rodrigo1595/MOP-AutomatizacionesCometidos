@@ -1,12 +1,12 @@
-// El mock solo "conoce" a estos funcionarios de ejemplo -- datos propios de
-// Roberto y de su familia, dados por él mismo para sus pruebas de este mock
-// (no de un tercero ajeno al proyecto). Cualquier otro RUT debe devolver
-// "no encontrado", para que el flujo se comporte como una búsqueda real en
-// vez de aceptar cualquier cosa.
+// El mock solo "conoce" a estos funcionarios ficticios (RUT con dígito
+// verificador válido, sin relación con personas reales). El primero es el RUT
+// de ejemplo de la plantilla de carga. Cualquier otro RUT debe devolver "no
+// encontrado", para que el flujo se comporte como una búsqueda real en vez de
+// aceptar cualquier cosa.
 const FUNCIONARIOS_MOCK = [
-  { rutPrefijo: "20529998", nombre: "FEBRE BAHAMONDES ROBERTO JULIAN" },
-  { rutPrefijo: "10195227", nombre: "BAHAMONDES ANACONA LUISA" },
-  { rutPrefijo: "16401342", nombre: "BAHAMONDES MORENO FRANCISCO" },
+  { rutPrefijo: "11111111", nombre: "PEREZ GONZALEZ JUAN ANDRES" }, // 11111111-1
+  { rutPrefijo: "22222222", nombre: "SOTO MUNOZ MARIA ISABEL" }, // 22222222-2
+  { rutPrefijo: "12345678", nombre: "ROJAS DIAZ PEDRO ANTONIO" }, // 12345678-5
 ];
 
 function limpiarRut(rut) {

@@ -1,4 +1,4 @@
-const rut = localStorage.getItem("rrhh_rut_buscado") || "20529998k";
+const rut = localStorage.getItem("rrhh_rut_buscado") || "111111111";
 document.getElementById("rutFuncionario").value = rut;
 const funcionarioInicial = buscarFuncionarioMock(rut);
 if (funcionarioInicial) {

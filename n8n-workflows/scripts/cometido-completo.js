@@ -2,7 +2,7 @@
 /**
  * Automatización EP-02: simula la creación completa de un cometido de
  * traslado recorriendo los 3 sistemas legacy en el orden real en que lo
- * hace Carlos Albanes a mano: RRHH (empieza a llenar el cometido, pero deja
+ * hace el funcionario a mano: RRHH (empieza a llenar el cometido, pero deja
  * el N° Proceso SSD en blanco) -> SSD (crea el documento y saca ese N° de
  * Proceso) -> vuelta a la MISMA pestaña de RRHH (completa el N° Proceso,
  * graba e imprime la resolución) -> Firmador (sube esa resolución y crea el
@@ -46,9 +46,8 @@
  *   COMETIDOS_FILE   ruta al JSON de cometidos (ver arriba). Si se define,
  *                    activa el modo archivo e ignora RUT_FUNCIONARIO /
  *                    FECHA_INICIO / FECHA_TERMINO / LUGAR_COMETIDO.
- *   RUT_FUNCIONARIO  (modo single) default "20529998k" (RUT propio de
- *                    Roberto; también reconoce a su familia, ver
- *                    legacy-mocks/rrhh/shell.js)
+ *   RUT_FUNCIONARIO  (modo single) default "111111111" (funcionario ficticio;
+ *                    el mock reconoce otros dos, ver legacy-mocks/rrhh/shell.js)
  *   FECHA_INICIO / FECHA_TERMINO   (modo single) default "03-08-2026" / "07-08-2026"
  *   LUGAR_COMETIDO   (modo single) default "PETORCA-SAN FELIPE-LOS ANDES"
  *   PDF_DIR          dónde guardar cada resolución impresa. Default "/pdfs"
@@ -203,7 +202,7 @@ async function crearDocumentoSsd(context, materia, paso) {
 
 // --- 2. RRHH: llenar y grabar el cometido, imprimir la resolución ----------
 //
-// Orden real (indicado por Roberto, así trabaja Carlos Albanes a mano):
+// Orden real (indicado por Roberto, así trabaja el funcionario a mano):
 // primero se empieza a llenar el cometido en RRHH, y recién ahí se va a
 // buscar/crear el documento en SSD para sacar el N° de Proceso -- NO al
 // revés. Por eso esto queda partido en dos funciones: `iniciarCometidoRrhh`
@@ -472,7 +471,7 @@ async function main() {
       // Modo single (pruebas rápidas): una fila con la misma forma que manda el backend.
       const fechaInicio = process.env.FECHA_INICIO || "03-08-2026";
       const fila = {
-        rut: process.env.RUT_FUNCIONARIO || "20529998k",
+        rut: process.env.RUT_FUNCIONARIO || "111111111",
         fechaInicio,
         fechaTermino: process.env.FECHA_TERMINO || "07-08-2026",
         diasActividad: [fechaInicio],
