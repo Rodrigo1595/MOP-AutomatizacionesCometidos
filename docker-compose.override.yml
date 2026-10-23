@@ -30,14 +30,6 @@ services:
       # servidor real.
 
   n8n:
-    environment:
-      # n8n trae "Execute Command" deshabilitado por defecto (lista interna
-      # NODES_EXCLUDE). Se habilita solo en local para poder correr los
-      # scripts de Playwright/OCR desde un workflow. NO tocar el compose de
-      # producción con esto: ejecutar comandos de shell desde n8n es
-      # peligroso en un n8n expuesto a internet (hoy protegido solo con
-      # Managed Challenge, sin Cloudflare Access todavía).
-      NODES_EXCLUDE: "[]"
     volumes:
       # En desarrollo los scripts y workflows se montan desde el repo (editar y
       # probar sin reconstruir). En produccion van dentro de la imagen.

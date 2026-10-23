@@ -1,21 +1,17 @@
 # Si agregas un COPY de un archivo nuevo, agregalo tambien en .github/filters.yml
 # (si no, un cambio en ese archivo no dispara build ni deploy de esta imagen).
 # Node 24 LTS (soporte hasta 2028-04-30): n8n >= 2.40 lo exige. Version fija,
-# igual que backend/Dockerfile (24.22.1: CVEs de Node de octubre 2026).
+# igual que backend/Dockerfile.
 FROM node:24.22.1-alpine
 
+# Chromium es el navegador que lanza Playwright cuando no se conecta por CDP al del monitor.
 RUN apk add --no-cache \
-    tesseract-ocr \
-    tesseract-ocr-data-spa \
-    poppler-utils \
     chromium \
     nss \
     freetype \
     harfbuzz \
     ca-certificates \
     ttf-freefont \
-    python3 \
-    py3-pip \
     tini \
     su-exec
 
@@ -38,9 +34,8 @@ COPY workflows /workflows
 COPY entrypoint-n8n.sh /usr/local/bin/entrypoint-n8n.sh
 RUN chmod +x /usr/local/bin/entrypoint-n8n.sh
 
-# Nota: sin `USER node` acá -- el entrypoint necesita arrancar como root para
-# poder arreglar los permisos de los bind mounts (/pdfs, /scripts) antes de
-# bajar privilegios él mismo con `su-exec node`. Ver entrypoint-n8n.sh.
+# Sin `USER node`: el entrypoint arranca como root para arreglar los permisos de
+# /pdfs y /scripts antes de bajar privilegios con `su-exec node` (ver entrypoint-n8n.sh).
 WORKDIR /home/node
 EXPOSE 5678
 

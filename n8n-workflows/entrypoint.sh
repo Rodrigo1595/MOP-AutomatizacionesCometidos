@@ -51,9 +51,8 @@ log "=== Contenedor iniciado. Servidor VPN: $VPN_SERVER ==="
 # rompiendo noVNC en silencio hasta que alguien recree el contenedor a mano.
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 
-# Resolucion/color reducidos (era 1280x800x24) para bajar el volumen de
-# datos por frame de VNC -- ayuda con la latencia al verlo a traves del
-# Tunnel de Cloudflare, aunque no la elimina del todo.
+# Resolucion y color reducidos para bajar el volumen de datos por frame de
+# VNC: ayuda con la latencia al verlo a traves del Tunnel de Cloudflare.
 Xvfb :99 -screen 0 1024x768x16 >/tmp/xvfb.log 2>&1 &
 export DISPLAY=:99
 
@@ -153,7 +152,7 @@ else
     log "ADVERTENCIA: Chromium no respondió en el puerto 9222 tras ${waited}s. Ver /tmp/chromium.log"
 fi
 
-log "noVNC disponible en http://localhost:6080/vnc.html"
+log "noVNC disponible en http://localhost:6080/vnc_lite.html"
 
 # Loop principal
 if [ "${VPN_AUTO_CONNECT}" = "true" ]; then
