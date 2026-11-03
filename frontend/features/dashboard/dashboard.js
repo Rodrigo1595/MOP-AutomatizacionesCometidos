@@ -122,7 +122,7 @@ function dashboardPage() {
         }));
         this.reales = data.reales;
         this.source = "api";
-      } catch (err) {
+      } catch {
         if (this.source !== "api") {
           this.all = generarCometidos();
           this.reales = 0;

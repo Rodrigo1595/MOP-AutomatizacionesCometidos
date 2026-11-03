@@ -43,8 +43,8 @@ function metodoNoPermitido(req, res) {
   json(res, 405, { error: 'Método no permitido.' });
 }
 
-// Antes respondia 200 "Backend MOP Cometidos" a cualquier ruta: un escaner veia
-// existir todo (p. ej. /.well-known/security.txt). Mismo criterio que interno.js.
+// 404 explicito: con un 200 generico un escaner ve existir cualquier ruta
+// (p. ej. /.well-known/security.txt). Mismo criterio que interno.js.
 function noEncontrado(req, res) {
   req.resume();
   json(res, 404, { error: 'Ruta no encontrada.' });

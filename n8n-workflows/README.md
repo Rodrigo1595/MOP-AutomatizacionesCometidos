@@ -11,7 +11,7 @@ Esta carpeta es el contexto de build de **dos imágenes** que trabajan juntas. E
 n8n-workflows/
 ├── Dockerfile, entrypoint.sh, novnc-nginx.conf   imagen vpn-connector
 ├── Dockerfile.n8n, entrypoint-n8n.sh             imagen n8n
-├── scripts/                                      scripts de Playwright (van dentro de la imagen n8n)
+├── scripts/                                      script de Playwright (va dentro de la imagen n8n)
 ├── workflows/                                    workflows de n8n exportados (JSON)
 └── .env.example                                  variables de la VPN y del monitor
 ```
@@ -32,8 +32,6 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 | `CHECK_INTERVAL`, `CONNECT_TIMEOUT` | Segundos entre revisiones del túnel (15) y espera máxima del push 2FA (90) |
 | `VNC_PASSWORD` | Clave del noVNC. Si queda vacía, se genera una nueva al azar en cada arranque y aparece en los logs |
 
-`N8N_BASIC_AUTH_USER` y `N8N_BASIC_AUTH_PASSWORD` siguen en la plantilla, pero n8n 2.x usa sus propias cuentas y ya no las lee para el login.
-
 ### Limitaciones de la VPN
 
 1. **El push 2FA no se puede automatizar.** Es el sentido de un segundo factor: alguien aprueba la conexión cada vez que se inicia sesión desde cero.
@@ -46,9 +44,7 @@ El workflow `Subir cometidos` ([`workflows/subir-cometidos.json`](workflows/subi
 
 | Script | Qué hace |
 |---|---|
-| `scripts/cometido-completo.js` | Script principal: corre RRHH, SSD, RRHH y Firmador por cada fila, con verificación del monto contra RRHH. Imprime una línea JSON con el resultado de todas las filas |
-| `scripts/login-logout.js` | Recorre el login y el cierre de sesión de la aplicación (EP-01) |
-| `scripts/mi-prueba.js` | Prueba mínima de Playwright contra la aplicación, útil para comprobar la conexión por CDP |
+| `scripts/cometido-completo.js` | Único script:  corre RRHH, SSD, RRHH y Firmador por cada fila, con verificación del monto contra RRHH. Imprime una línea JSON con el resultado de todas las filas |
 
 Variables útiles al correr los scripts a mano: `CDP_URL` (conectarse a un Chromium ya abierto, como el del monitor), `HEADLESS` y `SLOW_MO` (pausa en ms entre acciones, solo para poder seguirlos con la vista).
 
@@ -61,5 +57,3 @@ Se usa el `docker-compose.yml` de la **raíz del repo**:
 ```bash
 docker compose up -d --build vpn-connector n8n
 ```
-
-Esta carpeta trae además su propio `docker-compose.yml`, anterior al de la raíz. Sirve para probar solo la VPN y el monitor, pero no es el que se despliega: publica los puertos en todas las interfaces (no en `127.0.0.1`) y espera `N8N_USER` y `N8N_PASSWORD` en vez de las variables de la plantilla.

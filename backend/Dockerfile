@@ -1,7 +1,6 @@
-# Node 24 LTS (soporte hasta 2028-04-30), version fija: con la etiqueta flotante
-# "24-alpine" la version real dependia del dia del build y el deploy selectivo
-# no reconstruye por parches de la base. Subir aqui y en Dockerfile.n8n/chatbot.
-# 24.22.1: CVEs de octubre 2026 (Brotli RCE, verificacion de hostname TLS).
+# Node 24 LTS (soporte hasta 2028-04-30), version fija: la etiqueta flotante
+# "24-alpine" dejaba la version real al dia del build, y el deploy selectivo no
+# reconstruye por parches de la base. Subir aqui, en Dockerfile.n8n y en chatbot/Dockerfile.
 FROM node:24.22.1-alpine
 
 WORKDIR /app

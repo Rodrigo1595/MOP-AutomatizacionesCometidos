@@ -38,7 +38,7 @@ Con el stack arriba, entras a `http://localhost:8080` con el administrador de de
 
 Carpeta: [`n8n-workflows/`](../n8n-workflows/README.md). El contenedor `n8n` comparte red con `vpn-connector` (`network_mode`) y se conecta por CDP al Chromium que se ve en el monitor.
 
-- **n8n en local**: `http://localhost:5678`. El primer arranque te pide crear un usuario administrador en la propia interfaz. Las variables `N8N_BASIC_AUTH_*` del `.env` ya no se usan para entrar (n8n 2.x tiene sus propias cuentas).
+- **n8n en local**: `http://localhost:5678`. El primer arranque te pide crear un usuario administrador en la propia interfaz (n8n 2.x tiene sus propias cuentas; no usa variables del `.env` para entrar).
 - **Monitor visual (noVNC)**: `http://localhost:6080`. Cualquier ruta redirige a `/vnc_lite.html`. La clave es `VNC_PASSWORD` del `.env`; si la dejas vacía, se genera una al azar y aparece en los logs.
 - **Scripts de Playwright**: `n8n-workflows/scripts/`. En local se montan desde el repo (editas sin reconstruir); en producción van dentro de la imagen de n8n, porque el deploy solo copia `docker-compose.yml` al servidor.
 - **Workflows**: `n8n-workflows/workflows/`. Se importan y publican solos en cada arranque. El flujo completo de la demo está en [e2e-demo.md](e2e-demo.md).

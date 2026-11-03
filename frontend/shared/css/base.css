@@ -24,7 +24,6 @@
   /* Uso semántico según el kit */
   --color-titulos: var(--color-black);
   --color-parrafos: var(--color-gray-a);
-  --color-iconos: var(--color-gray-b);
   --color-fondo: var(--color-white);
   --color-bordes: var(--color-accent);
 
@@ -98,19 +97,6 @@ body.has-shell {
   border-radius: 0.5rem;
   box-shadow: 0 4px 12px rgba(10, 19, 45, 0.08);
   text-align: center;
-}
-
-.card__badge {
-  display: inline-block;
-  margin-bottom: 1rem;
-  padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  background-color: var(--color-neutral);
-  color: var(--color-tertiary);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .card__title {
