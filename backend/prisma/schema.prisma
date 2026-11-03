@@ -37,20 +37,29 @@ model Usuario {
   creado_en         DateTime  @default(now()) @db.Timestamptz(6)
   actualizado_en    DateTime  @default(now()) @db.Timestamptz(6)
   rol               Rol       @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ejecuciones       Ejecucion[]
+  alertas_atendidas Alerta[]
 
   @@map("usuarios")
 }
 
-// Cada carga enviada a la automatizacion.
+// Cada carga enviada a la automatizacion. Es la tabla `cargas` del MER: se
+// unifico aqui para no duplicarla (archivo = nombre_archivo, creada = creada_en).
+// Las columnas del MER quedan opcionales porque las ejecuciones previas no las tienen.
 model Ejecucion {
-  id          Int        @id @default(autoincrement())
-  archivo     String?
-  estado      String     @default("en_proceso")
-  creada      DateTime   @default(now()) @db.Timestamptz(6)
-  terminada   DateTime?  @db.Timestamptz(6)
-  duracion_ms Int?
-  error       String?
-  cometidos   Cometido[]
+  id           Int        @id @default(autoincrement())
+  archivo      String?
+  estado       String     @default("en_proceso")
+  creada       DateTime   @default(now()) @db.Timestamptz(6)
+  terminada    DateTime?  @db.Timestamptz(6)
+  duracion_ms  Int?
+  error        String?
+  usuario_id   Int?
+  tamano_bytes Int?
+  hash_sha256  String?    @db.Char(64)
+  total_filas  Int?
+  usuario      Usuario?   @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
+  cometidos    Cometido[]
 
   @@map("ejecuciones")
 }
@@ -75,8 +84,80 @@ model Cometido {
   min_total         Float?     @db.Real
   excepcion         String?
   ejecucion         Ejecucion? @relation(fields: [ejecucion_id], references: [id], onUpdate: NoAction)
+  estados_proceso   EstadoProceso[]
+  log_operaciones   LogOperacion[]
+  alertas           Alerta[]
 
   @@index([fecha])
   @@index([numero_cometido], map: "cometidos_numero_idx")
   @@map("cometidos")
+}
+
+// Historial de etapas de cada cometido. `etapa` es texto como cometidos.estado;
+// el enum estado_cometido del MER se crea cuando se ajuste cometidos.
+model EstadoProceso {
+  id          BigInt   @id @default(autoincrement())
+  cometido_id Int
+  etapa       String   @db.VarChar
+  detalle     String?
+  creado_en   DateTime @default(now()) @db.Timestamptz(6)
+  cometido    Cometido @relation(fields: [cometido_id], references: [id], onUpdate: NoAction)
+
+  @@index([cometido_id])
+  @@map("estados_proceso")
+}
+
+// Cada operacion del RPA sobre un cometido en un sistema legado.
+// sistema: RRHH | SSD | TD5 | FIRMADOR. resultado: EXITOSO | ERROR.
+// reporte_id NULL = aun no informada en un reporte diario.
+model LogOperacion {
+  id          BigInt         @id @default(autoincrement())
+  cometido_id Int
+  sistema     String         @db.VarChar
+  resultado   String         @db.VarChar
+  intento     Int            @db.SmallInt
+  detalle     String?
+  reporte_id  Int?
+  creado_en   DateTime       @default(now()) @db.Timestamptz(6)
+  cometido    Cometido       @relation(fields: [cometido_id], references: [id], onUpdate: NoAction)
+  reporte     ReporteDiario? @relation(fields: [reporte_id], references: [id], onUpdate: NoAction)
+  alertas     Alerta[]
+
+  @@index([cometido_id])
+  @@index([reporte_id])
+  @@map("log_operaciones")
+}
+
+// tipo: SALDO_NEGATIVO_TD5 | EXCEPCION_TECNICA. Pendiente mientras atendida_en sea NULL.
+model Alerta {
+  id           BigInt        @id @default(autoincrement())
+  cometido_id  Int
+  operacion_id BigInt?
+  tipo         String        @db.VarChar
+  mensaje      String
+  creada_en    DateTime      @default(now()) @db.Timestamptz(6)
+  atendida_por Int?
+  atendida_en  DateTime?     @db.Timestamptz(6)
+  cometido     Cometido      @relation(fields: [cometido_id], references: [id], onUpdate: NoAction)
+  operacion    LogOperacion? @relation(fields: [operacion_id], references: [id], onUpdate: NoAction)
+  atendida     Usuario?      @relation(fields: [atendida_por], references: [id], onUpdate: NoAction)
+
+  @@index([cometido_id])
+  @@map("alertas")
+}
+
+// Un reporte por dia. estado: PENDIENTE | ENVIADO | FALLIDO.
+model ReporteDiario {
+  id                   Int            @id @default(autoincrement())
+  fecha                DateTime       @unique @db.Date
+  estado               String         @db.VarChar
+  total_exitosas       Int
+  total_errores        Int
+  enviado_en           DateTime?      @db.Timestamptz(6)
+  id_mensaje_proveedor String?        @db.VarChar
+  error_envio          String?
+  creado_en            DateTime       @default(now()) @db.Timestamptz(6)
+  operaciones          LogOperacion[]
+
+  @@map("reportes_diarios")
 }
