@@ -132,6 +132,85 @@ async function intentarBuscador(page, { botonBuscar, modal, inputBuscar, filas }
   }
 }
 
+// --- Fase 2 real: Atribución / TD5 (ids confirmados por inspección el
+// 2026-11-02 contra personal.mop.gob.cl) ------------------------------------
+//
+// Ninguno de los dos modales usa una clase ".hidden" como el mock: aparecen
+// con `class="modal show"` + `style="display:block"`. Cada fila de resultado
+// trae sus datos reales como argumentos de la función `onclick` del botón de
+// selección (`seleccion_confiere(...)` / `seleccion_td5(...)`), así que se
+// leen de ahí en vez de parsear columnas de texto (más confiable: evita
+// romperse si una descripción trae comas o caracteres raros).
+
+async function cerrarModalReal(page, modalSelector) {
+  const cerrar = page.locator(`${modalSelector} button:has-text("Cerrar")`).first();
+  if (await cerrar.count()) {
+    await cerrar.click({ timeout: 2000 }).catch(() => {});
+  } else {
+    // Respaldo: algunos modales Bootstrap cierran con [data-bs-dismiss="modal"].
+    await page
+      .locator(`${modalSelector} [data-bs-dismiss="modal"]`)
+      .first()
+      .click({ timeout: 2000 })
+      .catch(() => {});
+  }
+  await page.waitForTimeout(300);
+}
+
+async function escanearAtribucionReal(page) {
+  await page.locator("#btnModalConfiere").click({ timeout: 5000 });
+  await page.locator("#modal_confiere.show").waitFor({ timeout: 5000 });
+  await page.waitForTimeout(500); // la tabla se llena via JS al abrir, no es instantaneo
+
+  const onclicks = await page
+    .locator("#resultado_confiere button")
+    .evaluateAll((botones) => botones.map((b) => b.getAttribute("onclick") || ""));
+
+  const atribuciones = onclicks
+    .map((raw) => {
+      const m = /seleccion_confiere\((\d+),\s*(\d+),\s*(\d+),\s*'([^']*)'\)/.exec(raw);
+      if (!m) return null;
+      return { id: m[1], servicio: m[2], region: m[3], descripcion: m[4] };
+    })
+    .filter(Boolean);
+
+  await cerrarModalReal(page, "#modal_confiere");
+  return atribuciones;
+}
+
+async function escanearTd5Real(page) {
+  await page.locator("#btnModalTd5").click({ timeout: 5000 });
+  await page.locator("#modal_td5.show").waitFor({ timeout: 5000 });
+  await page.waitForTimeout(500);
+
+  const onclicks = await page
+    .locator("#resultado_td button")
+    .evaluateAll((botones) => botones.map((b) => b.getAttribute("onclick") || ""));
+
+  const td5s = onclicks
+    .map((raw) => {
+      const m = /seleccion_td5\((-?\d+),\s*(-?\d+),\s*(-?\d+),\s*'([^']*)',\s*(\d+),\s*(-?\d+),\s*'([^']*)',\s*'([^']*)',\s*(\d+)\)/.exec(
+        raw
+      );
+      if (!m) return null;
+      return {
+        id: m[1],
+        lineaId: m[2],
+        numero: m[3],
+        descripcion: m[4],
+        anio: m[5],
+        saldo: m[6],
+        controlaSaldo: m[7],
+        centroCosto: m[8],
+        centroCostoId: m[9],
+      };
+    })
+    .filter(Boolean);
+
+  await cerrarModalReal(page, "#modal_td5");
+  return td5s;
+}
+
 async function main() {
   fs.mkdirSync(SCAN_DIR, { recursive: true });
   const pasos = [];
@@ -173,30 +252,70 @@ async function main() {
     } else {
       await page.goto(`${MOCKS_BASE_URL}/rrhh/crear-cometido-individual.html`).catch(() => {});
     }
-    await page.locator("#rutFuncionario").fill(RUT_BUSQUEDA);
-    await page.locator("#btnBuscarFuncionario").click();
+    if (SITIO_REAL) {
+      // Ids reales confirmados por inspeccion el 2026-11-02 en
+      // /Viatico/FormCreaViatico: el campo es type="number" y pide el RUT
+      // "sin digito" (sin el digito verificador).
+      await page.locator("#txtRut").fill(RUT_BUSQUEDA);
+      // El formulario postea de verdad a /Viatico/ConsultaDatosFuncionario
+      // (action="...", method="post"), no es un fetch/AJAX como el mock.
+      await Promise.all([
+        page.waitForURL(/ConsultaDatosFuncionario/i, { timeout: 15000 }).catch(() => {}),
+        page.locator("#btnBuscarUsuario").click(),
+      ]);
+    } else {
+      await page.locator("#rutFuncionario").fill(RUT_BUSQUEDA);
+      await page.locator("#btnBuscarFuncionario").click();
+    }
     await page.waitForTimeout(1500);
+
+    if (SITIO_REAL) {
+      // El TD5 exige Fecha Inicio/Termino llenas antes de poder buscarse
+      // (confirmado: el sistema real tira un aviso si están vacías). Son
+      // inputs HTML5 type="date" -- el value va en formato AAAA-MM-DD, no
+      // en el dd-mm-aaaa que se ve en pantalla.
+      paso("Completar Fecha Inicio/Termino (requisito para buscar TD5)");
+      const hoy = new Date();
+      const enUnaSemana = new Date(hoy.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const comoISO = (d) => d.toISOString().slice(0, 10);
+      await page.locator("#txtFechaInicio").fill(comoISO(hoy));
+      await page.locator("#txtFechaTermino").fill(comoISO(enUnaSemana));
+    }
 
     paso("Fase 1: volcar HTML + captura + enumerar selects");
     fs.writeFileSync(path.join(SCAN_DIR, "consulta-datos-funcionario.html"), await page.content());
     await page.screenshot({ path: path.join(SCAN_DIR, "consulta-datos-funcionario.png"), fullPage: true });
     const selects = await enumerarSelects(page);
 
-    paso("Fase 2: Atribución (best-effort)");
-    const atribucion = await intentarBuscador(page, {
-      botonBuscar: "#btnBuscarAtribucion",
-      modal: "#modalAtribucion",
-      inputBuscar: "#buscarAtribucionInput",
-      filas: "#atribucionResultados tr",
-    });
+    paso("Fase 2: Atribución");
+    let atribucion = null;
+    try {
+      atribucion = SITIO_REAL
+        ? await escanearAtribucionReal(page)
+        : await intentarBuscador(page, {
+            botonBuscar: "#btnBuscarAtribucion",
+            modal: "#modalAtribucion",
+            inputBuscar: "#buscarAtribucionInput",
+            filas: "#atribucionResultados tr",
+          });
+    } catch (err) {
+      log(`Atribución no encontrada: ${err.message.split("\n")[0]}`);
+    }
 
-    paso("Fase 2: TD5 (best-effort)");
-    const td5 = await intentarBuscador(page, {
-      botonBuscar: "#btnBuscarTd5",
-      modal: "#modalTd5",
-      inputBuscar: "#buscarTd5Input",
-      filas: "#td5Resultados tr",
-    });
+    paso("Fase 2: TD5");
+    let td5 = null;
+    try {
+      td5 = SITIO_REAL
+        ? await escanearTd5Real(page)
+        : await intentarBuscador(page, {
+            botonBuscar: "#btnBuscarTd5",
+            modal: "#modalTd5",
+            inputBuscar: "#buscarTd5Input",
+            filas: "#td5Resultados tr",
+          });
+    } catch (err) {
+      log(`TD5 no encontrado: ${err.message.split("\n")[0]}`);
+    }
 
     paso("Fase 2: Región Cometido (checkboxes, best-effort)");
     let regionCometido = null;

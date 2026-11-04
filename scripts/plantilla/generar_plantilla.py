@@ -58,7 +58,9 @@ DEFINICIONES = {
     "monto": (12, "Monto del cometido en pesos.", "133502", "Entero. Debe ser Dias x valor diario del porcentaje (hoja Valores viatico)."),
     "porcentaje": (12, "Porcentaje del viatico.", "100", "Uno de 35, 40, 50, 60, 70 o 100."),
     "movilizacion": (14, "Tipo de transporte.", "Fiscal", "Elegir de la lista."),
-    "atribucion": (12, "Numero de la atribucion.", "2947", "Elegir de la lista."),
+    "atribucion": (50, "Resolucion o decreto que autoriza el cometido (texto completo, no solo el numero).",
+                   "LA RESOLUCION D.V. N° 2947 DEL 16-09-2025 Y LA RESOLUCION D.R.V. N° 1897 DEL 23-09-2025",
+                   "Elegir de la lista."),
     "td5": (12, "Numero de caja TD5.", "5018026", "Elegir de la lista. Se actualiza cada año."),
 }
 
@@ -84,7 +86,10 @@ def hoja_listas(wb, cat):
         "movilizacion": [t["nombre"] for t in cat["tiposMovilizacion"]],
         "region": [r["nombre"] for r in cat["regiones"]],
         "origen": [r["nombre"] for r in cat["regiones"]] + [o["nombre"] for o in cat["origenesExtra"]],
-        "atribucion": [a["numero"] for a in cat["atribuciones"]],
+        # Texto completo, no el numero de decreto: en el catalogo real el numero
+        # se repite entre resoluciones distintas (ver catalogos.json), la
+        # descripcion completa es la unica que es unica.
+        "atribucion": [a["descripcion"] for a in cat["atribuciones"]],
         "td5": [t["numero"] for t in cat["td5"]],
     }
     rangos = {}
