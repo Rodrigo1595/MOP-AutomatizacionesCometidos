@@ -153,3 +153,16 @@ volumes:
   n8n_data:
   pdfs_data:
   ollama_data:
+
+# Subred fija fuera de todo lo que enruta la VPN del MOP (10/8, 172.16/12,
+# 192.168/16 y subredes como 172.18.0.0/20). Con la subred automatica de
+# Docker (172.18.0.0/16) la ruta 172.18.0.0/20 del MOP le ganaba a la de
+# Docker: con la VPN arriba el monitor daba 524 y n8n perdia backend,
+# postgres y legacy-mocks (2026-11-07). 100.64.0.0/10 (CGNAT) no lo enruta
+# el MOP. Cambiarla exige `docker compose down` antes del `up` (ver
+# n8n-workflows/README.md).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 100.64.250.0/24

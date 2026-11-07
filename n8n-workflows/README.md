@@ -39,20 +39,34 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 3. **Permisos:** crear la interfaz TUN exige `cap_add: NET_ADMIN` y el dispositivo `/dev/net/tun`. No funciona sin ellos.
 4. **Corte por inactividad:** el servidor del MOP cierra el túnel (`Received server disconnect: b0 'Idle Timeout'`) si no pasa tráfico por él. Mientras el RPA no use la VPN, conectarla y dejarla abierta no sirve.
 
-### Diagnóstico de la VPN
+### Rutas y DNS de la VPN
 
-Pendiente (2026-11-06): con la VPN arriba, `monitor.` dio 524 y cloudflared registró `context canceled` hacia `127.0.0.1:6080`. Sin VPN responde bien. La sospecha es que alguna ruta que envía el MOP choca con la red Docker (`172.18.0.0/16`), pero falta confirmarlo.
+La VPN del MOP envía rutas para `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` y subredes más específicas como `172.18.0.0/20`. Hasta el 2026-11-07, la red Docker usaba la subred automática `172.18.0.0/16`, y la ruta `/20` del MOP le ganaba: con la VPN arriba, el gateway Docker salía por `tun0`, el monitor daba 524 y n8n perdía `backend`, `postgres` y `legacy-mocks`. Además, el `vpnc-script` reemplazaba `/etc/resolv.conf` por los DNS del MOP y se perdía el DNS de Docker. Se resolvió así:
 
-Las dos formas de conectar (auto-connect e icono "Conectar VPN") pasan por `vpnc-diagnostico.sh`, que deja en el contenedor:
+- **Subred fija `100.64.250.0/24`** en `docker-compose.yml`, un rango que el MOP no enruta.
+- **DNS dividido con `dnsmasq`** en `127.0.0.1`: `mop.gob.cl` y `mop.gov.cl` van a los DNS que entrega la VPN, y todo lo demás va al DNS de Docker. `vpnc-mop.sh` (el envoltorio del `vpnc-script`) agrega y quita esos dominios al conectar y desconectar. Si se suma un sistema del MOP con otro dominio, hay que agregarlo en `DOMINIOS_MOP` dentro de `entrypoint.sh`.
 
-- `/tmp/vpn-diagnostico.log`: por cada conexión y desconexión, la hora (UTC), las redes divididas y el DNS que entrega el MOP (`CISCO_SPLIT_INC_*`, `INTERNAL_IP4_*`), el timeout de inactividad, la tabla de rutas resultante y por dónde sale el tráfico hacia el gateway Docker.
-- `/tmp/openconnect.log`: la salida de openconnect, acumulada (ya no se sobrescribe en cada intento).
+**Conectar siempre con `vpn-connect.sh`**, ya sea con el icono o en el xterm. Así se usa el envoltorio. Si se llama a `openconnect` a mano sin `--script=/usr/local/bin/vpnc-mop.sh`, vuelve a romperse el DNS.
+
+```bash
+vpn-connect.sh                  # cuenta del .env
+vpn-connect.sh otro.usuario     # otra cuenta: pide la clave en pantalla
+```
+
+**Cambiar la subred** obliga a recrear la red y todos los contenedores. `docker compose up -d` no lo hace solo. En el servidor, antes de que el deploy aplique el cambio: hacer un backup (`scripts/backup-postgres.sh`) y luego `docker compose -f docker-compose.yml down`. Los volúmenes se conservan.
+
+### Diagnóstico
+
+`vpnc-mop.sh` también deja en el contenedor:
+
+- `/tmp/vpn-diagnostico.log`: por cada conexión y desconexión, la hora (UTC), las redes y el DNS que entrega el MOP (`CISCO_SPLIT_INC_*`, `INTERNAL_IP4_*`), el timeout de inactividad, la tabla de rutas resultante, por dónde sale el tráfico hacia el gateway Docker y los dominios que quedaron en `dnsmasq`.
+- `/tmp/openconnect.log`: la salida de openconnect, acumulada; no se sobrescribe en cada intento.
 
 ```bash
 docker exec vpn-connector cat /tmp/vpn-diagnostico.log
 ```
 
-Si `ip route get <gateway docker>` muestra `dev tun0`, el problema son las rutas. `/tmp` se borra al recrear el contenedor (un deploy de esta imagen); un reinicio lo conserva.
+`ip route get <gateway docker>` debe salir por `dev eth0`. Si sale por `dev tun0`, la VPN volvió a pisar la red Docker. `/tmp` se borra al recrear el contenedor (por ejemplo, con un deploy de esta imagen); un reinicio lo conserva.
 
 ## n8n
 
