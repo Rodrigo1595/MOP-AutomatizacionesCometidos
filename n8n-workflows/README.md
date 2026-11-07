@@ -29,6 +29,7 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 | `VPN_AUTO_CONNECT` | `true` conecta al arrancar; `false` no conecta (local y servidor de la demo) |
 | `VPN_SERVER`, `VPN_USER`, `VPN_PASSWORD` | Datos de la VPN. `VPN_SERVER` es obligatorio: sin valor el contenedor no arranca |
 | `VPN_GROUP` | Grupo de autenticación (por defecto `MOP-VPN-ACCESS`) |
+| `VPN_SERVERCERT` | Huella del certificado de `conecta.mop.gob.cl`. Por defecto, la del certificado vigente hasta el 2027-04-26 (ver [Certificado del servidor VPN](#certificado-del-servidor-vpn)) |
 | `CHECK_INTERVAL`, `CONNECT_TIMEOUT` | Segundos entre revisiones del túnel (15) y espera máxima del push 2FA (90) |
 | `VNC_PASSWORD` | Clave del noVNC. Si queda vacía, se genera una nueva al azar en cada arranque y aparece en los logs |
 
@@ -37,7 +38,21 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 1. **El push 2FA no se puede automatizar.** Es el sentido de un segundo factor: alguien aprueba la conexión cada vez que se inicia sesión desde cero.
 2. **Posible mitigación:** muchos proveedores de identidad (Duo, Okta, Azure AD) permiten "recordar este dispositivo" por varios días, lo que evita el push en cada reconexión. Hay que preguntar a TI si esa política está habilitada para la cuenta.
 3. **Permisos:** crear la interfaz TUN exige `cap_add: NET_ADMIN` y el dispositivo `/dev/net/tun`. No funciona sin ellos.
-4. **Corte por inactividad:** el servidor del MOP cierra el túnel (`Received server disconnect: b0 'Idle Timeout'`) si no pasa tráfico por él. Mientras el RPA no use la VPN, conectarla y dejarla abierta no sirve.
+4. **Corte por inactividad:** el servidor del MOP cierra el túnel (`Received server disconnect: b0 'Idle Timeout'`) si pasan 30 minutos sin tráfico (`IDLE_TIMEOUT=1800` en el diagnóstico). Mientras el RPA no use la VPN, conectarla y dejarla abierta no sirve.
+
+### Certificado del servidor VPN
+
+`conecta.mop.gob.cl` usa un certificado válido de GlobalSign (`*.mop.gob.cl`), pero el servidor no envía el certificado intermedio. Por eso openconnect muestra `signer not found` y, sin más configuración, pregunta si se acepta. Las tres formas de conectar usan `--servercert` con la huella de la llave pública (`VPN_SERVERCERT`): solo aceptan ese certificado y rechazan cualquier otro.
+
+Cuando el MOP renueve el certificado (el actual vence el **2027-04-26**), la VPN fallará con `failed verification`. Para corregirlo, hay que calcular la huella nueva desde una red distinta a la del servidor, por ejemplo un PC. Si coincide con la que muestra openconnect en el servidor, se pone en `VPN_SERVERCERT` del `.env` y se reinicia `vpn-connector`:
+
+```bash
+echo | openssl s_client -connect conecta.mop.gob.cl:443 -servername conecta.mop.gob.cl 2>/dev/null \
+  | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \
+  | openssl dgst -sha256 -binary | openssl base64
+```
+
+El resultado va con el prefijo `pin-sha256:`.
 
 ### Rutas y DNS de la VPN
 
