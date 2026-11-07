@@ -31,6 +31,7 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 | `VPN_GROUP` | Grupo de autenticación (por defecto `MOP-VPN-ACCESS`) |
 | `VPN_SERVERCERT` | Huella del certificado de `conecta.mop.gob.cl`. Por defecto, la del certificado vigente hasta el 2027-04-26 (ver [Certificado del servidor VPN](#certificado-del-servidor-vpn)) |
 | `CHECK_INTERVAL`, `CONNECT_TIMEOUT` | Segundos entre revisiones del túnel (15) y espera máxima del push 2FA (90) |
+| `VPN_KEEPALIVE_MIN`, `VPN_KEEPALIVE_URL` | Cada cuántos minutos se consulta esa URL mientras la VPN está arriba, para que el MOP no la corte por inactividad. `0` (por defecto) la apaga; en el servidor se usa `10` |
 | `VNC_PASSWORD` | Clave del noVNC. Si queda vacía, se genera una nueva al azar en cada arranque y aparece en los logs |
 
 ### Limitaciones de la VPN
@@ -38,7 +39,7 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 1. **El push 2FA no se puede automatizar.** Es el sentido de un segundo factor: alguien aprueba la conexión cada vez que se inicia sesión desde cero.
 2. **Posible mitigación:** muchos proveedores de identidad (Duo, Okta, Azure AD) permiten "recordar este dispositivo" por varios días, lo que evita el push en cada reconexión. Hay que preguntar a TI si esa política está habilitada para la cuenta.
 3. **Permisos:** crear la interfaz TUN exige `cap_add: NET_ADMIN` y el dispositivo `/dev/net/tun`. No funciona sin ellos.
-4. **Corte por inactividad:** el servidor del MOP cierra el túnel (`Received server disconnect: b0 'Idle Timeout'`) si pasan 30 minutos sin tráfico (`IDLE_TIMEOUT=1800` en el diagnóstico). Mientras el RPA no use la VPN, conectarla y dejarla abierta no sirve.
+4. **Corte por inactividad:** el servidor del MOP cierra el túnel (`Received server disconnect: b0 'Idle Timeout'`) si pasan 30 minutos sin tráfico (`IDLE_TIMEOUT=1800` en el diagnóstico), y reconectar exige otro push. Durante una carga no pasa, porque el RPA genera tráfico; pasa entre cargas. Solución provisoria: con `VPN_KEEPALIVE_MIN=10`, mientras `tun0` está arriba se consulta `VPN_KEEPALIVE_URL` cada 10 minutos y cada consulta queda en `/tmp/vpn-keepalive.log` (código HTTP; `000` = sin respuesta). Esto evita la política de inactividad del MOP sin autorización de su TI. Si lo detectan, pueden bloquear la cuenta. Además, el túnel queda abierto todo el día, así que hay que endurecer el monitor antes de usar la VPN real en producción (TODO en `CLAUDE.md`). La sesión dura igual un máximo de ~14 días (`Session authentication will expire at ...`) y después pide un push nuevo.
 
 ### Certificado del servidor VPN
 
