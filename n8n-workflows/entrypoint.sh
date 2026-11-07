@@ -5,6 +5,13 @@ VPN_SERVER="${VPN_SERVER:?Debes definir VPN_SERVER}"
 VPN_USER="${VPN_USER:-}"
 VPN_PASSWORD="${VPN_PASSWORD:-}"
 VPN_GROUP="${VPN_GROUP:-MOP-VPN-ACCESS}"
+# Huella de la llave publica del certificado de conecta.mop.gob.cl (*.mop.gob.cl,
+# GlobalSign, vence 2027-04-26). El servidor no envia el certificado intermedio,
+# asi que openconnect no puede validar la cadena y sin esto pregunta "yes/no".
+# Con la huella fija acepta solo ese certificado y rechaza cualquier otro.
+# Al renovarlo el MOP, la VPN falla con "failed verification": calcular la nueva
+# (ver README) y ponerla en VPN_SERVERCERT del .env o aqui.
+VPN_SERVERCERT="${VPN_SERVERCERT:-pin-sha256:tomleVMY4GpDpa4DWJVKrO2xMZE7ngEKOIwDT9JIYdQ=}"
 VPN_AUTO_CONNECT="${VPN_AUTO_CONNECT:-true}"
 CHECK_INTERVAL="${CHECK_INTERVAL:-15}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-90}"
@@ -25,6 +32,7 @@ start_vpn() {
         --background \
         --pid-file=/tmp/openconnect.pid \
         --no-dtls \
+        --servercert="${VPN_SERVERCERT}" \
         --script=/usr/local/bin/vpnc-mop.sh \
         "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log &
 
@@ -202,6 +210,7 @@ if [ -n "\${1:-}" ]; then
         --user="\$1" \
         --authgroup="${VPN_GROUP}" \
         --no-dtls \
+        --servercert="${VPN_SERVERCERT}" \
         --script=/usr/local/bin/vpnc-mop.sh \
         "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
 else
@@ -210,6 +219,7 @@ else
         --passwd-on-stdin \
         --authgroup="${VPN_GROUP}" \
         --no-dtls \
+        --servercert="${VPN_SERVERCERT}" \
         --script=/usr/local/bin/vpnc-mop.sh \
         "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
 fi
