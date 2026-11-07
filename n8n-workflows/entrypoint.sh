@@ -25,7 +25,8 @@ start_vpn() {
         --background \
         --pid-file=/tmp/openconnect.pid \
         --no-dtls \
-        "${VPN_SERVER}" 2>&1 | tee /tmp/openconnect.log &
+        --script=/usr/local/bin/vpnc-diagnostico.sh \
+        "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log &
 
     log "Credenciales enviadas. Aprueba el push 2FA en tu celular (timeout ${CONNECT_TIMEOUT}s)..."
     local waited=0
@@ -115,6 +116,44 @@ EOF
 
 chmod +x /root/Desktop/*.desktop
 
+# Envoltorio del vpnc-script de Debian: anota en /tmp/vpn-diagnostico.log lo
+# que entrega el servidor VPN (redes divididas, DNS, timeout de inactividad) y
+# como quedan las rutas despues de aplicarlo. Sirve para diagnosticar el 524
+# del monitor con la VPN arriba (2026-11-06) sin tener que alcanzar a correr
+# comandos antes de que el MOP corte la sesion por inactividad. Solo variables
+# de red: openconnect no pasa la clave ni la cookie de sesion al script.
+cat > /usr/local/bin/vpnc-diagnostico.sh << 'DIAGEOF'
+#!/usr/bin/env bash
+LOG=/tmp/vpn-diagnostico.log
+{
+    echo "=== $(date -u '+%Y-%m-%d %H:%M:%S') UTC reason=${reason:-?} ==="
+    if [ "${reason:-}" = "connect" ]; then
+        env | grep -E '^(CISCO_|INTERNAL_IP4_|TUNDEV=|VPNGATEWAY=|IDLE_TIMEOUT=)' | sort
+    fi
+} >> "$LOG"
+
+/usr/share/vpnc-scripts/vpnc-script
+rc=$?
+
+if [ "${reason:-}" = "connect" ]; then
+    {
+        echo "--- ip route (despues del vpnc-script, rc=$rc)"
+        ip route
+        # Ruta hacia el gateway de la red Docker: si sale por tun0, las
+        # respuestas al Tunnel de Cloudflare (y n8n -> backend) se pierden.
+        gw=$(cat /tmp/docker-gateway)
+        echo "--- ip route get $gw (gateway Docker)"
+        ip route get "$gw"
+        echo "--- resolv.conf"
+        cat /etc/resolv.conf
+    } >> "$LOG" 2>&1
+fi
+exit $rc
+DIAGEOF
+chmod +x /usr/local/bin/vpnc-diagnostico.sh
+# Se toma al arrancar, antes de cualquier VPN que pueda cambiar la ruta por defecto.
+ip -4 route show default | awk '{print $3; exit}' > /tmp/docker-gateway
+
 # Script de conexión VPN manual (invocable desde el icono del escritorio)
 cat > /usr/local/bin/vpn-connect.sh << VPNEOF
 #!/usr/bin/env bash
@@ -124,7 +163,8 @@ printf '%s\n' "${VPN_PASSWORD}" | openconnect \
     --passwd-on-stdin \
     --authgroup="${VPN_GROUP}" \
     --no-dtls \
-    "${VPN_SERVER}" 2>&1 | tee /tmp/openconnect.log
+    --script=/usr/local/bin/vpnc-diagnostico.sh \
+    "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
 VPNEOF
 chmod +x /usr/local/bin/vpn-connect.sh
 

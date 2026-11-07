@@ -37,6 +37,22 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 1. **El push 2FA no se puede automatizar.** Es el sentido de un segundo factor: alguien aprueba la conexión cada vez que se inicia sesión desde cero.
 2. **Posible mitigación:** muchos proveedores de identidad (Duo, Okta, Azure AD) permiten "recordar este dispositivo" por varios días, lo que evita el push en cada reconexión. Hay que preguntar a TI si esa política está habilitada para la cuenta.
 3. **Permisos:** crear la interfaz TUN exige `cap_add: NET_ADMIN` y el dispositivo `/dev/net/tun`. No funciona sin ellos.
+4. **Corte por inactividad:** el servidor del MOP cierra el túnel (`Received server disconnect: b0 'Idle Timeout'`) si no pasa tráfico por él. Mientras el RPA no use la VPN, conectarla y dejarla abierta no sirve.
+
+### Diagnóstico de la VPN
+
+Pendiente (2026-11-06): con la VPN arriba, `monitor.` dio 524 y cloudflared registró `context canceled` hacia `127.0.0.1:6080`. Sin VPN responde bien. La sospecha es que alguna ruta que envía el MOP choca con la red Docker (`172.18.0.0/16`), pero falta confirmarlo.
+
+Las dos formas de conectar (auto-connect e icono "Conectar VPN") pasan por `vpnc-diagnostico.sh`, que deja en el contenedor:
+
+- `/tmp/vpn-diagnostico.log`: por cada conexión y desconexión, la hora (UTC), las redes divididas y el DNS que entrega el MOP (`CISCO_SPLIT_INC_*`, `INTERNAL_IP4_*`), el timeout de inactividad, la tabla de rutas resultante y por dónde sale el tráfico hacia el gateway Docker.
+- `/tmp/openconnect.log`: la salida de openconnect, acumulada (ya no se sobrescribe en cada intento).
+
+```bash
+docker exec vpn-connector cat /tmp/vpn-diagnostico.log
+```
+
+Si `ip route get <gateway docker>` muestra `dev tun0`, el problema son las rutas. `/tmp` se borra al recrear el contenedor (un deploy de esta imagen); un reinicio lo conserva.
 
 ## n8n
 
