@@ -25,7 +25,7 @@ start_vpn() {
         --background \
         --pid-file=/tmp/openconnect.pid \
         --no-dtls \
-        --script=/usr/local/bin/vpnc-diagnostico.sh \
+        --script=/usr/local/bin/vpnc-mop.sh \
         "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log &
 
     log "Credenciales enviadas. Aprueba el push 2FA en tu celular (timeout ${CONNECT_TIMEOUT}s)..."
@@ -116,15 +116,35 @@ EOF
 
 chmod +x /root/Desktop/*.desktop
 
-# Envoltorio del vpnc-script de Debian: anota en /tmp/vpn-diagnostico.log lo
-# que entrega el servidor VPN (redes divididas, DNS, timeout de inactividad) y
-# como quedan las rutas despues de aplicarlo. Sirve para diagnosticar el 524
-# del monitor con la VPN arriba (2026-11-06) sin tener que alcanzar a correr
-# comandos antes de que el MOP corte la sesion por inactividad. Solo variables
-# de red: openconnect no pasa la clave ni la cookie de sesion al script.
-cat > /usr/local/bin/vpnc-diagnostico.sh << 'DIAGEOF'
+# DNS dividido. El vpnc-script de Debian reemplaza /etc/resolv.conf por los DNS
+# del MOP, y con eso se pierde el DNS interno de Docker (127.0.0.11): n8n deja
+# de resolver backend, postgres y legacy-mocks (visto 2026-11-07). dnsmasq
+# atiende en 127.0.0.1 y manda todo a Docker; al conectar, vpnc-mop.sh le
+# agrega en /run/dnsmasq-vpn.conf los dominios del MOP hacia los DNS que
+# entrega la VPN, y los quita al desconectar. n8n comparte este resolv.conf.
+: > /run/dnsmasq-vpn.conf
+if dnsmasq --listen-address=127.0.0.1 --bind-interfaces --no-resolv --no-hosts \
+        --server=127.0.0.11 --servers-file=/run/dnsmasq-vpn.conf \
+        --pid-file=/run/dnsmasq.pid; then
+    printf 'nameserver 127.0.0.1\noptions edns0 trust-ad ndots:0\n' > /etc/resolv.conf
+else
+    # Tras un reinicio resolv.conf puede seguir apuntando a 127.0.0.1: volver al de Docker.
+    printf 'nameserver 127.0.0.11\noptions edns0 trust-ad ndots:0\n' > /etc/resolv.conf
+    log "ADVERTENCIA: dnsmasq no arranco. Con la VPN arriba no se resolveran los dominios del MOP."
+fi
+
+# Envoltorio del vpnc-script de Debian, usado por las dos formas de conectar:
+# - Aplica rutas e IP como siempre, pero sin tocar resolv.conf (DNS dividido, arriba).
+# - Anota en /tmp/vpn-diagnostico.log lo que entrega el MOP (redes, DNS,
+#   timeout de inactividad) y como quedan las rutas. Solo variables de red:
+#   openconnect no pasa la clave ni la cookie de sesion al script.
+cat > /usr/local/bin/vpnc-mop.sh << 'VPNCEOF'
 #!/usr/bin/env bash
 LOG=/tmp/vpn-diagnostico.log
+SERVERS=/run/dnsmasq-vpn.conf
+# Dominios de RRHH (personal.mop.gob.cl), Firmador y SSD (ssdsec.mop.gov.cl).
+DOMINIOS_MOP="mop.gob.cl mop.gov.cl"
+
 {
     echo "=== $(date -u '+%Y-%m-%d %H:%M:%S') UTC reason=${reason:-?} ==="
     if [ "${reason:-}" = "connect" ]; then
@@ -132,8 +152,24 @@ LOG=/tmp/vpn-diagnostico.log
     fi
 } >> "$LOG"
 
-/usr/share/vpnc-scripts/vpnc-script
+env -u INTERNAL_IP4_DNS -u INTERNAL_IP6_DNS -u CISCO_DEF_DOMAIN -u CISCO_SPLIT_DNS \
+    /usr/share/vpnc-scripts/vpnc-script
 rc=$?
+
+case "${reason:-}" in
+    connect)
+        for dominio in $DOMINIOS_MOP; do
+            for ns in ${INTERNAL_IP4_DNS:-}; do
+                echo "server=/$dominio/$ns"
+            done
+        done > "$SERVERS"
+        ;;
+    disconnect)
+        : > "$SERVERS"
+        ;;
+esac
+# dnsmasq relee --servers-file con SIGHUP.
+[ -s /run/dnsmasq.pid ] && kill -HUP "$(cat /run/dnsmasq.pid)" 2>/dev/null
 
 if [ "${reason:-}" = "connect" ]; then
     {
@@ -144,27 +180,39 @@ if [ "${reason:-}" = "connect" ]; then
         gw=$(cat /tmp/docker-gateway)
         echo "--- ip route get $gw (gateway Docker)"
         ip route get "$gw"
-        echo "--- resolv.conf"
-        cat /etc/resolv.conf
+        echo "--- dnsmasq ($SERVERS)"
+        cat "$SERVERS"
     } >> "$LOG" 2>&1
 fi
 exit $rc
-DIAGEOF
-chmod +x /usr/local/bin/vpnc-diagnostico.sh
+VPNCEOF
+chmod +x /usr/local/bin/vpnc-mop.sh
 # Se toma al arrancar, antes de cualquier VPN que pueda cambiar la ruta por defecto.
 ip -4 route show default | awk '{print $3; exit}' > /tmp/docker-gateway
 
-# Script de conexión VPN manual (invocable desde el icono del escritorio)
+# Script de conexión VPN manual (icono del escritorio o xterm). Sin argumentos
+# usa la cuenta del .env; con un usuario (`vpn-connect.sh otro.usuario`) pide
+# la clave en pantalla. Usar siempre este script y no openconnect a mano: sin
+# --script=vpnc-mop.sh se vuelve a perder el DNS de Docker.
 cat > /usr/local/bin/vpn-connect.sh << VPNEOF
 #!/usr/bin/env bash
 echo "=== Conectando a VPN: ${VPN_SERVER} ==="
-printf '%s\n' "${VPN_PASSWORD}" | openconnect \
-    --user="${VPN_USER}" \
-    --passwd-on-stdin \
-    --authgroup="${VPN_GROUP}" \
-    --no-dtls \
-    --script=/usr/local/bin/vpnc-diagnostico.sh \
-    "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
+if [ -n "\${1:-}" ]; then
+    openconnect \
+        --user="\$1" \
+        --authgroup="${VPN_GROUP}" \
+        --no-dtls \
+        --script=/usr/local/bin/vpnc-mop.sh \
+        "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
+else
+    printf '%s\n' "${VPN_PASSWORD}" | openconnect \
+        --user="${VPN_USER}" \
+        --passwd-on-stdin \
+        --authgroup="${VPN_GROUP}" \
+        --no-dtls \
+        --script=/usr/local/bin/vpnc-mop.sh \
+        "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
+fi
 VPNEOF
 chmod +x /usr/local/bin/vpn-connect.sh
 

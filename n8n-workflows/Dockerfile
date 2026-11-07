@@ -13,6 +13,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # dependencias. Las fuentes van explicitas porque --no-install-recommends las omite.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     openconnect \
+    dnsmasq-base \
     xvfb \
     x11vnc \
     python3 \
