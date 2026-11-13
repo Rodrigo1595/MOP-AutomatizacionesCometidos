@@ -77,6 +77,51 @@ const HEADLESS = process.env.HEADLESS !== "false";
 const SLOW_MO = Number(process.env.SLOW_MO || 0);
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
 
+// --- SITIO_REAL: sitios reales del MOP en vez de legacy-mocks ---------------
+// Selectores de RRHH y SSD mapeados a mano (DevTools, vía VPN) el 2026-11-09/10.
+// Firmador real: AUN NO MAPEADO (ver abajo, sigue yendo contra el mock).
+const SITIO_REAL = process.env.SITIO_REAL === "true";
+const RRHH_BASE_URL_REAL = (process.env.RRHH_BASE_URL_REAL || "https://personal.mop.gob.cl").replace(/\/+$/, "");
+const SSD_BASE_URL_REAL = (process.env.SSD_BASE_URL_REAL || "http://ssdsec.mop.gov.cl").replace(/\/+$/, "");
+const RRHH_USUARIO = process.env.RRHH_USUARIO || "";
+const RRHH_CLAVE = process.env.RRHH_CLAVE || "";
+// Label visible del "Grupo" de SSD a elegir (si el login real pide uno) y de
+// "Firmado/Originado por" dentro del documento -- mismo valor que ya usaba el
+// mock para esto ultimo.
+const SSD_FIRMADO_POR = process.env.SSD_FIRMADO_POR || "UNIDAD DE RECURSOS HUMANOS Y ADMINISTRACION DRV V REGION";
+const SSD_DESTINATARIO = process.env.SSD_DESTINATARIO || "OFICINA DE PARTES DRV V REGION";
+const FIRMADOR_BASE_URL_REAL = (process.env.FIRMADOR_BASE_URL_REAL || "https://firmador.mop.gob.cl").replace(/\/+$/, "");
+const FIRMADOR_USUARIO = process.env.FIRMADOR_USUARIO || "";
+const FIRMADOR_CLAVE = process.env.FIRMADOR_CLAVE || "";
+// Personas a agregar al flujo (normalmente 3: 1 Aprobador + 2 Firmantes,
+// confirmado en vivo el 2026-11-11). Formato: "texto a buscar:ROL" separados
+// por ";", ej. "HERNAN SAAVEDRA:APROBADOR;LEONARDO RODRIGUEZ:FIRMANTE;LUCIANO
+// RETAMALES:FIRMANTE". No tiene un default razonable -- depende de quien
+// corresponda en cada region, es una decision de negocio, no algo que se
+// pueda adivinar.
+const FIRMADOR_PERSONAS = (process.env.FIRMADOR_PERSONAS || "")
+  .split(";")
+  .map((par) => par.trim())
+  .filter(Boolean)
+  .map((par) => {
+    const [responsable, rol] = par.split(":").map((x) => x.trim());
+    return { responsable, rol: rol || "FIRMANTE" };
+  });
+const SSD_USUARIO = process.env.SSD_USUARIO || "";
+const SSD_CLAVE = process.env.SSD_CLAVE || "";
+// Traba de seguridad: sin esto en "true", el script llena todo pero NUNCA
+// hace clic en los botones que graban de verdad (ni en RRHH ni en SSD) --
+// pensado para poder probar el llenado contra el sitio real sin crear
+// cometidos/documentos reales por accidente.
+const SITIO_REAL_CONFIRMAR = process.env.SITIO_REAL_CONFIRMAR === "true";
+// Traba APARTE para el ultimo paso de Firmador (confirmar el flujo): a
+// diferencia de grabar en RRHH/SSD (que solo deja un registro para dar de
+// baja despues), confirmar el flujo en Firmador NOTIFICA DE VERDAD a
+// personas reales (Aprobador/Firmante) -- por eso necesita su propio
+// interruptor, independiente de SITIO_REAL_CONFIRMAR, para poder probar
+// RRHH+SSD reales sin arriesgarse a disparar esto por accidente.
+const FIRMADOR_CONFIRMAR = process.env.FIRMADOR_CONFIRMAR === "true";
+
 const log = (msg) => console.error(`[cometido-completo] ${msg}`);
 
 // Los diálogos nativos (alert/confirm) bloquean el hilo de JS de la página
@@ -148,6 +193,32 @@ function escaparRegex(texto) {
   return texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// "06-11-2030" (formato de la fila validada) -> "2030-11-06" (formato que
+// pide <input type="date"> en el formulario real de RRHH).
+function aFechaISO(ddmmaaaa) {
+  const [d, m, a] = ddmmaaaa.split("-");
+  return `${a}-${m}-${d}`;
+}
+
+// El RUT de la fila viene normalizado como "11111111-1" (con DV); el campo
+// real de RRHH pide el RUT "sin digito" (sin el DV).
+function rutSinDv(rut) {
+  return rut.split("-")[0];
+}
+
+// Checkbox real de "Región Cometido": id = "cheregion" + nombre de la region
+// sin tildes/espacios, salvo dos casos especiales (confirmado en vivo el
+// 2026-11-09 contra personal.mop.gob.cl).
+function idRegionCometido(nombreRegion) {
+  const ESPECIALES = { metropolitana: "rm", nivelcentral: "nc" };
+  const clave = nombreRegion
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+  return `cheregion${ESPECIALES[clave] || clave}`;
+}
+
 // --- 1. SSD: crear el documento y obtener el N° de Proceso -----------------
 
 async function crearDocumentoSsd(context, materia, paso) {
@@ -198,6 +269,92 @@ async function crearDocumentoSsd(context, materia, paso) {
 
   await page.close();
   return match[1];
+}
+
+// --- 1b. SSD REAL: idem, contra ssdsec.mop.gov.cl ---------------------------
+//
+// Mapeado en vivo el 2026-11-10/13 (ver memoria "ep02_mapeo_sitio_real").
+// Login real confirmado el 2026-11-13 en `${SSD_BASE_URL_REAL}/` (formulario
+// name="FrmLogin"): `#txtUsuario` no existe, es `input[name="txtUsuario"]`,
+// clave `input[name="txtPass"]`, boton `input[name="BtnEnviarRut"]`
+// (`value="Aceptar"`, no es submit nativo, usa `onclick="irpagina(...)"`).
+//
+// Es una pagina de <frameset> clasica (sin SPA): el menu vive en el frame
+// "frmMenu" y el contenido en "frmMain". No se inspeccionaron los links del
+// menu (Salidas > Enviar Nuevos Documentos) con DevTools -- en su lugar se
+// navega DIRECTO a la pagina real del formulario, cuyo nombre se descubrio
+// en un campo oculto del propio formulario (`HTxtPagina` = "Salida_no_Respuesta.asp").
+// TODO: confirmar que esta ruta directa funciona igual que entrar por el menu.
+async function crearDocumentoSsdReal(context, materia, paso) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+
+  paso("SSD real: login");
+  await page.goto(SSD_BASE_URL_REAL, { waitUntil: "domcontentloaded" });
+  await page.locator('input[name="txtUsuario"]').fill(SSD_USUARIO);
+  await page.locator('input[name="txtPass"]').fill(SSD_CLAVE);
+  await page.locator('input[name="BtnEnviarRut"]').click();
+
+  paso('SSD real: confirmar Grupo (se deja el que sale por defecto) e ingresar al menú principal');
+  await page.waitForURL(/inicio\.asp/i, { timeout: 15000 }).catch(() => {});
+  await page.locator('input[name="Aceptar"]').click();
+  await page.waitForURL(/frameset_sec\.asp/i, { timeout: 15000 }).catch(() => {});
+
+  paso("SSD real: ir directo al formulario de Enviar Nuevos Documentos");
+  const frame = page.frame({ name: "frmMain" });
+  if (!frame) throw new Error('SSD real: no se encontro el frame "frmMain" (¿la pagina pidio login?)');
+  await frame.goto(`${SSD_BASE_URL_REAL}/Salida_no_Respuesta.asp`, { waitUntil: "domcontentloaded" }).catch(() => {});
+  // Si la navegacion directa del frame no funciona en este sitio, queda
+  // disponible como respaldo clickear el menu real: frmMenu > "Salidas" >
+  // "Enviar Nuevos Documentos" (hay que inspeccionar esos links primero).
+
+  paso('SSD real: confirmar que el radio quede en "A Trámite" (viene marcado por defecto)');
+  const radioTramite = frame.locator('input[name="RdbDoc"][value="T"]');
+  if (!(await radioTramite.isChecked())) await radioTramite.check();
+
+  paso(`SSD real: Firmado/Originado por = "${SSD_FIRMADO_POR}"`);
+  await elegirDesdePopupSsd(context, frame, 'input[name="TxtOriginado_Des"]', SSD_FIRMADO_POR);
+
+  paso(`SSD real: Destinatario = "${SSD_DESTINATARIO}"`);
+  await elegirDesdePopupSsd(context, frame, 'input[name="TxtDestinatario_Des"]', SSD_DESTINATARIO);
+
+  paso('SSD real: Tipo Documento = "RESOLUCIÓN COMETIDO DE SERVICIO" (esto recarga la pagina sola, es normal)');
+  await frame.locator('select[name="Cbo_TipoDocto"]').selectOption({ label: "RESOLUCIÓN COMETIDO DE SERVICIO" });
+  await page.waitForLoadState("domcontentloaded");
+
+  paso(`SSD real: Materia = "${materia}"`);
+  await frame.locator('input[name="TxtDescripcion"]').fill(materia);
+
+  if (!SITIO_REAL_CONFIRMAR) {
+    paso("SSD real: SITIO_REAL_CONFIRMAR no esta activo -- NO se graba, se corta aqui a proposito");
+    await page.close();
+    throw new Error(
+      "SSD real: formulario llenado pero no grabado (SITIO_REAL_CONFIRMAR!=true). " +
+        "Revisar a mano en el monitor antes de activar la grabacion real."
+    );
+  }
+
+  paso("SSD real: grabar y capturar N° de Proceso (TODO: confirmar que el mensaje es un alert() nativo como en el mock)");
+  const alerts = wireDialogs(page);
+  const mensaje = await clickYEsperarAlerta(frame.locator('input[name="Grabar"]'), alerts);
+  const match = /El Numero de Proceso es:(\d+)/.exec(mensaje);
+  if (!match) throw new Error(`SSD real: no se pudo leer el N° de Proceso del mensaje: "${mensaje}"`);
+
+  await page.close();
+  return match[1];
+}
+
+// Los campos "Firmado/Originado por" y "Destinatario" del SSD real no son
+// texto libre: al escribir y presionar Enter abren una ventana emergente
+// (seleccion_origenes_destinos.asp) que hay que buscar y clickear -- mapeado
+// en vivo el 2026-11-10.
+async function elegirDesdePopupSsd(context, frame, selectorInput, textoABuscar) {
+  const input = frame.locator(selectorInput);
+  await input.fill(textoABuscar);
+  const [popup] = await Promise.all([context.waitForEvent("page"), input.press("Enter")]);
+  await popup.waitForLoadState();
+  await popup.locator(`td:text-is("${textoABuscar}")`).first().click();
+  await popup.waitForEvent("close", { timeout: 3000 }).catch(() => {});
 }
 
 // --- 2. RRHH: llenar y grabar el cometido, imprimir la resolución ----------
@@ -349,6 +506,164 @@ async function terminarCometidoRrhh(page, alerts, numeroProceso, { diasActividad
   return { numeroCometido, pdfPath, nombreFuncionario };
 }
 
+// --- 2b. RRHH REAL: idem, contra personal.mop.gob.cl ------------------------
+//
+// Mapeado en vivo el 2026-11-09 (formulario completo, modales de Atribución/
+// TD5/Imputación/Días) -- ver memoria "ep02_mapeo_sitio_real". Huecos sin
+// confirmar, marcados abajo con TODO: (1) que pasa justo despues de hacer
+// clic en "Grabar Cometido" (N° de Cometido, boton de imprimir) -- nunca se
+// probo en vivo a proposito, para no crear un cometido real durante el
+// mapeo; (2) el selector exacto del boton de busqueda de "Imputación
+// Presupuestaria" (se infiere por posicion de columna, la fila se arma con
+// JS y no se inspecciono su HTML puntual).
+
+async function iniciarCometidoRrhhReal(context, fila, paso) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  const alerts = wireDialogs(page);
+
+  paso("RRHH real: login");
+  await page.goto(RRHH_BASE_URL_REAL, { waitUntil: "domcontentloaded" });
+  await page.locator("#iduser").fill(RRHH_USUARIO);
+  await page.locator("#idpassword").fill(RRHH_CLAVE);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/home|inicio/i, { timeout: 15000 }).catch(() => {});
+
+  paso(`RRHH real: buscar funcionario (RUT ${fila.rut})`);
+  await page.goto(`${RRHH_BASE_URL_REAL}/Viatico/FormCreaViatico`, { waitUntil: "domcontentloaded" });
+  await page.locator("#txtRut").fill(rutSinDv(fila.rut));
+  await Promise.all([
+    page.waitForURL(/ConsultaDatosFuncionario/i, { timeout: 15000 }).catch(() => {}),
+    page.locator("#btnBuscarUsuario").click(),
+  ]);
+  const nombreFuncionario = (await page.locator("#txtNombre").inputValue()).trim();
+  if (!nombreFuncionario) throw new Error(`RRHH real no reconoció el RUT ${fila.rut}`);
+
+  paso("RRHH real: completar fechas, objetivo, considerando, lugar, tipo objetivo/movilización y región");
+  await page.locator("#txtFechaInicio").fill(aFechaISO(fila.fechaInicio));
+  await page.locator("#txtFechaTermino").fill(aFechaISO(fila.fechaTermino));
+  await page.locator("#txtObjetivo").fill(fila.motivo.toUpperCase());
+  await page.locator("#txtConsiderando").fill(fila.considerando);
+  await page.selectOption("#ddlTipoObjetivo", { label: "TRASLADO DE PERSONAL" });
+  await page.selectOption("#ddlTipoMovilizacion", { label: fila.movilizacion.rrhh });
+  await page.locator("#txtLugar").fill(fila.destino);
+  await page.selectOption("#ddlRegion", { label: fila.origen.rrhhPrincipal });
+
+  paso(`RRHH real: marcar Región Cometido (${fila.region.rrhhCasilla})`);
+  await page.locator(`#${idRegionCometido(fila.region.rrhhCasilla)}`).check();
+
+  paso(`RRHH real: elegir Atribución ("${fila.atribucion.descripcion.trim()}")`);
+  await page.locator("#btnModalConfiere").click();
+  await page.locator("#modal_confiere.show").waitFor();
+  await page.waitForTimeout(500); // la tabla se llena via JS al abrir, no es instantaneo
+  const filaAtribucion = page
+    .locator("#resultado_confiere tr")
+    .filter({ hasText: fila.atribucion.descripcion.trim() });
+  if ((await filaAtribucion.count()) === 0) {
+    throw new Error(`RRHH real no tiene la atribución "${fila.atribucion.descripcion.trim()}"`);
+  }
+  await filaAtribucion.first().locator("button").click();
+  await page.locator("#modal_confiere.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+
+  paso(`RRHH real: elegir TD5 ${fila.td5.numero}`);
+  await page.locator("#btnModalTd5").click();
+  await page.locator("#modal_td5.show").waitFor();
+  await page.waitForTimeout(500);
+  const filaTd5 = page.locator("#resultado_td tr").filter({ hasText: fila.td5.numero });
+  if ((await filaTd5.count()) === 0) throw new Error(`RRHH real no tiene el TD5 ${fila.td5.numero}`);
+  await filaTd5.first().locator("button").click();
+  await page.locator("#modal_td5.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+
+  paso("RRHH real: elegir Imputación Presupuestaria (Asignación del TD5)");
+  // TODO: selector del boton de busqueda inferido por posicion de columna
+  // (la 10a: N° Linea/Año/Mes/100/70/60/50/40/35/Imputación Presupuestaria/
+  // Monto/Accion) -- confirmar con DevTools si esto falla.
+  const filaLinea = page.locator("#resultado_td5 tr").first();
+  await filaLinea.waitFor({ timeout: 10000 });
+  await filaLinea.locator("td").nth(9).locator("button, input[type=button]").click();
+  await page.locator("#modal_asignaciones.show").waitFor({ timeout: 5000 }).catch(() => {});
+  const calidad = (await page.locator("#txtCalidad").inputValue()).trim().toUpperCase();
+  let filaAsignacion = page.locator("#resultado_asignacion tr").filter({ hasText: `VIATICOS ${calidad}` });
+  if ((await filaAsignacion.count()) === 0) {
+    log(`RRHH real: no se encontró una asignación "VIATICOS ${calidad}", se usa la primera disponible`);
+    filaAsignacion = page.locator("#resultado_asignacion tr").first();
+  } else {
+    filaAsignacion = filaAsignacion.first();
+  }
+  await filaAsignacion.locator("button").click();
+  await page.locator("#modal_asignaciones.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+
+  paso("RRHH real: verificar el monto calculado");
+  const montoRrhh = aEntero(await page.locator("#txtValorViatico").inputValue());
+  if (montoRrhh !== fila.monto) {
+    throw new Error(`El monto que calcula RRHH real (${montoRrhh}) no coincide con el del archivo (${fila.monto})`);
+  }
+
+  paso("RRHH real: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
+  return { page, alerts, diasActividad: fila.diasActividad, nombreFuncionario };
+}
+
+async function terminarCometidoRrhhReal(page, alerts, numeroProceso, { diasActividad, nombreFuncionario }, paso) {
+  paso(`RRHH real: completar N° Proceso SSD (${numeroProceso})`);
+  await page.locator("#txtNumeroProceso").fill(numeroProceso);
+
+  paso(`RRHH real: marcar los días con actividad (${diasActividad.join(", ")})`);
+  await page.locator("#btnCalendarioViatico").click();
+  await page.locator("#modal_calendario.show").waitFor();
+  const filasDias = page.locator("#resultado_calendario tr");
+  await filasDias.first().waitFor({ timeout: 10000 });
+  const enModal = new Set();
+  for (let i = 0; i < (await filasDias.count()); i++) {
+    const filaDia = filasDias.nth(i);
+    const fecha = (await filaDia.locator("td").nth(1).innerText()).trim();
+    enModal.add(fecha);
+    await filaDia.locator('input[type="checkbox"]').setChecked(diasActividad.includes(fecha));
+  }
+  const faltantes = diasActividad.filter((d) => !enModal.has(d));
+  if (faltantes.length) {
+    throw new Error(`RRHH real no permite marcar ${faltantes.join(", ")} (¿fin de semana?) -- revisar el Considerando`);
+  }
+  await page.locator("#btnGrabaCalendario").click();
+  await page.locator("#modal_calendario.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+
+  if (!SITIO_REAL_CONFIRMAR) {
+    paso("RRHH real: SITIO_REAL_CONFIRMAR no está activo -- NO se graba, se corta aquí a propósito");
+    await page.close();
+    throw new Error(
+      "RRHH real: formulario llenado pero no grabado (SITIO_REAL_CONFIRMAR!=true). " +
+        "Revisar a mano en el monitor antes de activar la grabación real."
+    );
+  }
+
+  // Confirmado en vivo el 2026-11-12: NO es un alert() nativo como el mock --
+  // es un modal propio de la pagina, id="mensajeModal" (reutilizado para
+  // otros avisos de exito tambien), con el texto en ".modal-body" y el boton
+  // "Cerrar" en ".modal-footer".
+  paso("RRHH real: grabar cometido y capturar N° de Cometido");
+  await page.locator("#btnGrabarViatico").click();
+  await page.locator("#mensajeModal.show").waitFor({ timeout: 10000 });
+  const mensajeGrabar = (await page.locator("#mensajeModal .modal-body").innerText()).trim();
+  await page.locator("#mensajeModal .modal-footer button").click();
+
+  const matchCometido = /N°(\d+)/.exec(mensajeGrabar);
+  if (!matchCometido) throw new Error(`No se pudo leer el N° de Cometido del mensaje: "${mensajeGrabar}"`);
+  const numeroCometido = matchCometido[1];
+
+  // Confirmado en vivo: "Imprimir Cometido" descarga el PDF directo (sin
+  // ventana emergente como en el mock).
+  paso("RRHH real: imprimir cometido y guardar el PDF de la resolución");
+  fs.mkdirSync(PDF_DIR, { recursive: true });
+  const pdfPath = path.join(PDF_DIR, `resolucion_cometido_${numeroCometido}.pdf`);
+  const [descarga] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#btnImprimirViatico").click(),
+  ]);
+  await descarga.saveAs(pdfPath);
+
+  await page.close();
+  return { numeroCometido, pdfPath, nombreFuncionario };
+}
+
 // --- 3. Firmador: subir la resolución y crear el flujo de firmas -----------
 
 async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
@@ -401,6 +716,95 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
   return numeroExpediente;
 }
 
+// --- 3b. Firmador REAL: idem, contra firmador.mop.gob.cl --------------------
+//
+// Mapeado en vivo el 2026-11-11 (ver memoria "ep02_mapeo_sitio_real"). El
+// formulario real es bastante distinto al que asumía el mock: no hay
+// "Materia" de texto libre -- se busca por N° de Proceso SSD y la Materia/
+// Tipo Documento SSD/Destino se traen solos (de solo lectura, para verificar)
+// desde el mismo documento que se creo en SSD.
+//
+// TODO sin confirmar (a proposito, para no notificar de verdad a 3 personas
+// reales durante el mapeo): que pasa tras hacer clic en el boton de
+// confirmacion final del modal (#btnConfCreaFlujo) -- no se sabe si alerta
+// con el N° de Expediente como el mock, si redirige a una bandeja, etc.
+async function crearFlujoFirmadorReal(context, numeroProceso, pdfPath, paso) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+
+  paso("Firmador real: login");
+  await page.goto(FIRMADOR_BASE_URL_REAL, { waitUntil: "domcontentloaded" });
+  await page.locator("#inp_usr").fill(FIRMADOR_USUARIO);
+  await page.locator("#inp_pass").fill(FIRMADOR_CLAVE);
+  await page.locator("#btnLogin").click();
+  await page.waitForURL(/Base\/inicio/i, { timeout: 15000 }).catch(() => {});
+
+  paso(`Firmador real: buscar N° de Proceso (${numeroProceso}) en Enviar Documento a Flujo`);
+  await page.goto(`${FIRMADOR_BASE_URL_REAL}/Flujo/Creacion_Flujo`, { waitUntil: "domcontentloaded" });
+  await page.selectOption("#ddl_TipoDocumento", { label: "RESOLUCIÓN DE COMETIDO (OPV)" });
+  await page.locator("#inp_nroproceso").fill(numeroProceso);
+  await page.locator("#btnBussd").click();
+
+  const materiaEncontrada = await page.locator("#inp_materia").inputValue();
+  if (!materiaEncontrada) {
+    throw new Error(`Firmador real no encontró el documento SSD con N° de Proceso ${numeroProceso}`);
+  }
+
+  paso("Firmador real: Nombre Flujo / Descripción Flujo (= Materia del documento SSD)");
+  await page.locator("#inp_nombreflujo").fill(materiaEncontrada.slice(0, 80));
+  await page.locator("#inp_descripcionflujo").fill(materiaEncontrada.slice(0, 180));
+
+  paso("Firmador real: subir el PDF de la resolución");
+  await page.locator('input[type="file"][name="qqfile"]').setInputFiles(pdfPath);
+  await page.waitForTimeout(500); // el widget (Fine Uploader) tarda un poco en mostrar el archivo adjuntado
+
+  if (FIRMADOR_PERSONAS.length === 0) {
+    throw new Error("Firmador real: falta FIRMADOR_PERSONAS (a quienes asignarles el paso) -- es una decisión de negocio, no tiene default.");
+  }
+  for (const { responsable, rol } of FIRMADOR_PERSONAS) {
+    paso(`Firmador real: agregar responsable de paso ("${responsable}", rol ${rol})`);
+    // "Responsable de paso" es un combobox de busqueda (libreria "selectize"),
+    // no un <select> comun -- se escribe en el input visible y se elige la
+    // sugerencia. TODO: el selector de la sugerencia se infiere por la
+    // convencion de esa libreria (".selectize-dropdown-content .option"), no
+    // se confirmo con DevTools -- revisar si falla.
+    await page.locator('input[placeholder="Seleccione Responsable..."]').fill(responsable);
+    await page.locator(".selectize-dropdown-content .option").first().waitFor({ timeout: 5000 });
+    await page.locator(".selectize-dropdown-content .option").first().click();
+    await page.selectOption("#ddl_Rol", { label: rol });
+    await page.locator("#btnAgregarPersona").click();
+    await page.waitForTimeout(300); // dar tiempo a que se agregue a la tabla antes de la siguiente persona
+  }
+
+  paso("Firmador real: abrir modal de confirmación y fijar Oficina de Partes = Valparaíso / Resoluciones RCF Valparaíso");
+  // "Servicio Oficina Partes" se deja con su valor por defecto (confirmado
+  // con Roberto el 2026-11-11, no se toca).
+  await page.locator("#btnCrearFlujo").click();
+  await page.selectOption("#ddl_OficinaPartes_reg", { label: "VALPARAISO" });
+  await page.selectOption("#ddl_OficinaPartes_nom", { label: "Resoluciones RCF Valparaíso" });
+
+  if (!FIRMADOR_CONFIRMAR) {
+    paso("Firmador real: FIRMADOR_CONFIRMAR no está activo -- NO se crea el flujo, se corta aquí a propósito");
+    await page.locator('.modal.show button:has-text("Cerrar")').click().catch(() => {});
+    await page.close();
+    throw new Error(
+      "Firmador real: formulario llenado pero el flujo no se creó (FIRMADOR_CONFIRMAR!=true). " +
+        "OJO: confirmar el flujo de verdad notifica a personas reales (Aprobador/Firmante) -- es un " +
+        "interruptor aparte de SITIO_REAL_CONFIRMAR a propósito."
+    );
+  }
+
+  // TODO: no se probó en vivo qué pasa después de este clic (¿alert() con el
+  // N° de Expediente? ¿redirige a una bandeja?) -- a propósito, para no
+  // notificar a 3 personas reales durante el mapeo.
+  paso("Firmador real: confirmar creación del flujo (comportamiento posterior SIN CONFIRMAR, ver TODO arriba)");
+  await page.locator("#btnConfCreaFlujo").click();
+  throw new Error(
+    "Firmador real: se confirmó la creación del flujo, pero capturar el N° de Expediente no está " +
+      "implementado todavía (falta inspeccionar qué pasa en pantalla después de confirmar)."
+  );
+}
+
 // --- orquestación de un cometido (una fila) ---------------------------------
 
 async function procesarCometido(context, fila) {
@@ -415,6 +819,38 @@ async function procesarCometido(context, fila) {
   // Orden real: se empieza en RRHH, se deja esa pestaña abierta a medio
   // llenar, se va a SSD a sacar el N° de Proceso, y se vuelve a la MISMA
   // pestaña de RRHH para terminar -- no al revés.
+  if (SITIO_REAL) {
+    // crearFlujoFirmadorReal corta con un error explícito apenas después de
+    // confirmar el flujo (ver TODO adentro) hasta confirmar en vivo qué pasa
+    // en pantalla en ese punto -- a propósito, para no avanzar a ciegas.
+    const {
+      page: paginaRrhhReal,
+      alerts: alertsRrhhReal,
+      diasActividad,
+      nombreFuncionario,
+    } = await iniciarCometidoRrhhReal(context, fila, paso);
+    const numeroProcesoReal = await crearDocumentoSsdReal(context, materia, paso);
+    const { numeroCometido, pdfPath } = await terminarCometidoRrhhReal(
+      paginaRrhhReal,
+      alertsRrhhReal,
+      numeroProcesoReal,
+      { diasActividad, nombreFuncionario },
+      paso
+    );
+    const numeroExpediente = await crearFlujoFirmadorReal(context, numeroProcesoReal, pdfPath, paso);
+
+    return {
+      ok: true,
+      rut: fila.rut,
+      nombre: nombreFuncionario,
+      numeroProceso: numeroProcesoReal,
+      numeroCometido,
+      numeroExpediente,
+      pdf: pdfPath,
+      pasos,
+    };
+  }
+
   const { page: paginaRrhh, alerts: alertsRrhh, ...fechas } = await iniciarCometidoRrhh(context, fila, paso);
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
   const { numeroCometido, pdfPath, nombreFuncionario } = await terminarCometidoRrhh(
