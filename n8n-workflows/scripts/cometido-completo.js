@@ -1,32 +1,30 @@
 #!/usr/bin/env node
 /**
- * Automatización EP-02: simula la creación completa de un cometido de
- * traslado recorriendo los 3 sistemas legacy en el orden real en que lo
- * hace el funcionario a mano: RRHH (empieza a llenar el cometido, pero deja
- * el N° Proceso SSD en blanco) -> SSD (crea el documento y saca ese N° de
- * Proceso) -> vuelta a la MISMA pestaña de RRHH (completa el N° Proceso,
- * graba e imprime la resolución) -> Firmador (sube esa resolución y crea el
- * flujo de firmas) — contra los mocks estáticos de `legacy-mocks/` (no
- * contra los sistemas reales del MOP, que requieren VPN y credenciales
- * reales).
+ * Automatización EP-02: crea un cometido de traslado recorriendo los tres
+ * sistemas en el orden en que lo hace el funcionario a mano:
+ *   1. RRHH: empieza a llenar el cometido y deja el N° de Proceso SSD en blanco.
+ *   2. SSD: crea el documento y obtiene ese N° de Proceso.
+ *   3. RRHH, en la MISMA pestaña: completa el N° de Proceso, graba e imprime la resolución.
+ *   4. Firmador: sube la resolución y crea el flujo de firmas.
  *
- * Pensada para desarrollar/probar el flujo de Playwright antes de apuntarlo
- * a los sistemas reales vía VPN (ver n8n-workflows/README.md).
+ * Corre contra los mocks de `legacy-mocks/`, no contra los sistemas reales del
+ * MOP (que requieren VPN y credenciales). Sirve para desarrollar el flujo antes
+ * de apuntarlo a los reales (ver n8n-workflows/README.md).
  *
  * Dos modos:
- *   - Sin COMETIDOS_FILE: corre UN cometido con los datos de las variables de
- *     entorno sueltas (modo original, útil para pruebas rápidas).
- *   - Con COMETIDOS_FILE: lee el JSON { filas: [...] } que arma n8n con las
- *     filas YA VALIDADAS por el backend (backend/validar-cometidos.js, a
- *     partir de la plantilla oficial frontend/plantillas/plantilla-cometidos.xlsx)
- *     y corre un cometido POR FILA, uno detrás de otro. Cada fila trae fechas,
- *     diasActividad (días del Considerando), origen/región/movilización con el
- *     texto exacto de las opciones de RRHH, atribución, TD5, porcentaje y monto.
- *     El mock de RRHH solo reconoce los RUT de `FUNCIONARIOS_MOCK` en
- *     `legacy-mocks/rrhh/shell.js` -- cualquier otro RUT hace fallar esa fila
- *     con "Funcionario no encontrado." (no detiene el resto).
- *     Si el monto que calcula RRHH no coincide con el del archivo, o un día de
- *     actividad no aparece en el modal de días, la fila queda como excepción.
+ *   - Con COMETIDOS_FILE: lee el JSON { filas: [...] } que arma n8n con las filas
+ *     ya validadas por el backend (backend/src/services/validar-cometidos.js, a
+ *     partir de frontend/plantillas/plantilla-cometidos.xlsx) y corre un cometido
+ *     por fila, uno tras otro. Cada fila trae fechas, diasActividad (días del
+ *     Considerando), origen/región/movilización con el texto exacto de las
+ *     opciones de RRHH, atribución, TD5, porcentaje y monto.
+ *     El mock de RRHH solo reconoce los RUT de `FUNCIONARIOS_MOCK`
+ *     (legacy-mocks/rrhh/shell.js): con cualquier otro, esa fila falla con
+ *     "Funcionario no encontrado." y el resto sigue. La fila también queda como
+ *     excepción si el monto que calcula RRHH no coincide con el del archivo o si
+ *     un día de actividad no aparece en el modal de días.
+ *   - Sin COMETIDOS_FILE (modo single): una sola fila armada con las variables
+ *     de entorno de abajo, para pruebas rápidas.
  *
  * Contrato con n8n (nodo Execute Command):
  *   - stdout: UNA línea JSON con el resultado.
@@ -51,14 +49,14 @@
  *   FECHA_INICIO / FECHA_TERMINO   (modo single) default "03-08-2026" / "07-08-2026"
  *   LUGAR_COMETIDO   (modo single) default "PETORCA-SAN FELIPE-LOS ANDES"
  *   PDF_DIR          dónde guardar cada resolución impresa. Default "/pdfs"
- *                    (volumen `./n8n-workflows/pdfs:/pdfs` del compose)
+ *                    (volumen `pdfs_data` del compose)
  *   CDP_URL          si se define, se conecta a un Chromium ya abierto
  *                    (p.ej. el de noVNC) en vez de lanzar uno propio
  *   HEADLESS         "false" para ver el navegador (solo local o vía CDP)
  *   SLOW_MO          ms de pausa antes de cada acción (solo para grabar/mirar)
  *   SCREENSHOT_DIR   dónde guardar la captura si falla (default: carpeta temporal)
- *   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH / PLAYWRIGHT_CHANNEL  igual que el
- *                    resto de los scripts de este proyecto
+ *   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH / PLAYWRIGHT_CHANNEL  usar un Chromium
+ *                    o Chrome ya instalado en vez del que trae Playwright
  *
  * Uso dentro del contenedor n8n:
  *   NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
@@ -123,33 +121,33 @@ const SITIO_REAL_CONFIRMAR = process.env.SITIO_REAL_CONFIRMAR === "true";
 const FIRMADOR_CONFIRMAR = process.env.FIRMADOR_CONFIRMAR === "true";
 
 const log = (msg) => console.error(`[cometido-completo] ${msg}`);
+// Los errores de Playwright traen un volcado largo: el JSON de salida lleva solo la primera línea.
+const primeraLinea = (err) => err.message.split("\n")[0];
 
-// Los diálogos nativos (alert/confirm) bloquean el hilo de JS de la página
-// mientras están abiertos. Un `page.on("dialog")` global los acepta en
-// cuanto aparecen; usar `Promise.all([page.waitForEvent("dialog"), click()])`
-// en su lugar deja el click() colgado esperando que la página "se asiente"
-// -- algo que no puede pasar con un alert nativo bloqueándola (reproducido
-// y confirmado durante el desarrollo de este script).
-function wireDialogs(page) {
-  const alerts = [];
+// Los diálogos nativos (alert/confirm) bloquean el hilo de JS de la página. Un
+// `page.on("dialog")` global los acepta apenas aparecen: esperarlos junto al
+// click() con `Promise.all` deja el click colgado, porque la página no puede
+// "asentarse" con un alert abierto.
+function aceptarDialogos(page) {
+  const alertas = [];
   page.on("dialog", async (dialog) => {
-    alerts.push(dialog.message());
+    alertas.push(dialog.message());
     await dialog.accept();
   });
-  return alerts;
+  return alertas;
 }
 
-async function clickYEsperarAlerta(locator, alerts, { timeout = 5000 } = {}) {
-  const antes = alerts.length;
+async function clickYEsperarAlerta(locator, alertas, { timeout = 5000 } = {}) {
+  const antes = alertas.length;
   await locator.click();
   const inicio = Date.now();
-  while (alerts.length === antes) {
+  while (alertas.length === antes) {
     if (Date.now() - inicio > timeout) {
       throw new Error("No apareció ninguna alerta tras el click (timeout).");
     }
     await new Promise((r) => setTimeout(r, 50));
   }
-  return alerts[alerts.length - 1];
+  return alertas[alertas.length - 1];
 }
 
 async function abrirNavegador() {
@@ -224,7 +222,7 @@ function idRegionCometido(nombreRegion) {
 async function crearDocumentoSsd(context, materia, paso) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
-  const alerts = wireDialogs(page);
+  const alertas = aceptarDialogos(page);
 
   paso("SSD: login");
   await page.goto(`${MOCKS_BASE_URL}/ssd/index.html`, { waitUntil: "domcontentloaded" });
@@ -262,7 +260,7 @@ async function crearDocumentoSsd(context, materia, paso) {
   await page.locator('#enviadoAList div[data-valor="OFICINA DE PARTES DRV V REGION"]').click();
 
   paso("SSD: grabar y capturar N° de Proceso");
-  const mensaje = await clickYEsperarAlerta(page.locator("#btnGrabar"), alerts);
+  const mensaje = await clickYEsperarAlerta(page.locator("#btnGrabar"), alertas);
 
   const match = /El Numero de Proceso es:(\d+)/.exec(mensaje);
   if (!match) throw new Error(`No se pudo leer el N° de Proceso del mensaje: "${mensaje}"`);
@@ -359,20 +357,18 @@ async function elegirDesdePopupSsd(context, frame, selectorInput, textoABuscar) 
 
 // --- 2. RRHH: llenar y grabar el cometido, imprimir la resolución ----------
 //
-// Orden real (indicado por Roberto, así trabaja el funcionario a mano):
-// primero se empieza a llenar el cometido en RRHH, y recién ahí se va a
-// buscar/crear el documento en SSD para sacar el N° de Proceso -- NO al
-// revés. Por eso esto queda partido en dos funciones: `iniciarCometidoRrhh`
-// llena todo MENOS el N° Proceso SSD y deja la pestaña de RRHH abierta (sin
-// navegar a otro lado, para no perder lo ya tipeado); después se crea el
-// documento en SSD; y `terminarCometidoRrhh` retoma esa misma pestaña para
-// completar el N° Proceso, grabar e imprimir.
+// Así trabaja el funcionario a mano (indicado por Roberto): primero se empieza a
+// llenar el cometido en RRHH y recién después se va a SSD a sacar el N° de
+// Proceso, no al revés. Por eso son dos funciones: `iniciarCometidoRrhh` llena
+// todo MENOS el N° de Proceso y deja la pestaña abierta (sin navegar, para no
+// perder lo tipeado); `terminarCometidoRrhh` retoma esa misma pestaña cuando ya
+// existe el N° de Proceso.
 
 async function iniciarCometidoRrhh(context, fila, paso) {
   const { rut, fechaInicio, fechaTermino } = fila;
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
-  const alerts = wireDialogs(page);
+  const alertas = aceptarDialogos(page);
 
   paso("RRHH: login");
   await page.goto(`${MOCKS_BASE_URL}/rrhh/index.html`, { waitUntil: "domcontentloaded" });
@@ -385,16 +381,14 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   await page.goto(`${MOCKS_BASE_URL}/rrhh/crear-cometido-individual.html`);
   await page.locator("#rutFuncionario").fill(rut);
 
-  const alertasPrevias = alerts.length;
+  const alertasPrevias = alertas.length;
   await page.locator("#btnBuscarFuncionario").click();
-  const avanzo = await Promise.race([
-    page
-      .waitForURL(/consulta-datos-funcionario\.html/, { timeout: 5000 })
-      .then(() => true)
-      .catch(() => false),
-  ]);
+  const avanzo = await page
+    .waitForURL(/consulta-datos-funcionario\.html/, { timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
   if (!avanzo) {
-    const mensaje = alerts.length > alertasPrevias ? alerts[alerts.length - 1] : "(sin alerta)";
+    const mensaje = alertas.length > alertasPrevias ? alertas[alertas.length - 1] : "(sin alerta)";
     throw new Error(`RRHH no reconoció el RUT ${rut}: "${mensaje}"`);
   }
 
@@ -447,10 +441,10 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   }
 
   paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
-  return { page, alerts, fechaInicio, fechaTermino, diasActividad: fila.diasActividad };
+  return { page, alertas, diasActividad: fila.diasActividad };
 }
 
-async function terminarCometidoRrhh(page, alerts, numeroProceso, { diasActividad }, paso) {
+async function terminarCometidoRrhh(page, alertas, numeroProceso, diasActividad, paso) {
   paso(`RRHH: de vuelta en la pestaña abierta, completar N° Proceso SSD (${numeroProceso})`);
   await page.locator("#procesoSsd").fill(numeroProceso);
 
@@ -470,10 +464,10 @@ async function terminarCometidoRrhh(page, alerts, numeroProceso, { diasActividad
     // El modal de RRHH solo lista días hábiles entre Fecha Inicio y Término.
     throw new Error(`RRHH no permite marcar ${faltantes.join(", ")} (¿fin de semana?) -- revisar el Considerando`);
   }
-  await clickYEsperarAlerta(page.locator("#btnAgregarDias"), alerts);
+  await clickYEsperarAlerta(page.locator("#btnAgregarDias"), alertas);
 
   paso("RRHH: grabar cometido y capturar N° de Cometido");
-  const mensajeGrabar = await clickYEsperarAlerta(page.locator("#btnGrabarCometido"), alerts);
+  const mensajeGrabar = await clickYEsperarAlerta(page.locator("#btnGrabarCometido"), alertas);
 
   const matchCometido = /N°(\d+)/.exec(mensajeGrabar);
   if (!matchCometido) throw new Error(`No se pudo leer el N° de Cometido del mensaje: "${mensajeGrabar}"`);
@@ -494,7 +488,7 @@ async function terminarCometidoRrhh(page, alerts, numeroProceso, { diasActividad
     // guardar el HTML tal cual (el input de Firmador no valida el MIME real).
     await popup.pdf({ path: pdfPath, format: "A4" });
   } catch (err) {
-    log(`popup.pdf() falló (¿no headless?), se guarda como HTML en su lugar: ${err.message.split("\n")[0]}`);
+    log(`popup.pdf() falló (¿no headless?), se guarda como HTML en su lugar: ${primeraLinea(err)}`);
     pdfPath = path.join(PDF_DIR, `resolucion_cometido_${numeroCometido}.html`);
     fs.writeFileSync(pdfPath, await popup.content());
   }
@@ -669,7 +663,7 @@ async function terminarCometidoRrhhReal(page, alerts, numeroProceso, { diasActiv
 async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
-  const alerts = wireDialogs(page);
+  const alertas = aceptarDialogos(page);
 
   paso("Firmador: login");
   await page.goto(`${MOCKS_BASE_URL}/firmador/index.html`, { waitUntil: "domcontentloaded" });
@@ -702,7 +696,7 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
   await page.locator("#modalConfirmarFlujo:not(.hidden)").waitFor();
   await page.locator("#regionOpv").selectOption("valparaiso");
 
-  const mensaje = await clickYEsperarAlerta(page.locator("#btnConfirmarCrearFlujo"), alerts);
+  const mensaje = await clickYEsperarAlerta(page.locator("#btnConfirmarCrearFlujo"), alertas);
   await page.waitForURL(/bandeja-entrada\.html/);
 
   const matchExpediente = /Expediente:\s*(\d+)/.exec(mensaje);
@@ -816,48 +810,13 @@ async function procesarCometido(context, fila) {
 
   const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
 
-  // Orden real: se empieza en RRHH, se deja esa pestaña abierta a medio
-  // llenar, se va a SSD a sacar el N° de Proceso, y se vuelve a la MISMA
-  // pestaña de RRHH para terminar -- no al revés.
-  if (SITIO_REAL) {
-    // crearFlujoFirmadorReal corta con un error explícito apenas después de
-    // confirmar el flujo (ver TODO adentro) hasta confirmar en vivo qué pasa
-    // en pantalla en ese punto -- a propósito, para no avanzar a ciegas.
-    const {
-      page: paginaRrhhReal,
-      alerts: alertsRrhhReal,
-      diasActividad,
-      nombreFuncionario,
-    } = await iniciarCometidoRrhhReal(context, fila, paso);
-    const numeroProcesoReal = await crearDocumentoSsdReal(context, materia, paso);
-    const { numeroCometido, pdfPath } = await terminarCometidoRrhhReal(
-      paginaRrhhReal,
-      alertsRrhhReal,
-      numeroProcesoReal,
-      { diasActividad, nombreFuncionario },
-      paso
-    );
-    const numeroExpediente = await crearFlujoFirmadorReal(context, numeroProcesoReal, pdfPath, paso);
-
-    return {
-      ok: true,
-      rut: fila.rut,
-      nombre: nombreFuncionario,
-      numeroProceso: numeroProcesoReal,
-      numeroCometido,
-      numeroExpediente,
-      pdf: pdfPath,
-      pasos,
-    };
-  }
-
-  const { page: paginaRrhh, alerts: alertsRrhh, ...fechas } = await iniciarCometidoRrhh(context, fila, paso);
+  const { page: paginaRrhh, alertas: alertasRrhh, diasActividad } = await iniciarCometidoRrhh(context, fila, paso);
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
   const { numeroCometido, pdfPath, nombreFuncionario } = await terminarCometidoRrhh(
     paginaRrhh,
-    alertsRrhh,
+    alertasRrhh,
     numeroProceso,
-    fechas,
+    diasActividad,
     paso
   );
   const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
@@ -889,8 +848,8 @@ async function main() {
         try {
           resultados.push(await procesarCometido(context, fila));
         } catch (err) {
-          log(`Fila RUT ${fila.rut} falló: ${err.message.split("\n")[0]}`);
-          resultados.push({ ok: false, rut: fila.rut, error: err.message.split("\n")[0] });
+          log(`Fila RUT ${fila.rut} falló: ${primeraLinea(err)}`);
+          resultados.push({ ok: false, rut: fila.rut, error: primeraLinea(err) });
         }
       }
 
@@ -936,7 +895,7 @@ async function main() {
     console.log(
       JSON.stringify({
         ok: false,
-        error: err.message.split("\n")[0],
+        error: primeraLinea(err),
         captura,
       })
     );
@@ -948,6 +907,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.log(JSON.stringify({ ok: false, error: err.message.split("\n")[0] }));
+  console.log(JSON.stringify({ ok: false, error: primeraLinea(err) }));
   process.exit(1);
 });

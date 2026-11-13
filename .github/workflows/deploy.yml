@@ -27,9 +27,8 @@ env:
   IMAGE_BASE: ghcr.io/rodrigo1595/mop-automatizacionescometidos
 
 jobs:
-  # Solo se construye y despliega lo que cambio (rutas en .github/filters.yml).
-  # Antes se publicaban las 6 imagenes en cada push y el servidor recreaba
-  # todos los contenedores (chatbot, n8n y la VPN incluidos) sin necesidad.
+  # Solo se construye y despliega lo que cambio (rutas en .github/filters.yml):
+  # reconstruir todo en cada push recrearia tambien chatbot, n8n y la VPN sin necesidad.
   changes:
     name: detectar servicios cambiados
     runs-on: ubuntu-24.04-arm
@@ -152,7 +151,7 @@ jobs:
             # -f explicito: nunca aplicar un docker-compose.override.yml (trae
             # el usuario demo y un JWT_SECRET de desarrollo).
             # Solo se bajan las imagenes reconstruidas: un `pull` general tambien
-            # traeria postgres:16-alpine y lo reiniciaria si upstream publico un parche.
+            # traeria las de terceros (postgres, etc.) y reiniciaria sus contenedores.
             if [ -n "$SERVICES" ]; then
               docker compose -f docker-compose.yml pull $SERVICES
             fi

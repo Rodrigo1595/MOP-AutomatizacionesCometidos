@@ -1,14 +1,13 @@
-# Compose de producción. 4 componentes arquitectónicos, 6 contenedores:
-#   1. frontend                     -> frontend
-#   2. n8n + Playwright sobre CDP   -> vpn-connector + n8n (comparten red, ver n8n-workflows/)
-#   3. backend Node.js + PostgreSQL -> backend + postgres
-#   4. chatbot Ollama               -> chatbot
+# Compose de producción: 7 contenedores.
+#   frontend, backend + postgres, chatbot, legacy-mocks, y vpn-connector + n8n
+#   (comparten red, ver n8n-workflows/).
 #
 # Uso: cp .env.example .env && cp n8n-workflows/.env.example n8n-workflows/.env
 #      (completar ambos)
-# - Dev local: docker compose up -d --build (usa los Dockerfiles locales)
-# - Servidor (via deploy.yml): docker compose pull && docker compose up -d
-#   (usa las imagenes ya publicadas en GHCR, sin necesitar el codigo fuente)
+# - Dev local: docker compose up -d --build (usa los Dockerfiles locales y
+#   docker-compose.override.yml)
+# - Servidor (via deploy.yml): pull de las imagenes reconstruidas y `up -d`, con las
+#   imagenes de GHCR y sin necesitar el codigo fuente
 
 services:
   frontend:
@@ -24,11 +23,18 @@ services:
     image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/backend:latest
     build: ./backend
     container_name: backend
-    env_file:
-      - .env
+    # Solo las variables que lee el backend (el .env trae otras claves, como el
+    # token de Cloudflare, que no deben llegar a este contenedor).
     environment:
       PORT: "3000"
       DB_HOST: postgres
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_NAME: "${DB_NAME:-}"
+      DB_USER: "${DB_USER:-}"
+      DB_PASSWORD: "${DB_PASSWORD:-}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
       CHATBOT_URL: "http://chatbot:3001"
       # n8n comparte la red de vpn-connector, por eso el host es ese servicio.
       N8N_WEBHOOK_URL: "http://vpn-connector:5678/webhook/subir-cometidos"
@@ -58,7 +64,7 @@ services:
     build: ./n8n-workflows
     container_name: vpn-connector
     ports:
-      - "127.0.0.1:6080:6080"   # noVNC (visualizar el formulario SAML)
+      - "127.0.0.1:6080:6080"   # noVNC (monitor del navegador)
       - "127.0.0.1:5678:5678"   # n8n (expuesto aquí porque n8n comparte esta red)
     dns:
       - 8.8.8.8
@@ -89,8 +95,6 @@ services:
     environment:
       N8N_HOST: "0.0.0.0"
       N8N_PORT: "5678"
-      N8N_BASIC_AUTH_ACTIVE: "true"
-      N8N_ALLOW_EXEC: "true"
       # Desde n8n 2.x los nodos de filesystem (Read/Write Files from Disk,
       # etc.) bloquean por defecto cualquier ruta fuera de /home/node/.n8n
       # -- hay que declarar explícitamente las carpetas que sí queremos
@@ -149,3 +153,16 @@ volumes:
   n8n_data:
   pdfs_data:
   ollama_data:
+
+# Subred fija fuera de todo lo que enruta la VPN del MOP (10/8, 172.16/12,
+# 192.168/16 y subredes como 172.18.0.0/20). Con la subred automatica de
+# Docker (172.18.0.0/16) la ruta 172.18.0.0/20 del MOP le ganaba a la de
+# Docker: con la VPN arriba el monitor daba 524 y n8n perdia backend,
+# postgres y legacy-mocks (2026-11-07). 100.64.0.0/10 (CGNAT) no lo enruta
+# el MOP. Cambiarla exige `docker compose down` antes del `up` (ver
+# n8n-workflows/README.md).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 100.64.250.0/24

@@ -6,10 +6,6 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
-# PDFs generados por las automatizaciones de n8n-workflows (volumen ./n8n-workflows/pdfs)
-n8n-workflows/pdfs/*
-!n8n-workflows/pdfs/.gitkeep
-
 # Planillas de trabajo (pueden traer RUT y nombres reales). La plantilla oficial
 # se genera con scripts/plantilla/generar_plantilla.py en frontend/plantillas/.
 backend/data/*.xlsx
