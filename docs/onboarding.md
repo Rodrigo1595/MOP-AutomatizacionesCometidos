@@ -12,7 +12,7 @@ cp n8n-workflows/.env.example n8n-workflows/.env
 ```
 
 Completa ambos `.env`:
-- **VPN**: en local no necesitas las credenciales del MOP. `VPN_SERVER`, `VPN_USER` y `VPN_PASSWORD` de `n8n-workflows/.env` pueden quedar vacíos, porque `docker-compose.override.yml` desactiva la conexión automática.
+- **VPN y sistemas del MOP**: `VPN_*` y las credenciales de RRHH, SSD y Firmador de `n8n-workflows/.env` pueden quedar vacías si no vas a correr la automatización: `docker-compose.override.yml` desactiva la conexión automática de la VPN. El resto de la app (login, carga, dashboard, chatbot) funciona sin ellas.
 - **Resto** (`DB_*`, `JWT_SECRET`, `N8N_ENCRYPTION_KEY`): necesitan un valor, pero en local sirve cualquier texto. `JWT_SECRET` pide al menos 32 caracteres (el override trae uno de desarrollo).
 
 ```bash
@@ -41,8 +41,9 @@ Carpeta: [`n8n-workflows/`](../n8n-workflows/README.md). El contenedor `n8n` com
 - **n8n en local**: `http://localhost:5678`. El primer arranque te pide crear un usuario administrador en la propia interfaz (n8n 2.x tiene sus propias cuentas; no usa variables del `.env` para entrar).
 - **Monitor visual (noVNC)**: `http://localhost:6080`. Cualquier ruta redirige a `/vnc_lite.html`. La clave es `VNC_PASSWORD` del `.env`; si la dejas vacía, se genera una al azar y aparece en los logs.
 - **Scripts de Playwright**: `n8n-workflows/scripts/`. En local se montan desde el repo (editas sin reconstruir); en producción van dentro de la imagen de n8n, porque el deploy solo copia `docker-compose.yml` al servidor.
-- **Workflows**: `n8n-workflows/workflows/`. Se importan y publican solos en cada arranque. El flujo completo de la demo está en [e2e-demo.md](e2e-demo.md).
-- **Sin la VPN conectada** no llegas a RRHH ni a SSD reales (`conecta.mop.gob.cl`). Desarrolla contra los sistemas emulados ([`legacy-mocks/`](../legacy-mocks/README.md), `http://localhost:8090`) y prueba contra los reales en el servidor, o pide acceso temporal a la VPN.
+- **Workflows**: `n8n-workflows/workflows/`. Se importan y publican solos en cada arranque, así que un cambio hecho a mano en la interfaz de n8n se pierde al reiniciar: cámbialo en el JSON del repo. El flujo completo está en [e2e-demo.md](e2e-demo.md).
+- **La automatización corre solo contra los sistemas reales** (RRHH, SSD y Firmador), con la VPN conectada (`conecta.mop.gob.cl`) y las credenciales en `n8n-workflows/.env`. Ya no hay sistemas emulados: las páginas de `legacy-mocks` se eliminaron el 2026-11-14. Prueba en el servidor o pide acceso temporal a la VPN.
+- **Trabas**: sin `CONFIRMAR_RRHH_SSD=true` la automatización llena RRHH y SSD pero no graba, y sin `CONFIRMAR_FIRMADOR=true` no crea el flujo de firmas (que notifica a las personas que firman). Úsalas en `false` mientras pruebas.
 - La imagen de `vpn-connector` parte de Debian 13 (trixie), que trae Chromium en sus repositorios oficiales para amd64 y arm64. Antes usaba Ubuntu 22.04 con un PPA de terceros, y la imagen dejó de construirse cuando Launchpad cayó (2026-10-21).
 
 ### EP-08: chatbot de consultas

@@ -1,6 +1,6 @@
 # n8n-workflows: VPN, monitor y automatización
 
-Esta carpeta es el contexto de build de **dos imágenes** que trabajan juntas. El flujo completo de la demo está en [docs/e2e-demo.md](../docs/e2e-demo.md).
+Esta carpeta es el contexto de build de **dos imágenes** que trabajan juntas. El flujo completo está en [docs/e2e-demo.md](../docs/e2e-demo.md).
 
 | Imagen | Dockerfile | Qué contiene |
 |---|---|---|
@@ -13,7 +13,7 @@ n8n-workflows/
 ├── Dockerfile.n8n, entrypoint-n8n.sh             imagen n8n
 ├── scripts/                                      script de Playwright (va dentro de la imagen n8n)
 ├── workflows/                                    workflows de n8n exportados (JSON)
-└── .env.example                                  variables de la VPN y del monitor
+└── .env.example                                  variables de la VPN, del monitor y de la automatización
 ```
 
 ## vpn-connector
@@ -57,7 +57,7 @@ El resultado va con el prefijo `pin-sha256:`.
 
 ### Rutas y DNS de la VPN
 
-La VPN del MOP envía rutas para `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` y subredes más específicas como `172.18.0.0/20`. Hasta el 2026-11-07, la red Docker usaba la subred automática `172.18.0.0/16`, y la ruta `/20` del MOP le ganaba: con la VPN arriba, el gateway Docker salía por `tun0`, el monitor daba 524 y n8n perdía `backend`, `postgres` y `legacy-mocks`. Además, el `vpnc-script` reemplazaba `/etc/resolv.conf` por los DNS del MOP y se perdía el DNS de Docker. Se resolvió así:
+La VPN del MOP envía rutas para `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` y subredes más específicas como `172.18.0.0/20`. Hasta el 2026-11-07, la red Docker usaba la subred automática `172.18.0.0/16`, y la ruta `/20` del MOP le ganaba: con la VPN arriba, el gateway Docker salía por `tun0`, el monitor daba 524 y n8n perdía `backend` y `postgres`. Además, el `vpnc-script` reemplazaba `/etc/resolv.conf` por los DNS del MOP y se perdía el DNS de Docker. Se resolvió así:
 
 - **Subred fija `100.64.250.0/24`** en `docker-compose.yml`, un rango que el MOP no enruta.
 - **DNS dividido con `dnsmasq`** en `127.0.0.1`: `mop.gob.cl` y `mop.gov.cl` van a los DNS que entrega la VPN, y todo lo demás va al DNS de Docker. `vpnc-mop.sh` (el envoltorio del `vpnc-script`) agrega y quita esos dominios al conectar y desconectar. Si se suma un sistema del MOP con otro dominio, hay que agregarlo en `DOMINIOS_MOP` dentro de `entrypoint.sh`.
@@ -90,9 +90,12 @@ El workflow `Subir cometidos` ([`workflows/subir-cometidos.json`](workflows/subi
 
 | Script | Qué hace |
 |---|---|
-| `scripts/cometido-completo.js` | Único script:  corre RRHH, SSD, RRHH y Firmador por cada fila, con verificación del monto contra RRHH. Imprime una línea JSON con el resultado de todas las filas |
+| `scripts/cometido-completo.js` | Corre RRHH, SSD, RRHH y Firmador reales por cada fila, con verificación del monto contra RRHH. Imprime una línea JSON con el resultado de todas las filas |
+| `scripts/scan-rrhh-selects.js` | Lee de RRHH todas las opciones de los combos y buscadores (Atribución, TD5, movilización, regiones) para actualizar `backend/data/catalogos.json` |
 
-Variables útiles al correr los scripts a mano: `CDP_URL` (conectarse a un Chromium ya abierto, como el del monitor), `HEADLESS` y `SLOW_MO` (pausa en ms entre acciones, solo para poder seguirlos con la vista).
+Los dos corren contra los sistemas reales y necesitan la VPN arriba. Credenciales, personas que firman y trabas (`CONFIRMAR_RRHH_SSD`, `CONFIRMAR_FIRMADOR`) van en `n8n-workflows/.env`; el detalle está en [docs/e2e-demo.md](../docs/e2e-demo.md#variables-del-servidor).
+
+Variables útiles al correr los scripts a mano: `CDP_URL` (conectarse a un Chromium ya abierto, como el del monitor: `http://127.0.0.1:9222`, no `localhost`), `HEADLESS` y `SLOW_MO` (pausa en ms entre acciones, solo para poder seguirlos con la vista).
 
 En producción, `scripts/` y `workflows/` van **dentro de la imagen** de n8n, porque el deploy solo copia `docker-compose.yml` al servidor. En local, `docker-compose.override.yml` los monta desde el repo para que puedas editar sin reconstruir.
 

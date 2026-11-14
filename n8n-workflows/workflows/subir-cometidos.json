@@ -62,7 +62,7 @@
       ],
       "onError": "continueRegularOutput",
       "parameters": {
-        "command": "=F=/pdfs/cometidos-{{ $('Preparar').first().json.ejecucion }}.json; CDP_URL=http://localhost:9222 SLOW_MO=500 COMETIDOS_FILE=\"$F\" NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js; rm -f \"$F\""
+        "command": "=F=/pdfs/cometidos-{{ $('Preparar').first().json.ejecucion }}.json; CDP_URL=http://127.0.0.1:9222 SLOW_MO=500 COMETIDOS_FILE=\"$F\" NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js; rm -f \"$F\""
       }
     },
     {
