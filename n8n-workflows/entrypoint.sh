@@ -16,6 +16,9 @@ VPN_AUTO_CONNECT="${VPN_AUTO_CONNECT:-true}"
 CHECK_INTERVAL="${CHECK_INTERVAL:-15}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-90}"
 VNC_PASSWORD="${VNC_PASSWORD:-}"
+VPN_KEEPALIVE_MIN="${VPN_KEEPALIVE_MIN:-5}"
+VPN_KEEPALIVE_MAX="${VPN_KEEPALIVE_MAX:-0}"
+VPN_KEEPALIVE_URL="${VPN_KEEPALIVE_URL:-https://personal.mop.gob.cl/}"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -251,6 +254,36 @@ else
 fi
 
 log "noVNC disponible en http://localhost:6080/vnc_lite.html"
+
+# Keepalive de la VPN. El MOP corta la sesion tras 30 min sin trafico
+# (IDLE_TIMEOUT=1800) y reconectar exige otro push 2FA. Con VPN_KEEPALIVE_MAX
+# mayor que 0, mientras tun0 este arriba se consulta VPN_KEEPALIVE_URL con un
+# intervalo al azar entre VPN_KEEPALIVE_MIN y VPN_KEEPALIVE_MAX minutos (no
+# siempre el mismo numero de minutos). Solucion provisoria del equipo
+# (2026-11-07), sin autorizacion de TI del MOP: se apaga con VPN_KEEPALIVE_MAX=0.
+# --insecure porque solo busca generar trafico (no envia nada) y los
+# servidores del MOP no mandan el certificado intermedio.
+if [ "$VPN_KEEPALIVE_MAX" -gt 0 ] 2>/dev/null; then
+    case "$VPN_KEEPALIVE_MIN" in
+        ''|*[!0-9]*) log "VPN_KEEPALIVE_MIN invalido (${VPN_KEEPALIVE_MIN}); usando 5."; VPN_KEEPALIVE_MIN=5 ;;
+    esac
+    if [ "$VPN_KEEPALIVE_MIN" -gt "$VPN_KEEPALIVE_MAX" ] 2>/dev/null; then
+        log "VPN_KEEPALIVE_MIN (${VPN_KEEPALIVE_MIN}) > VPN_KEEPALIVE_MAX (${VPN_KEEPALIVE_MAX}); usando ${VPN_KEEPALIVE_MAX} fijo."
+        VPN_KEEPALIVE_MIN="$VPN_KEEPALIVE_MAX"
+    fi
+    (
+        while true; do
+            rango=$((VPN_KEEPALIVE_MAX - VPN_KEEPALIVE_MIN + 1))
+            minutos=$((VPN_KEEPALIVE_MIN + RANDOM % rango))
+            sleep $((minutos * 60))
+            if is_vpn_connected; then
+                code=$(curl --insecure -s -o /dev/null -m 15 -w '%{http_code}' "$VPN_KEEPALIVE_URL" || true)
+                echo "$(date -u '+%Y-%m-%d %H:%M:%S') UTC ${code} (cada ${minutos} min)" >> /tmp/vpn-keepalive.log
+            fi
+        done
+    ) &
+    log "Keepalive de la VPN cada ${VPN_KEEPALIVE_MIN}-${VPN_KEEPALIVE_MAX} min (al azar) hacia ${VPN_KEEPALIVE_URL}."
+fi
 
 # Loop principal
 if [ "${VPN_AUTO_CONNECT}" = "true" ]; then
