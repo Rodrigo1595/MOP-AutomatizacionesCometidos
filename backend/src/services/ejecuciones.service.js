@@ -4,7 +4,7 @@
 // Devuelve lo que se guarda: filas, minutos por fila, estado final y error global.
 function procesarResultado(data) {
   const r = data.resultado || {};
-  const filas = Array.isArray(r.filas) ? r.filas : r.modo === 'single' ? [r] : [];
+  const filas = Array.isArray(r.filas) ? r.filas : [];
   const duracionMs = Number(data.duracionMs) || null;
   const minPorFila = duracionMs && filas.length ? duracionMs / 60000 / filas.length : null;
   const exitoso = data.ok !== false && filas.length > 0 && filas.every((f) => f.ok);

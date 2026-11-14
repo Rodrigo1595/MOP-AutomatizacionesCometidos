@@ -32,17 +32,19 @@ Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y 
 
 ## Estado actual
 
-*Al 2026-10-23.*
+*Al 2026-11-14.*
 
-**Funciona en producción**, contra páginas que emulan RRHH, SSD y Firmador (`legacy-mocks`):
+**En producción**, contra los sistemas reales del MOP (RRHH, SSD y Firmador) a través de la VPN institucional:
 
 1. Login con usuarios y roles en la base de datos (Administrador, Supervisor, Analista RRHH, Consulta).
 2. Carga de la planilla oficial `.xlsx`: el navegador la lee y el backend valida cada fila (RUT, catálogos, monto = días × valor diario).
 3. n8n ejecuta el flujo RRHH → SSD → RRHH → Firmador con Playwright; el avance se ve en vivo en el monitor (noVNC).
 4. El resultado queda en PostgreSQL y alimenta el dashboard de KPIs y el chatbot.
 
+Las páginas que emulaban RRHH, SSD y Firmador (`legacy-mocks`) se usaron hasta el 2026-11-14 y se eliminaron al pasar a los sistemas reales.
+
 **Pendiente:**
-- Conexión con los sistemas reales del MOP, que requiere la VPN institucional.
+- Primera prueba completa contra los sistemas reales (falta confirmar qué muestra Firmador al crear el flujo, para leer el N° de Expediente).
 - Tablas restantes del modelo de datos (cargas, estados, log de operaciones, alertas, reportes diarios).
 - Segundo factor de autenticación (MFA), mantenedor de parámetros e historial de conversación en el chatbot.
 
@@ -56,7 +58,7 @@ Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y 
 
 ## Arquitectura
 
-Todo corre en un único servidor Oracle Cloud, en 7 contenedores Docker. Ningún puerto queda expuesto a internet: cada servicio escucha solo en `127.0.0.1` y Cloudflare Tunnel lo publica en su subdominio.
+Todo corre en un único servidor Oracle Cloud, en 6 contenedores Docker. Ningún puerto queda expuesto a internet: cada servicio escucha solo en `127.0.0.1` y Cloudflare Tunnel lo publica en su subdominio.
 
 | Contenedor | Qué hace | Subdominio | Memoria |
 |---|---|---|---|
@@ -65,7 +67,6 @@ Todo corre en un único servidor Oracle Cloud, en 7 contenedores Docker. Ningún
 | `postgres` | Base de datos | (interno) | 512 MB |
 | `vpn-connector` | Cliente VPN hacia el MOP y escritorio virtual con Chromium, visible por noVNC | `monitor.` | 2 GB |
 | `n8n` | Orquesta los flujos y ejecuta los scripts de Playwright (comparte la red de `vpn-connector`) | `n8n.` | 2 GB |
-| `legacy-mocks` | Páginas que emulan RRHH, SSD y Firmador para la demo | (interno) | 64 MB |
 | `chatbot` | Ollama con Llama 3.2 3B y el servicio de chat | (interno) | 4 GB |
 
 El chatbot responde con texto fijo casi todo (saludos, qué es un cometido, el flujo) y usa el modelo solo para redactar el estado de un cometido a partir de los datos reales del backend. Con un modelo de 3B, dejarlo generar libremente producía datos inventados.
@@ -105,7 +106,8 @@ docker compose up -d --build
 | API | http://localhost:3000/health |
 | n8n | http://localhost:5678 |
 | Monitor (noVNC) | http://localhost:6080 |
-| Sistemas emulados | http://localhost:8090 |
+
+La automatización solo funciona contra los sistemas reales del MOP, con la VPN conectada y las credenciales en `n8n-workflows/.env`.
 
 Ramas, flujo de PR y reglas de trabajo: [CONTRIBUTING.md](CONTRIBUTING.md). Guía por épica: [docs/onboarding.md](docs/onboarding.md).
 

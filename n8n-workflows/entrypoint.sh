@@ -129,7 +129,7 @@ chmod +x /root/Desktop/*.desktop
 
 # DNS dividido. El vpnc-script de Debian reemplaza /etc/resolv.conf por los DNS
 # del MOP, y con eso se pierde el DNS interno de Docker (127.0.0.11): n8n deja
-# de resolver backend, postgres y legacy-mocks (visto 2026-11-07). dnsmasq
+# de resolver backend y postgres (visto 2026-11-07). dnsmasq
 # atiende en 127.0.0.1 y manda todo a Docker; al conectar, vpnc-mop.sh le
 # agrega en /run/dnsmasq-vpn.conf los dominios del MOP hacia los DNS que
 # entrega la VPN, y los quita al desconectar. n8n comparte este resolv.conf.

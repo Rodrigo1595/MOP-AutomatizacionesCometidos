@@ -1,7 +1,8 @@
-# E2E de la demo: subida → n8n → monitor → KPIs
+# Flujo de punta a punta: subida → n8n → sistemas del MOP → KPIs
 
-Estado: funcionando en producción desde el 2026-10-07. Corre sobre **páginas emuladas** de RRHH, SSD y Firmador
-([`legacy-mocks/`](../legacy-mocks/README.md)), sin VPN ni credenciales reales del MOP.
+Corre contra los sistemas reales del MOP a través de la VPN: RRHH (`personal.mop.gob.cl`), SSD (`ssdsec.mop.gov.cl`)
+y Firmador (`firmador.mop.gob.cl`). Hasta el 2026-11-14 corría sobre páginas que los emulaban (`legacy-mocks`), que se
+eliminaron al pasar a los sistemas reales.
 
 ## Flujo
 ```mermaid
@@ -10,7 +11,7 @@ sequenceDiagram
   participant B as Backend (api.)
   participant N as n8n
   participant C as Chromium del monitor
-  participant M as legacy-mocks
+  participant M as RRHH, SSD y Firmador (VPN)
   participant P as PostgreSQL
   U->>U: lee la plantilla .xlsx (rechaza macros y fórmulas)
   U->>B: POST /api/cometidos/validar (errores por fila)
@@ -25,6 +26,22 @@ sequenceDiagram
   U->>B: consulta el estado (cada 3 s) y /api/kpis
 ```
 
+## Qué hace la automatización en cada sistema
+`n8n-workflows/scripts/cometido-completo.js`, una vez por fila:
+1. **RRHH**: busca al funcionario por RUT (sin dígito verificador) en *Viáticos → Crear Cometido Individual*, llena
+   fechas, objetivo, considerando, lugar, movilización, región, Atribución, TD5 e Imputación Presupuestaria, y compara
+   el monto que calcula RRHH con el de la planilla. Deja la pestaña abierta sin el N° de Proceso SSD.
+2. **SSD**: *Salidas → Enviar Nuevos Documentos*, "A Trámite", firmado por la Unidad de RRHH y Administración, destinatario
+   Oficina de Partes, tipo "RESOLUCIÓN COMETIDO DE SERVICIO". Al grabar, SSD muestra el N° de Proceso en un alert.
+3. **RRHH**, en la misma pestaña: completa el N° de Proceso, marca los días del Considerando, graba (el N° de Cometido sale
+   en el modal `#mensajeModal`) e imprime: la resolución se descarga como PDF en `/pdfs`.
+4. **Firmador**: *Flujo → Enviar Documento a Flujo*, tipo "RESOLUCIÓN DE COMETIDO (OPV)", busca el documento por el
+   N° de Proceso (trae la Materia), sube el PDF, agrega a las personas de `FIRMADOR_PERSONAS` y crea el flujo con
+   Oficina de Partes Valparaíso / "Resoluciones RCF Valparaíso".
+
+Todavía no se confirmó qué muestra Firmador al crear el flujo: el script registra en el log lo que aparezca e intenta
+sacar de ahí el N° de Expediente (si no lo encuentra queda `null`, pero el flujo igual se creó).
+
 ## Piezas
 - **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsx` (solo celdas; rechaza macros,
   fórmulas y archivos renombrados) y muestra los errores por fila que devuelve el backend. Sigue la ejecución con enlaces
@@ -32,24 +49,36 @@ sequenceDiagram
 - **Backend**: ver [`backend/README.md`](../backend/README.md).
 - **Workflow de n8n** [`n8n-workflows/workflows/subir-cometidos.json`](../n8n-workflows/workflows/subir-cometidos.json):
   Webhook → `Preparar` (valida `ejecucion`) → guardar `/pdfs/cometidos-<id>.json` → ejecutar el script (y borrar el archivo,
-  trae RUT) → armar resultado → informar al backend. Se importa y publica solo en cada arranque (`entrypoint-n8n.sh`).
+  trae RUT) → armar resultado → informar al backend. Se importa y publica solo en cada arranque (`entrypoint-n8n.sh`):
+  **un cambio hecho a mano en la interfaz de n8n se pierde al reiniciar el contenedor**, hay que hacerlo en el JSON del repo.
   El comando termina siempre en 0 para conservar el `stdout` (cada fila trae su `ok`)
   y se corrige la codificación latin1 del nodo Execute Command.
 - **Monitor** `monitor.<dominio>`: noVNC; nginx redirige cualquier ruta a `/vnc_lite.html`. El Chromium se abre con
   `--remote-debugging-port=9222` y el script se conecta por CDP, por eso se ve el navegador moverse.
-- Los scripts y workflows van **dentro de la imagen de n8n** (el deploy solo copia `docker-compose.yml`).
+- Los scripts y workflows van **dentro de la imagen de n8n** (el deploy solo copia `docker-compose.yml`): un cambio
+  en el script llega al servidor recién con el deploy del PR.
 
 ## Riesgo asumido
 `NODES_EXCLUDE: "[]"` habilita **Execute Command** en el n8n de producción (decisión del líder del equipo, 2026-10-07).
 Pendiente endurecer: Cloudflare Access, regla por IP o un ejecutor aparte que n8n llame por HTTP.
 
+## Variables del servidor
+En `n8n-workflows/.env` (plantilla en `n8n-workflows/.env.example`):
+- `VPN_*` y un `VNC_PASSWORD` fijo (si queda vacío se genera uno nuevo en cada arranque).
+- Credenciales: `RRHH_USUARIO`/`RRHH_CLAVE`, `SSD_USUARIO`/`SSD_CLAVE`, `FIRMADOR_USUARIO`/`FIRMADOR_CLAVE`.
+- `FIRMADOR_PERSONAS`: quiénes firman, `"texto a buscar:ROL"` separado por `;` (roles APROBADOR, REVISOR, FIRMANTE).
+- Trabas: `CONFIRMAR_RRHH_SSD=true` para grabar de verdad en RRHH y SSD; `CONFIRMAR_FIRMADOR=true` para crear el flujo
+  de firmas (notifica a las personas que firman). Con `false`, la fila llena los formularios y termina con un error que
+  lo indica, sin grabar.
+
+n8n lee este archivo al arrancar: después de cambiarlo hay que recrear `n8n` (`docker compose up -d n8n`).
+
 ## Verificar en el servidor (`~/mop-cometidos`)
 ```bash
-docker ps                                    # 7 contenedores Up (incluye legacy-mocks)
+docker ps                                    # 6 contenedores Up
 docker logs n8n 2>&1 | grep -i "importando\|Activated\|ADVERTENCIA"
 docker logs backend --tail 10                # "BD lista"
-docker exec n8n wget -qO- http://legacy-mocks/rrhh/ | head -3
-docker exec n8n wget -qO- http://127.0.0.1:9222/json/version     # usar 127.0.0.1: con "localhost" busybox puede probar IPv6 y fallar
+docker exec n8n wget -qO- http://127.0.0.1:9222/json/version     # usar 127.0.0.1: con "localhost" puede probar IPv6 y fallar
 docker exec n8n wget -qO- --post-data='{}' --header='Content-Type: application/json' \
   http://backend:3002/internal/ejecuciones/999999/resultado       # 404 esperado
 ```
@@ -58,16 +87,10 @@ Prueba por API:
 # con un token de Administrador o Analista RRHH; carga.json = {"encabezados": [...14 títulos...], "filas": [[...], ...]}
 curl -s -X POST "http://localhost:3000/api/cometidos/validar" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" --data-binary @carga.json
-curl -s -X POST "http://localhost:3000/api/subir-cometidos?nombre=demo.xlsx" -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST "http://localhost:3000/api/subir-cometidos?nombre=prueba.xlsx" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" --data-binary @carga.json
-curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada (~100 s para 3 filas)
+curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada
 ```
-RUT que reconoce el mock de RRHH (funcionarios ficticios): `11111111-1`, `22222222-2` y `12345678-5`; cualquier otro falla esa fila con
-"Funcionario no encontrado" sin detener las demás.
-
-## Variables del servidor
-En `n8n-workflows/.env`: `VPN_AUTO_CONNECT=false` (sin VPN no hay nada que conectar; con `true` el contenedor espera el 2FA)
-y un `VNC_PASSWORD` fijo (si queda vacío se genera uno nuevo en cada arranque).
 
 ## Solución de problemas
 | Síntoma | Qué revisar |
@@ -75,7 +98,11 @@ y un `VNC_PASSWORD` fijo (si queda vacío se genera uno nuevo en cada arranque).
 | Guardar muestra un error | `docker logs backend --tail 30`; que el workflow esté activo en n8n. |
 | La ejecución queda `en_proceso` | La ejecución en n8n (en qué nodo quedó) y `docker logs n8n --tail 50`. |
 | `con_errores` | El campo `error` de `GET /api/ejecuciones/:id` dice qué fila falló y por qué (p. ej. monto que no calza con RRHH o un día del Considerando en fin de semana). |
+| `Faltan variables de entorno: ...` | Completar `n8n-workflows/.env` y recrear `n8n`. |
+| `...no grabado (CONFIRMAR_RRHH_SSD no está en true)` | Es la traba: se llenaron los formularios sin grabar. Poner `true` cuando corresponda. |
+| `RRHH no reconoció el RUT` | El RUT no existe en RRHH o la sesión no entró (revisar usuario y clave). |
+| Montos que no calzan en cometidos de varios días | RRHH reparte los días entre porcentajes (ej. 1 día al 100% y otro al 40%) y la planilla usa un solo porcentaje: la fila queda como excepción para revisarla a mano. |
 | Subir responde `409` | Hay otra ejecución `en_proceso` (de menos de 20 min). Esperar o revisar en n8n si quedó colgada. |
-| El monitor no se mueve | Puerto 9222 (comando de arriba); si `vpn-connector` se recreó, recrear también `n8n` (comparte su red). |
+| `ECONNREFUSED ...:9222` o el monitor no se mueve | Puerto 9222 (comando de arriba); si `vpn-connector` se recreó, recrear también `n8n` (comparte su red). |
 | Dashboard dice "Sin conexión con el backend" | El backend está caído o falla la BD. |
 | En local, el backend no conecta a Postgres | El volumen `postgres_data` conserva la contraseña con la que se creó; no coincide con tu `.env` actual. |
