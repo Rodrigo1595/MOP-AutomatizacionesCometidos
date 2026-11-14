@@ -28,4 +28,19 @@ if [ "$1" = "n8n" ] && [ -d /workflows ]; then
   done
 fi
 
+# n8n comparte la red de vpn-connector. Si este se reinicia, n8n queda en la
+# red anterior (solo lo, sin eth0): 502 en n8n.* y EAI_AGAIN. Al detectarlo se
+# termina el contenedor y restart: unless-stopped lo engancha a la red nueva.
+if [ "$1" = "n8n" ]; then
+  (
+    while sleep 30; do
+      if ! ip link show eth0 >/dev/null 2>&1; then
+        echo "[entrypoint-n8n] sin eth0 (vpn-connector se reinicio): reiniciando n8n"
+        kill -TERM 1
+        exit 0
+      fi
+    done
+  ) &
+fi
+
 exec su-exec node "$@"
