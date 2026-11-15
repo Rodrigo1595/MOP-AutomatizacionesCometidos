@@ -100,6 +100,20 @@ Cloudflare Access (Zero Trust) pide tarjeta de crédito incluso en el tier gratu
 
 Cualquiera que entre a esos hostnames pasa primero por una verificación tipo captcha invisible de Cloudflare, y recién después llega al login real (n8n) o al password de VNC (monitor), que siguen siendo la barrera real de autenticación.
 
+### Solo desde Chile (`paneles-solo-chile`)
+
+El monitor tiene que seguir público para el cliente, y la clave VNC es débil por diseño (el protocolo usa solo los primeros 8 caracteres). Para bajar los bots y los intentos de adivinarla, se bloquea todo lo que no venga de Chile. En `Security > Security rules > Custom rules > Create rule`:
+
+- Nombre: `paneles-solo-chile`
+- Expresión (con **Edit expression**):
+  `(http.host in {"monitor.simple-cometidos-mop.cl" "n8n.simple-cometidos-mop.cl"} and ip.src.country ne "CL")`
+- Acción: **Block**
+- Orden: después de `n8n-webhooks-bloqueados` y **antes** de `n8n-managed-challenge` (si queda después, el challenge responde primero y esta regla no actúa, igual que pasó con la de webhooks).
+
+Qué no afecta: el deploy (entra por SSH, no por Cloudflare), `app.` y `api.` (no están en la regla), y el backend hacia n8n (red interna de Docker). Sí afecta a quien del equipo o del cliente entre desde el extranjero: para eso, desactivar la regla mientras tanto.
+
+Verificar: desde Chile, `monitor.` sigue pidiendo el challenge y la clave. Desde una VPN de otro país, "Sorry, you have been blocked". En `Security > Events`, filtrar por la regla para ver lo que bloquea.
+
 **Pendiente:** cuando el equipo tenga una IP de salida fija (ej. VPN del MOP con IP estática), reemplazar o complementar esto con una regla de firewall que restrinja estos hostnames a esas IPs, que es más fuerte que un challenge. También se puede reconsiderar activar Cloudflare Access en ese momento.
 
 ## Notas
