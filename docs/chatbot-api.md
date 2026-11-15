@@ -53,7 +53,7 @@ El chatbot llama a `GET {BACKEND_URL}/api/cometidos/:id`, con `BACKEND_URL=http:
 - `404` si el cometido no existe.
 - `estado` es un texto libre por ahora (`en_revision`, `aprobado`, `rechazado`). Si EP-04 define un catálogo de estados, avisar para ajustar el prompt de redacción.
 
-**Cómo lo resuelve el backend hoy:** busca primero en PostgreSQL por `numero_cometido` (los cometidos que procesó la automatización de n8n y el historial de ejemplo) y, si no está, cae a un mock de 3 cometidos en memoria (`123`, `456` y `789`). La forma de la respuesta es la misma en ambos casos, así que el chatbot no necesita cambios. Un cometido real recién procesado queda con `estado: "en_firma"` (flujo de firma creado en Firmador).
+**Cómo lo resuelve el backend hoy:** busca primero en PostgreSQL por `numero_cometido` (los cometidos que procesó la automatización de n8n y el historial de ejemplo) y responde `404` si no está. Si la base de datos falla responde `500`, y el chatbot no inventa un estado. Un cometido real recién procesado queda con `estado: "en_firma"` (flujo de firma creado en Firmador).
 
 ## Probar localmente
 

@@ -3,7 +3,7 @@
 const prisma = require('./prisma');
 
 // RNG determinista (mulberry32): el historial de ejemplo es el mismo en cada
-// base nueva, y asi la demo es reproducible.
+// base nueva, y asi los KPIs de ejemplo son reproducibles.
 function seededRandom(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;

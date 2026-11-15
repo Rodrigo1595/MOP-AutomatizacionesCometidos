@@ -2,8 +2,8 @@
  * Dashboard de KPIs (EP-07).
  * Lee los cometidos de GET /api/kpis (historial de ejemplo + ejecuciones reales
  * de n8n, distinguidos por `origen`) y calcula los indicadores sobre el período
- * elegido. Si el backend no responde, cae a un historial de ejemplo local
- * generado con un RNG de semilla fija y lo avisa en pantalla.
+ * elegido. Si el backend no responde, lo avisa en pantalla y no inventa datos
+ * (si ya habia cargado antes, mantiene esos datos hasta el proximo intento).
  */
 const DAY_MS = 86400000;
 
@@ -16,64 +16,6 @@ const ESTADOS = {
   rechazado: { label: "Rechazado", color: "#6633CC" },
 };
 
-const TIPOS_EXCEPCION = [
-  "Datos del funcionario no coinciden (RRHH)",
-  "Centro de costo inválido (SSD)",
-  "Monto excede tope de viático",
-  "Error de firma digital (Firmador)",
-  "Fechas de comisión inconsistentes",
-];
-
-// RNG determinista (mulberry32) para que la demo sea reproducible.
-function seededRandom(seed) {
-  return function () {
-    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function generarCometidos() {
-  const rnd = seededRandom(20261013);
-  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-  const unidades = ["Vialidad", "Obras Hidráulicas", "Arquitectura", "Gabinete Ministro", "Aeropuertos", "Finanzas"];
-  const nombres = ["Juan Pérez", "María González", "Pedro Soto", "Valentina Muñoz", "Diego Contreras", "Francisca Núñez", "Camila Rojas", "Andrés Vidal"];
-  const hoy = Date.now();
-  const lista = [];
-
-  for (let i = 0; i < 320; i++) {
-    // Más actividad en fechas recientes: rnd^1.4 sesga hacia 0 días de antigüedad.
-    const dias = Math.floor(Math.pow(rnd(), 1.4) * 180);
-    const r = rnd();
-    let estado = "firmado";
-    if (dias < 4 && r < 0.6) estado = "en_proceso";
-    else if (r > 0.97) estado = "rechazado";
-    else if (r > 0.88) estado = "excepcion";
-    else if (r > 0.82) estado = "en_revision";
-
-    const rrhh = 2 + rnd() * 4;
-    const ssd = 3 + rnd() * 6;
-    const firma = 1 + rnd() * 3;
-
-    lista.push({
-      id: 1000 + i,
-      fecha: new Date(hoy - dias * DAY_MS - rnd() * DAY_MS),
-      solicitante: pick(nombres),
-      unidad: pick(unidades),
-      estado,
-      monto: Math.round(40 + rnd() * 460) * 1000,
-      minRrhh: rrhh,
-      minSsd: ssd,
-      minFirma: firma,
-      minTotal: rrhh + ssd + firma,
-      origen: "ejemplo",
-      excepcion: estado === "excepcion" || estado === "rechazado" ? pick(TIPOS_EXCEPCION) : null,
-    });
-  }
-  return lista.sort((a, b) => b.fecha - a.fecha);
-}
-
 const REFRESH_MS = 10000;
 
 const fmtInt = (n) => Math.round(n).toLocaleString("es-CL");
@@ -84,7 +26,7 @@ function dashboardPage() {
   return {
     estados: ESTADOS,
     all: [],
-    source: "cargando", // "api" | "local"
+    source: "cargando", // "api" | "error"
     reales: 0,
     updatedAt: "",
     refreshTimer: null,
@@ -123,11 +65,7 @@ function dashboardPage() {
         this.reales = data.reales;
         this.source = "api";
       } catch {
-        if (this.source !== "api") {
-          this.all = generarCometidos();
-          this.reales = 0;
-          this.source = "local";
-        }
+        if (this.source !== "api") this.source = "error";
       }
       this.now = Date.now();
       this.updatedAt = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });

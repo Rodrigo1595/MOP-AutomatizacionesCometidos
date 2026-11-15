@@ -6,7 +6,7 @@
 //      ejecucion y lo guarda en PostgreSQL.
 //   3. Entrega los cometidos para el dashboard de KPIs (GET /api/kpis).
 //   4. Responde GET /api/cometidos/:id al chatbot por el puerto interno
-//      (contrato en docs/chatbot-api.md), primero desde la BD y luego mock.
+//      (contrato en docs/chatbot-api.md), desde la BD.
 //   5. Administra usuarios y roles (/api/usuarios, /api/roles, solo Administrador).
 const http = require('http');
 const { PORT, INTERNAL_PORT } = require('./src/config');

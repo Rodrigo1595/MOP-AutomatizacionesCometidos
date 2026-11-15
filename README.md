@@ -32,7 +32,7 @@ Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y 
 
 ## Estado actual
 
-*Al 2026-11-14.*
+*Al 2026-11-15.*
 
 **En producción**, contra los sistemas reales del MOP (RRHH, SSD y Firmador) a través de la VPN institucional:
 
@@ -41,12 +41,17 @@ Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y 
 3. n8n ejecuta el flujo RRHH → SSD → RRHH → Firmador con Playwright; el avance se ve en vivo en el monitor (noVNC).
 4. El resultado queda en PostgreSQL y alimenta el dashboard de KPIs y el chatbot.
 
+El dashboard muestra los cometidos procesados junto a un historial de ejemplo, identificado como tal en pantalla. Fuera de eso no hay datos de respaldo inventados: si el backend no responde, el dashboard y el chatbot lo avisan en vez de mostrar cifras o estados ficticios.
+
 Las páginas que emulaban RRHH, SSD y Firmador (`legacy-mocks`) se usaron hasta el 2026-11-14 y se eliminaron al pasar a los sistemas reales.
 
 **Pendiente:**
 - Primera prueba completa contra los sistemas reales (falta confirmar qué muestra Firmador al crear el flujo, para leer el N° de Expediente).
+- Cometidos de varios días: RRHH reparte los días entre porcentajes y la planilla usa uno solo, así que hoy esas filas quedan como excepción.
+- Endurecer el monitor de `vpn-connector` (acceso, usuario no-root, credenciales fuera del escritorio) antes de dejar la VPN real abierta todo el día.
 - Tablas restantes del modelo de datos (cargas, estados, log de operaciones, alertas, reportes diarios).
 - Segundo factor de autenticación (MFA), mantenedor de parámetros e historial de conversación en el chatbot.
+- Por confirmar con el cliente: catálogo completo de atribuciones y TD5, y valores de viático 2026.
 
 ## Equipo
 
@@ -68,6 +73,8 @@ Todo corre en un único servidor Oracle Cloud, en 6 contenedores Docker. Ningún
 | `vpn-connector` | Cliente VPN hacia el MOP y escritorio virtual con Chromium, visible por noVNC | `monitor.` | 2 GB |
 | `n8n` | Orquesta los flujos y ejecuta los scripts de Playwright (comparte la red de `vpn-connector`) | `n8n.` | 2 GB |
 | `chatbot` | Ollama con Llama 3.2 3B y el servicio de chat | (interno) | 4 GB |
+
+La VPN del MOP acepta solo el certificado conocido de su servidor, usa una subred y un DNS propios para no pisar la red de Docker, y puede mantenerse activa con consultas a intervalos al azar (el MOP corta la sesión tras 30 minutos sin tráfico). Si `vpn-connector` se reinicia, `n8n` se reinicia solo para volver a engancharse a su red.
 
 El chatbot responde con texto fijo casi todo (saludos, qué es un cometido, el flujo) y usa el modelo solo para redactar el estado de un cometido a partir de los datos reales del backend. Con un modelo de 3B, dejarlo generar libremente producía datos inventados.
 
@@ -124,7 +131,7 @@ Ramas, flujo de PR y reglas de trabajo: [CONTRIBUTING.md](CONTRIBUTING.md). Guí
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup local, ramas, flujo de PR, variables de entorno |
 | [docs/onboarding.md](docs/onboarding.md) | Guía para empezar por épica |
-| [docs/e2e-demo.md](docs/e2e-demo.md) | Flujo completo de la demo, cómo verificarlo y solución de problemas |
+| [docs/e2e.md](docs/e2e.md) | Flujo de punta a punta, cómo verificarlo y solución de problemas |
 | [docs/chatbot-api.md](docs/chatbot-api.md) | Contrato entre el chatbot y el backend |
 | [docs/cloudflare-setup.md](docs/cloudflare-setup.md) | DNS, Tunnel, SSL y reglas de seguridad |
 | [docs/backups.md](docs/backups.md) | Backups a R2, restauración y alerta diaria |

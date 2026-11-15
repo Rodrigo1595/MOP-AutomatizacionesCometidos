@@ -1,6 +1,6 @@
 # n8n-workflows: VPN, monitor y automatización
 
-Esta carpeta es el contexto de build de **dos imágenes** que trabajan juntas. El flujo completo está en [docs/e2e-demo.md](../docs/e2e-demo.md).
+Esta carpeta es el contexto de build de **dos imágenes** que trabajan juntas. El flujo completo está en [docs/e2e.md](../docs/e2e.md).
 
 | Imagen | Dockerfile | Qué contiene |
 |---|---|---|
@@ -26,7 +26,7 @@ Variables (`n8n-workflows/.env`, plantilla en `.env.example`):
 
 | Variable | Para qué sirve |
 |---|---|
-| `VPN_AUTO_CONNECT` | `true` conecta al arrancar; `false` no conecta (local y servidor de la demo) |
+| `VPN_AUTO_CONNECT` | `true` conecta al arrancar; `false` no conecta (se conecta a mano con `vpn-connect.sh` o el icono del escritorio) |
 | `VPN_SERVER`, `VPN_USER`, `VPN_PASSWORD` | Datos de la VPN. `VPN_SERVER` es obligatorio: sin valor el contenedor no arranca |
 | `VPN_GROUP` | Grupo de autenticación (por defecto `MOP-VPN-ACCESS`) |
 | `VPN_SERVERCERT` | Huella del certificado de `conecta.mop.gob.cl`. Por defecto, la del certificado vigente hasta el 2027-04-26 (ver [Certificado del servidor VPN](#certificado-del-servidor-vpn)) |
@@ -93,7 +93,7 @@ El workflow `Subir cometidos` ([`workflows/subir-cometidos.json`](workflows/subi
 | `scripts/cometido-completo.js` | Corre RRHH, SSD, RRHH y Firmador reales por cada fila, con verificación del monto contra RRHH. Imprime una línea JSON con el resultado de todas las filas |
 | `scripts/scan-rrhh-selects.js` | Lee de RRHH todas las opciones de los combos y buscadores (Atribución, TD5, movilización, regiones) para actualizar `backend/data/catalogos.json` |
 
-Los dos corren contra los sistemas reales y necesitan la VPN arriba. Credenciales, personas que firman y trabas (`CONFIRMAR_RRHH_SSD`, `CONFIRMAR_FIRMADOR`) van en `n8n-workflows/.env`; el detalle está en [docs/e2e-demo.md](../docs/e2e-demo.md#variables-del-servidor).
+Los dos corren contra los sistemas reales y necesitan la VPN arriba. Credenciales, personas que firman y trabas (`CONFIRMAR_RRHH_SSD`, `CONFIRMAR_FIRMADOR`) van en `n8n-workflows/.env`; el detalle está en [docs/e2e.md](../docs/e2e.md#variables-del-servidor).
 
 Variables útiles al correr los scripts a mano: `CDP_URL` (conectarse a un Chromium ya abierto, como el del monitor: `http://127.0.0.1:9222`, no `localhost`), `HEADLESS` y `SLOW_MO` (pausa en ms entre acciones, solo para poder seguirlos con la vista).
 

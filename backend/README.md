@@ -62,7 +62,7 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 
 Puerto interno `3002` (**no está en `ports:` del compose**, solo alcanzable desde la red de Docker):
 `POST /internal/ejecuciones/:id/resultado`, que llama el workflow de n8n al terminar, y
-`GET /api/cometidos/:id` (cometido por N°, BD primero y luego mock de EP-08), que usa el chatbot. No exigen token.
+`GET /api/cometidos/:id` (cometido por N°, desde la BD; `404` si no existe), que usa el chatbot. No exigen token.
 
 ## Base de datos
 Esquema en [`prisma/schema.prisma`](prisma/schema.prisma), cambios versionados en [`prisma/migrations/`](prisma/migrations/).
@@ -161,4 +161,4 @@ TOKEN=$(curl -s localhost:3000/api/login -H 'Content-Type: application/json' \
 curl -s "localhost:3000/api/kpis?days=90" -H "Authorization: Bearer $TOKEN" | head -c 300
 curl -s localhost:3000/api/usuarios -H "Authorization: Bearer $TOKEN"
 ```
-Flujo completo (con n8n y el monitor): ver [`../docs/e2e-demo.md`](../docs/e2e-demo.md).
+Flujo completo (con n8n y el monitor): ver [`../docs/e2e.md`](../docs/e2e.md).

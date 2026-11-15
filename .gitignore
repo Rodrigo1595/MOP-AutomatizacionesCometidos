@@ -11,7 +11,7 @@ lerna-debug.log*
 backend/data/*.xlsx
 backend/data/*.xls
 
-# Volcados de depuracion de scan-rrhh-selects.js contra RRHH real o el mock
+# Volcados de depuracion de scan-rrhh-selects.js contra RRHH real
 # (HTML/captura de pantalla de la sesion, puede traer datos de un funcionario
 # real) -- el .json con el catalogo ya normalizado SI se versiona a mano.
 n8n-workflows/scripts/_scan/*.html
