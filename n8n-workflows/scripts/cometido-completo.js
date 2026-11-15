@@ -1,79 +1,91 @@
 #!/usr/bin/env node
 /**
- * Automatización EP-02: crea un cometido de traslado recorriendo los tres
- * sistemas en el orden en que lo hace el funcionario a mano:
- *   1. RRHH: empieza a llenar el cometido y deja el N° de Proceso SSD en blanco.
- *   2. SSD: crea el documento y obtiene ese N° de Proceso.
+ * Automatización EP-02: crea un cometido de traslado en los sistemas reales del
+ * MOP (vía VPN), en el orden en que lo hace el funcionario a mano:
+ *   1. RRHH (personal.mop.gob.cl): llena el cometido y deja el N° de Proceso SSD en blanco.
+ *   2. SSD (ssdsec.mop.gov.cl): crea el documento y obtiene ese N° de Proceso.
  *   3. RRHH, en la MISMA pestaña: completa el N° de Proceso, graba e imprime la resolución.
- *   4. Firmador: sube la resolución y crea el flujo de firmas.
+ *   4. Firmador (firmador.mop.gob.cl): sube la resolución y crea el flujo de firmas.
  *
- * Corre contra los mocks de `legacy-mocks/`, no contra los sistemas reales del
- * MOP (que requieren VPN y credenciales). Sirve para desarrollar el flujo antes
- * de apuntarlo a los reales (ver n8n-workflows/README.md).
- *
- * Dos modos:
- *   - Con COMETIDOS_FILE: lee el JSON { filas: [...] } que arma n8n con las filas
- *     ya validadas por el backend (backend/src/services/validar-cometidos.js, a
- *     partir de frontend/plantillas/plantilla-cometidos.xlsx) y corre un cometido
- *     por fila, uno tras otro. Cada fila trae fechas, diasActividad (días del
- *     Considerando), origen/región/movilización con el texto exacto de las
- *     opciones de RRHH, atribución, TD5, porcentaje y monto.
- *     El mock de RRHH solo reconoce los RUT de `FUNCIONARIOS_MOCK`
- *     (legacy-mocks/rrhh/shell.js): con cualquier otro, esa fila falla con
- *     "Funcionario no encontrado." y el resto sigue. La fila también queda como
- *     excepción si el monto que calcula RRHH no coincide con el del archivo o si
- *     un día de actividad no aparece en el modal de días.
- *   - Sin COMETIDOS_FILE (modo single): una sola fila armada con las variables
- *     de entorno de abajo, para pruebas rápidas.
+ * Lee el JSON { filas: [...] } que arma n8n con las filas ya validadas por el
+ * backend (backend/src/services/validar-cometidos.js, a partir de
+ * frontend/plantillas/plantilla-cometidos.xlsx) y corre un cometido por fila.
+ * Cada fila trae fechas, diasActividad (días del Considerando), origen/región/
+ * movilización con el texto exacto de las opciones de RRHH, atribución, TD5,
+ * porcentaje y monto. Una fila que falla queda como excepción y el resto sigue.
  *
  * Contrato con n8n (nodo Execute Command):
- *   - stdout: UNA línea JSON con el resultado.
- *     Modo single: { ok, modo:"single", rut, numeroProceso, numeroCometido,
- *       numeroExpediente, pdf, pasos }.
- *     Modo archivo: { ok, modo:"archivo", archivo, filas: [ { ok, rut, nombre,
- *       numeroProceso, numeroCometido, numeroExpediente, pdf, pasos } |
- *       { ok:false, rut, nombre, error } ] }.
+ *   - stdout: UNA línea JSON { ok, archivo, filas: [ { ok, rut, nombre,
+ *     numeroProceso, numeroCometido, numeroExpediente, pdf, pasos } |
+ *     { ok:false, rut, error } ] }.
  *   - stderr: log legible para depurar.
- *   - exit code: 0 si TODO pasó (o todas las filas en modo archivo), 1 si algo falló.
+ *   - exit code: 0 si todas las filas pasaron, 1 si alguna falló.
  *
- * Variables de entorno (todas opcionales):
- *   MOCKS_BASE_URL   URL base de legacy-mocks. Default "http://legacy-mocks"
- *                    (nombre del servicio Docker, válido corriendo DENTRO del
- *                    contenedor n8n). Si se corre fuera de Docker, usar
- *                    "http://localhost:8090".
- *   COMETIDOS_FILE   ruta al JSON de cometidos (ver arriba). Si se define,
- *                    activa el modo archivo e ignora RUT_FUNCIONARIO /
- *                    FECHA_INICIO / FECHA_TERMINO / LUGAR_COMETIDO.
- *   RUT_FUNCIONARIO  (modo single) default "111111111" (funcionario ficticio;
- *                    el mock reconoce otros dos, ver legacy-mocks/rrhh/shell.js)
- *   FECHA_INICIO / FECHA_TERMINO   (modo single) default "03-08-2026" / "07-08-2026"
- *   LUGAR_COMETIDO   (modo single) default "PETORCA-SAN FELIPE-LOS ANDES"
- *   PDF_DIR          dónde guardar cada resolución impresa. Default "/pdfs"
- *                    (volumen `pdfs_data` del compose)
- *   CDP_URL          si se define, se conecta a un Chromium ya abierto
- *                    (p.ej. el de noVNC) en vez de lanzar uno propio
- *   HEADLESS         "false" para ver el navegador (solo local o vía CDP)
- *   SLOW_MO          ms de pausa antes de cada acción (solo para grabar/mirar)
- *   SCREENSHOT_DIR   dónde guardar la captura si falla (default: carpeta temporal)
- *   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH / PLAYWRIGHT_CHANNEL  usar un Chromium
- *                    o Chrome ya instalado en vez del que trae Playwright
+ * Variables de entorno (las credenciales y trabas viven en n8n-workflows/.env):
+ *   COMETIDOS_FILE      ruta al JSON de cometidos (obligatoria)
+ *   RRHH_USUARIO / RRHH_CLAVE, SSD_USUARIO / SSD_CLAVE,
+ *   FIRMADOR_USUARIO / FIRMADOR_CLAVE      credenciales de cada sistema
+ *   FIRMADOR_PERSONAS   quiénes firman, ver más abajo (obligatoria)
+ *   CONFIRMAR_RRHH_SSD  "true" para grabar de verdad en RRHH y SSD
+ *   CONFIRMAR_FIRMADOR  "true" para crear de verdad el flujo de firmas
+ *   RRHH_URL / SSD_URL / FIRMADOR_URL      solo si cambian las direcciones
+ *   PDF_DIR             dónde guardar cada resolución. Default "/pdfs"
+ *   CDP_URL             conectarse a un Chromium ya abierto (el del monitor
+ *                       noVNC, http://127.0.0.1:9222) en vez de lanzar uno propio.
+ *                       Usar 127.0.0.1 y no localhost: localhost puede resolver a
+ *                       IPv6 y Chromium solo escucha en IPv4 (ECONNREFUSED ::1).
+ *   HEADLESS / SLOW_MO / SCREENSHOT_DIR
+ *   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH / PLAYWRIGHT_CHANNEL
  *
  * Uso dentro del contenedor n8n:
- *   NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
- *   COMETIDOS_FILE=/pdfs/cometidos-1.json NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
+ *   COMETIDOS_FILE=/pdfs/cometidos-1.json CDP_URL=http://127.0.0.1:9222 \
+ *     NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js
  */
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { chromium } = require("playwright");
 
-const MOCKS_BASE_URL = (process.env.MOCKS_BASE_URL || "http://legacy-mocks").replace(/\/+$/, "");
+const sinBarraFinal = (url) => url.replace(/\/+$/, "");
+
 const COMETIDOS_FILE = process.env.COMETIDOS_FILE || "";
 const PDF_DIR = process.env.PDF_DIR || "/pdfs";
 const CDP_URL = process.env.CDP_URL || "";
 const HEADLESS = process.env.HEADLESS !== "false";
 const SLOW_MO = Number(process.env.SLOW_MO || 0);
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
+
+const RRHH_URL = sinBarraFinal(process.env.RRHH_URL || "https://personal.mop.gob.cl");
+const SSD_URL = sinBarraFinal(process.env.SSD_URL || "http://ssdsec.mop.gov.cl");
+const FIRMADOR_URL = sinBarraFinal(process.env.FIRMADOR_URL || "https://firmador.mop.gob.cl");
+
+const RRHH_USUARIO = process.env.RRHH_USUARIO || "";
+const RRHH_CLAVE = process.env.RRHH_CLAVE || "";
+const SSD_USUARIO = process.env.SSD_USUARIO || "";
+const SSD_CLAVE = process.env.SSD_CLAVE || "";
+const FIRMADOR_USUARIO = process.env.FIRMADOR_USUARIO || "";
+const FIRMADOR_CLAVE = process.env.FIRMADOR_CLAVE || "";
+
+const SSD_FIRMADO_POR = process.env.SSD_FIRMADO_POR || "UNIDAD DE RECURSOS HUMANOS Y ADMINISTRACION DRV V REGION";
+const SSD_DESTINATARIO = process.env.SSD_DESTINATARIO || "OFICINA DE PARTES DRV V REGION";
+
+// Personas del flujo de firmas (hoy 3: un Aprobador y dos Firmantes). Formato
+// "texto a buscar:ROL" separado por ";", ej. "NOMBRE APELLIDO:APROBADOR;OTRO
+// NOMBRE:FIRMANTE". Sin default: quién firma es una decisión del MOP.
+const FIRMADOR_PERSONAS = (process.env.FIRMADOR_PERSONAS || "")
+  .split(";")
+  .map((par) => par.trim())
+  .filter(Boolean)
+  .map((par) => {
+    const [responsable, rol] = par.split(":").map((x) => x.trim());
+    return { responsable, rol: rol || "FIRMANTE" };
+  });
+
+// Dos trabas separadas. Sin ellas el script llena todo pero no graba nada.
+// Grabar en RRHH/SSD deja registros que se pueden dar de baja; crear el flujo
+// en Firmador notifica de verdad a las personas que firman, por eso va aparte.
+const CONFIRMAR_RRHH_SSD = process.env.CONFIRMAR_RRHH_SSD === "true";
+const CONFIRMAR_FIRMADOR = process.env.CONFIRMAR_FIRMADOR === "true";
 
 const log = (msg) => console.error(`[cometido-completo] ${msg}`);
 // Los errores de Playwright traen un volcado largo: el JSON de salida lleva solo la primera línea.
@@ -82,7 +94,7 @@ const primeraLinea = (err) => err.message.split("\n")[0];
 // Los diálogos nativos (alert/confirm) bloquean el hilo de JS de la página. Un
 // `page.on("dialog")` global los acepta apenas aparecen: esperarlos junto al
 // click() con `Promise.all` deja el click colgado, porque la página no puede
-// "asentarse" con un alert abierto.
+// "asentarse" con un alert abierto. También captura los alert de los frames.
 function aceptarDialogos(page) {
   const alertas = [];
   page.on("dialog", async (dialog) => {
@@ -92,7 +104,7 @@ function aceptarDialogos(page) {
   return alertas;
 }
 
-async function clickYEsperarAlerta(locator, alertas, { timeout = 5000 } = {}) {
+async function clickYEsperarAlerta(locator, alertas, { timeout = 15000 } = {}) {
   const antes = alertas.length;
   await locator.click();
   const inicio = Date.now();
@@ -125,8 +137,24 @@ async function abrirNavegador() {
     launchOptions.channel = process.env.PLAYWRIGHT_CHANNEL;
   }
   const browser = await chromium.launch(launchOptions);
-  const context = await browser.newContext();
+  const context = await browser.newContext({ acceptDownloads: true });
   return { browser, context };
+}
+
+function revisarConfiguracion() {
+  const faltan = [
+    ["COMETIDOS_FILE", COMETIDOS_FILE],
+    ["RRHH_USUARIO", RRHH_USUARIO],
+    ["RRHH_CLAVE", RRHH_CLAVE],
+    ["SSD_USUARIO", SSD_USUARIO],
+    ["SSD_CLAVE", SSD_CLAVE],
+    ["FIRMADOR_USUARIO", FIRMADOR_USUARIO],
+    ["FIRMADOR_CLAVE", FIRMADOR_CLAVE],
+  ]
+    .filter(([, valor]) => !valor)
+    .map(([nombre]) => nombre);
+  if (FIRMADOR_PERSONAS.length === 0) faltan.push("FIRMADOR_PERSONAS");
+  if (faltan.length) throw new Error(`Faltan variables de entorno: ${faltan.join(", ")}`);
 }
 
 // --- Archivo de cometidos (JSON validado por el backend) ---------------------
@@ -142,257 +170,334 @@ function aEntero(texto) {
   return Number(String(texto).replace(/[^\d]/g, "")) || 0;
 }
 
-function escaparRegex(texto) {
-  return texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// "06-11-2030" (formato de la fila validada) -> "2030-11-06" (formato que pide
+// el <input type="date"> de RRHH).
+function aFechaISO(ddmmaaaa) {
+  const [d, m, a] = ddmmaaaa.split("-");
+  return `${a}-${m}-${d}`;
 }
 
-// --- 1. SSD: crear el documento y obtener el N° de Proceso -----------------
-
-async function crearDocumentoSsd(context, materia, paso) {
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  const alertas = aceptarDialogos(page);
-
-  paso("SSD: login");
-  await page.goto(`${MOCKS_BASE_URL}/ssd/index.html`, { waitUntil: "domcontentloaded" });
-  await page.locator("#txtUsuario").fill("automatizacion.ep02");
-  await page.locator("#txtPassword").fill("mock");
-  await page.locator("#btnAceptar").click();
-
-  paso("SSD: seleccionar grupo (Unidad de RRHH y Administración)");
-  await page.waitForURL(/seleccion-grupo\.html/);
-  await page.selectOption("#selGrupo", "rrhh");
-  await page.waitForURL(/home\.html/);
-
-  paso("SSD: abrir Entrada > Crear Nuevos Documentos");
-  await page.locator("#entradaToggle").click();
-  await page.locator("#entradaDropdown.open").waitFor();
-  await page.locator('a[href="crear-documento.html"]').click();
-  await page.waitForURL(/crear-documento\.html/);
-
-  paso("SSD: completar formulario del documento");
-  await page.locator("#firmadoPor").click();
-  await page.locator("#firmadoPorList.open").waitFor();
-  await page
-    .locator('#firmadoPorList div[data-valor="UNIDAD DE RECURSOS HUMANOS Y ADMINISTRACION DRV V REGION"]')
-    .click();
-
-  await page.locator("#destinatario").click();
-  await page.locator("#destinatarioList.open").waitFor();
-  await page.locator('#destinatarioList div[data-valor="OFICINA DE PARTES DRV V REGION"]').click();
-
-  await page.locator("#tipoDocto").selectOption("RESOLUCIÓN COMETIDO DE SERVICIO");
-  await page.locator("#materia").fill(materia);
-
-  await page.locator("#enviadoA").click();
-  await page.locator("#enviadoAList.open").waitFor();
-  await page.locator('#enviadoAList div[data-valor="OFICINA DE PARTES DRV V REGION"]').click();
-
-  paso("SSD: grabar y capturar N° de Proceso");
-  const mensaje = await clickYEsperarAlerta(page.locator("#btnGrabar"), alertas);
-
-  const match = /El Numero de Proceso es:(\d+)/.exec(mensaje);
-  if (!match) throw new Error(`No se pudo leer el N° de Proceso del mensaje: "${mensaje}"`);
-
-  await page.close();
-  return match[1];
+// El RUT de la fila viene como "11111111-1"; RRHH lo pide sin dígito verificador.
+function rutSinDv(rut) {
+  return rut.split("-")[0];
 }
 
-// --- 2. RRHH: llenar y grabar el cometido, imprimir la resolución ----------
+// Checkbox de "Región Cometido": id = "cheregion" + nombre de la región sin
+// tildes ni espacios, salvo Metropolitana (rm) y Nivel Central (nc).
+function idRegionCometido(nombreRegion) {
+  const ESPECIALES = { metropolitana: "rm", nivelcentral: "nc" };
+  const clave = nombreRegion
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+  return `cheregion${ESPECIALES[clave] || clave}`;
+}
+
+// --- 1. RRHH: llenar el cometido (sin el N° de Proceso SSD) ------------------
 //
-// Así trabaja el funcionario a mano (indicado por Roberto): primero se empieza a
-// llenar el cometido en RRHH y recién después se va a SSD a sacar el N° de
-// Proceso, no al revés. Por eso son dos funciones: `iniciarCometidoRrhh` llena
-// todo MENOS el N° de Proceso y deja la pestaña abierta (sin navegar, para no
-// perder lo tipeado); `terminarCometidoRrhh` retoma esa misma pestaña cuando ya
-// existe el N° de Proceso.
+// Así trabaja el funcionario: primero llena el cometido en RRHH y recién después
+// va a SSD a sacar el N° de Proceso. Por eso son dos funciones: `iniciarCometidoRrhh`
+// llena todo menos ese número y deja la pestaña abierta (sin navegar, para no
+// perder lo tipeado); `terminarCometidoRrhh` la retoma cuando ya existe el número.
 
 async function iniciarCometidoRrhh(context, fila, paso) {
-  const { rut, fechaInicio, fechaTermino } = fila;
   const page = await context.newPage();
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(20000);
   const alertas = aceptarDialogos(page);
 
   paso("RRHH: login");
-  await page.goto(`${MOCKS_BASE_URL}/rrhh/index.html`, { waitUntil: "domcontentloaded" });
-  await page.locator("#usuario").fill("automatizacion.ep02");
-  await page.locator("#password").fill("mock");
-  await page.locator("#btnIniciarSesion").click();
+  await page.goto(RRHH_URL, { waitUntil: "domcontentloaded" });
+  await page.locator("#iduser").fill(RRHH_USUARIO);
+  await page.locator("#idpassword").fill(RRHH_CLAVE);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/home|inicio/i, { timeout: 15000 }).catch(() => {});
 
-  paso(`RRHH: buscar funcionario (RUT ${rut})`);
-  await page.waitForURL(/home\.html/);
-  await page.goto(`${MOCKS_BASE_URL}/rrhh/crear-cometido-individual.html`);
-  await page.locator("#rutFuncionario").fill(rut);
+  paso(`RRHH: buscar funcionario (RUT ${fila.rut})`);
+  await page.goto(`${RRHH_URL}/Viatico/FormCreaViatico`, { waitUntil: "domcontentloaded" });
+  await page.locator("#txtRut").fill(rutSinDv(fila.rut));
+  await Promise.all([
+    page.waitForURL(/ConsultaDatosFuncionario/i, { timeout: 15000 }).catch(() => {}),
+    page.locator("#btnBuscarUsuario").click(),
+  ]);
+  const nombreFuncionario = (await page.locator("#txtNombre").inputValue()).trim();
+  if (!nombreFuncionario) throw new Error(`RRHH no reconoció el RUT ${fila.rut}`);
 
-  const alertasPrevias = alertas.length;
-  await page.locator("#btnBuscarFuncionario").click();
-  const avanzo = await page
-    .waitForURL(/consulta-datos-funcionario\.html/, { timeout: 5000 })
-    .then(() => true)
-    .catch(() => false);
-  if (!avanzo) {
-    const mensaje = alertas.length > alertasPrevias ? alertas[alertas.length - 1] : "(sin alerta)";
-    throw new Error(`RRHH no reconoció el RUT ${rut}: "${mensaje}"`);
-  }
-
-  paso("RRHH: completar fechas, objetivo, considerando y lugar del cometido");
-  await page.locator("#fechaInicio").fill(fechaInicio);
-  await page.locator("#fechaTermino").fill(fechaTermino);
-  await page.locator("#objetivo").fill(fila.motivo.toUpperCase());
-  await page.locator("#considerando").fill(fila.considerando);
-  await page.locator("#lugarCometido").fill(fila.destino);
-  await page.selectOption("#tipoObjetivo", "TRASLADO DE PERSONAL");
-  await page.selectOption("#tipoMovilizacion", { label: fila.movilizacion.rrhh });
-  await page.selectOption("#regionPrincipal", { label: fila.origen.rrhhPrincipal });
+  paso("RRHH: completar fechas, objetivo, considerando, lugar, tipo objetivo, movilización y región");
+  await page.locator("#txtFechaInicio").fill(aFechaISO(fila.fechaInicio));
+  await page.locator("#txtFechaTermino").fill(aFechaISO(fila.fechaTermino));
+  await page.locator("#txtObjetivo").fill(fila.motivo.toUpperCase());
+  await page.locator("#txtConsiderando").fill(fila.considerando);
+  await page.selectOption("#ddlTipoObjetivo", { label: "TRASLADO DE PERSONAL" });
+  await page.selectOption("#ddlTipoMovilizacion", { label: fila.movilizacion.rrhh });
+  await page.locator("#txtLugar").fill(fila.destino);
+  await page.selectOption("#ddlRegion", { label: fila.origen.rrhhPrincipal });
 
   paso(`RRHH: marcar Región Cometido (${fila.region.rrhhCasilla})`);
-  await page
-    .locator(".region-checks label")
-    .filter({ hasText: new RegExp(`^\\s*${escaparRegex(fila.region.rrhhCasilla)}\\s*$`) })
-    .locator("input")
-    .check();
+  await page.locator(`#${idRegionCometido(fila.region.rrhhCasilla)}`).check();
 
-  paso(`RRHH: elegir Atribución (N° ${fila.atribucion.numero})`);
-  await page.locator("#btnBuscarAtribucion").click();
-  await page.locator("#modalAtribucion:not(.hidden)").waitFor();
-  await page.locator("#buscarAtribucionInput").fill(fila.atribucion.numero);
-  await page.waitForTimeout(150);
-  const atribucion = page.locator("#atribucionResultados tr").filter({ hasText: fila.atribucion.numero });
-  if ((await atribucion.count()) === 0) throw new Error(`RRHH no tiene la atribución N° ${fila.atribucion.numero}`);
-  await atribucion.first().locator(".select-btn").click();
+  const descripcionAtribucion = fila.atribucion.descripcion.trim();
+  paso(`RRHH: elegir Atribución ("${descripcionAtribucion}")`);
+  await page.locator("#btnModalConfiere").click();
+  await page.locator("#modal_confiere.show").waitFor();
+  await page.waitForTimeout(500); // la tabla se llena por JS al abrir el modal
+  const filaAtribucion = page.locator("#resultado_confiere tr").filter({ hasText: descripcionAtribucion });
+  if ((await filaAtribucion.count()) === 0) {
+    throw new Error(`RRHH no tiene la atribución "${descripcionAtribucion}"`);
+  }
+  await filaAtribucion.first().locator("button").click();
+  await page.locator("#modal_confiere.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
 
-  paso(`RRHH: elegir TD5 ${fila.td5.numero} y su Imputación Presupuestaria`);
-  await page.locator("#btnBuscarTd5").click();
-  await page.locator("#modalTd5:not(.hidden)").waitFor();
-  await page.locator("#buscarTd5Input").fill(fila.td5.numero);
-  await page.waitForTimeout(150);
-  const td5 = page.locator("#td5Resultados tr").filter({ hasText: fila.td5.numero });
-  if ((await td5.count()) === 0) throw new Error(`RRHH no tiene el TD5 ${fila.td5.numero}`);
-  await td5.first().locator(".select-btn").click();
+  paso(`RRHH: elegir TD5 ${fila.td5.numero}`);
+  await page.locator("#btnModalTd5").click();
+  await page.locator("#modal_td5.show").waitFor();
+  await page.waitForTimeout(500);
+  const filaTd5 = page.locator("#resultado_td tr").filter({ hasText: fila.td5.numero });
+  if ((await filaTd5.count()) === 0) throw new Error(`RRHH no tiene el TD5 ${fila.td5.numero}`);
+  await filaTd5.first().locator("button").click();
+  await page.locator("#modal_td5.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
 
-  await page.locator("#btnBuscarImputacion").click();
-  await page.locator("#modalAsignacionesTd5:not(.hidden)").waitFor();
-  await page.locator("#asignacionesTd5Resultados .select-btn").first().click();
+  // La línea presupuestaria (días por porcentaje y monto) la arma RRHH sola al
+  // elegir el TD5. Falta la Imputación Presupuestaria: la lupa está en la 10ª
+  // columna de esa fila (N° Linea, Año, Mes, 100, 70, 60, 50, 40, 35,
+  // Imputación, Monto, Acción). La fila se crea por JS y el botón no tiene id.
+  paso("RRHH: elegir Imputación Presupuestaria (Asignación del TD5)");
+  const filaLinea = page.locator("#resultado_td5 tr").first();
+  await filaLinea.waitFor({ timeout: 10000 });
+  await filaLinea.locator("td").nth(9).locator("button, input[type=button]").click();
+  await page.locator("#modal_asignaciones.show").waitFor({ timeout: 5000 }).catch(() => {});
+  // La asignación corresponde a la calidad jurídica: "VIATICOS CONTRATA", "VIATICOS CODIGO DEL TRABAJO"...
+  const calidad = (await page.locator("#txtCalidad").inputValue()).trim().toUpperCase();
+  let filaAsignacion = page.locator("#resultado_asignacion tr").filter({ hasText: `VIATICOS ${calidad}` });
+  if ((await filaAsignacion.count()) === 0) {
+    log(`RRHH: no hay asignación "VIATICOS ${calidad}", se usa la primera disponible`);
+    filaAsignacion = page.locator("#resultado_asignacion tr");
+  }
+  await filaAsignacion.first().locator("button").click();
+  await page.locator("#modal_asignaciones.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
 
-  paso(`RRHH: línea presupuestaria ${fila.dias} día(s) al ${fila.porcentaje}% y verificar el monto`);
-  const porcentajes = page.locator("#lineasBody .pct-input");
-  for (let i = 0; i < (await porcentajes.count()); i++) await porcentajes.nth(i).fill("");
-  await page.locator(`#lineasBody .pct-input[data-pct="${fila.porcentaje}"]`).fill(String(fila.dias));
-  const montoRrhh = aEntero(await page.locator("#valorCometido").inputValue());
+  // OJO: en cometidos de varios días RRHH reparte los días entre porcentajes
+  // (ej. 1 día al 100% y 1 al 40%), y el archivo usa un solo porcentaje para
+  // todos. En esos casos los montos pueden no calzar y la fila queda como
+  // excepción en vez de grabar un monto equivocado.
+  paso("RRHH: verificar el monto calculado");
+  const montoRrhh = aEntero(await page.locator("#txtValorViatico").inputValue());
   if (montoRrhh !== fila.monto) {
     throw new Error(`El monto que calcula RRHH (${montoRrhh}) no coincide con el del archivo (${fila.monto})`);
   }
 
   paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
-  return { page, alertas, diasActividad: fila.diasActividad };
+  return { page, alertas, nombreFuncionario };
 }
 
-async function terminarCometidoRrhh(page, alertas, numeroProceso, diasActividad, paso) {
+// --- 2. SSD: crear el documento y obtener el N° de Proceso -------------------
+//
+// SSD es un sitio de <frameset> clásico: el menú vive en el frame "frmMenu" y el
+// contenido en "frmMain". En vez de recorrer el menú (Salidas > Enviar Nuevos
+// Documentos) se navega directo a la página del formulario, cuyo nombre trae el
+// propio formulario en el campo oculto HTxtPagina.
+
+async function crearDocumentoSsd(context, materia, paso) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  const alertas = aceptarDialogos(page);
+
+  paso("SSD: login");
+  await page.goto(SSD_URL, { waitUntil: "domcontentloaded" });
+  await page.locator('input[name="txtUsuario"]').fill(SSD_USUARIO);
+  await page.locator('input[name="txtPass"]').fill(SSD_CLAVE);
+  await page.locator('input[name="BtnEnviarRut"]').click();
+
+  paso("SSD: confirmar el Grupo (se deja el que sale por defecto)");
+  await page.waitForURL(/inicio\.asp/i, { timeout: 15000 }).catch(() => {});
+  await page.locator('input[name="Aceptar"]').click();
+  await page.waitForURL(/frameset_sec\.asp/i, { timeout: 15000 }).catch(() => {});
+
+  paso("SSD: abrir el formulario de Enviar Nuevos Documentos");
+  const frame = page.frame({ name: "frmMain" });
+  if (!frame) throw new Error('SSD: no aparece el frame "frmMain" (¿falló el login?)');
+  await frame.goto(`${SSD_URL}/Salida_no_Respuesta.asp`, { waitUntil: "domcontentloaded" });
+
+  paso('SSD: dejar el documento "A Trámite"');
+  const radioTramite = frame.locator('input[name="RdbDoc"][value="T"]');
+  if (!(await radioTramite.isChecked())) await radioTramite.check();
+
+  paso(`SSD: Firmado/Originado por = "${SSD_FIRMADO_POR}"`);
+  await elegirDesdePopupSsd(context, frame, 'input[name="TxtOriginado_Des"]', SSD_FIRMADO_POR);
+
+  paso(`SSD: Destinatario = "${SSD_DESTINATARIO}"`);
+  await elegirDesdePopupSsd(context, frame, 'input[name="TxtDestinatario_Des"]', SSD_DESTINATARIO);
+
+  // Cambiar el Tipo Documento envía el formulario y recarga el frame; los
+  // campos ya llenos se conservan.
+  paso('SSD: Tipo Documento = "RESOLUCIÓN COMETIDO DE SERVICIO"');
+  await Promise.all([
+    frame.waitForNavigation({ waitUntil: "domcontentloaded" }).catch(() => {}),
+    frame.locator('select[name="Cbo_TipoDocto"]').selectOption({ label: "RESOLUCIÓN COMETIDO DE SERVICIO" }),
+  ]);
+
+  paso(`SSD: Materia = "${materia}"`);
+  await frame.locator('input[name="TxtDescripcion"]').fill(materia);
+
+  if (!CONFIRMAR_RRHH_SSD) {
+    await page.close();
+    throw new Error("SSD: formulario llenado pero no grabado (CONFIRMAR_RRHH_SSD no está en true).");
+  }
+
+  paso("SSD: grabar y capturar N° de Proceso");
+  const mensaje = await clickYEsperarAlerta(frame.locator('input[name="Grabar"]'), alertas);
+  const match = /El Numero de Proceso es:\s*(\d+)/.exec(mensaje);
+  if (!match) throw new Error(`SSD: no se pudo leer el N° de Proceso del mensaje: "${mensaje}"`);
+
+  await page.close();
+  return match[1];
+}
+
+// "Firmado/Originado por" y "Destinatario" no son texto libre: al escribir y
+// presionar Enter se abre una ventana (seleccion_origenes_destinos.asp) donde
+// hay que clickear el nombre encontrado.
+async function elegirDesdePopupSsd(context, frame, selectorInput, textoABuscar) {
+  const input = frame.locator(selectorInput);
+  await input.fill(textoABuscar);
+  const [popup] = await Promise.all([context.waitForEvent("page"), input.press("Enter")]);
+  await popup.waitForLoadState();
+  await popup.locator(`td:text-is("${textoABuscar}")`).first().click();
+  await popup.waitForEvent("close", { timeout: 5000 }).catch(() => {});
+}
+
+// --- 3. RRHH: completar el N° de Proceso, grabar e imprimir -----------------
+
+async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso) {
   paso(`RRHH: de vuelta en la pestaña abierta, completar N° Proceso SSD (${numeroProceso})`);
-  await page.locator("#procesoSsd").fill(numeroProceso);
+  await page.locator("#txtNumeroProceso").fill(numeroProceso);
 
   paso(`RRHH: marcar los días con actividad (${diasActividad.join(", ")})`);
-  await page.locator("#btnDiasCometido").click();
-  await page.locator("#modalDiasCometido:not(.hidden)").waitFor();
-  const filasDias = page.locator("#diasResultados tr");
+  await page.locator("#btnCalendarioViatico").click();
+  await page.locator("#modal_calendario.show").waitFor();
+  const filasDias = page.locator("#resultado_calendario tr");
+  await filasDias.first().waitFor({ timeout: 10000 });
   const enModal = new Set();
   for (let i = 0; i < (await filasDias.count()); i++) {
     const filaDia = filasDias.nth(i);
     const fecha = (await filaDia.locator("td").nth(1).innerText()).trim();
     enModal.add(fecha);
-    await filaDia.locator(".dia-check").setChecked(diasActividad.includes(fecha));
+    await filaDia.locator('input[type="checkbox"]').setChecked(diasActividad.includes(fecha));
   }
   const faltantes = diasActividad.filter((d) => !enModal.has(d));
   if (faltantes.length) {
-    // El modal de RRHH solo lista días hábiles entre Fecha Inicio y Término.
+    // El modal de RRHH solo lista los días hábiles entre Fecha Inicio y Término.
     throw new Error(`RRHH no permite marcar ${faltantes.join(", ")} (¿fin de semana?) -- revisar el Considerando`);
   }
-  await clickYEsperarAlerta(page.locator("#btnAgregarDias"), alertas);
+  await page.locator("#btnGrabaCalendario").click();
+  await page.locator("#modal_calendario.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
 
+  if (!CONFIRMAR_RRHH_SSD) {
+    await page.close();
+    throw new Error("RRHH: formulario llenado pero no grabado (CONFIRMAR_RRHH_SSD no está en true).");
+  }
+
+  // El aviso de éxito no es un alert() nativo: es el modal de la página
+  // #mensajeModal ("Se ha creado el Cometido N°6242836 con éxito").
   paso("RRHH: grabar cometido y capturar N° de Cometido");
-  const mensajeGrabar = await clickYEsperarAlerta(page.locator("#btnGrabarCometido"), alertas);
+  await page.locator("#btnGrabarViatico").click();
+  await page.locator("#mensajeModal.show").waitFor({ timeout: 15000 });
+  const mensajeGrabar = (await page.locator("#mensajeModal .modal-body").innerText()).trim();
+  await page.locator("#mensajeModal .modal-footer button").click();
 
-  const matchCometido = /N°(\d+)/.exec(mensajeGrabar);
+  const matchCometido = /N°\s*(\d+)/.exec(mensajeGrabar);
   if (!matchCometido) throw new Error(`No se pudo leer el N° de Cometido del mensaje: "${mensajeGrabar}"`);
   const numeroCometido = matchCometido[1];
 
+  // "Imprimir Cometido" descarga el PDF directo, sin ventana emergente.
   paso("RRHH: imprimir cometido y guardar el PDF de la resolución");
-  const [popup] = await Promise.all([
-    page.context().waitForEvent("page"),
-    page.locator("#btnImprimirCometido").click(),
-  ]);
-  await popup.waitForLoadState();
-
   fs.mkdirSync(PDF_DIR, { recursive: true });
-  let pdfPath = path.join(PDF_DIR, `resolucion_cometido_${numeroCometido}.pdf`);
-  try {
-    // page.pdf() solo funciona en Chromium headless -- si se corre con
-    // HEADLESS=false o vía CDP (noVNC) para mirar la automatización, cae a
-    // guardar el HTML tal cual (el input de Firmador no valida el MIME real).
-    await popup.pdf({ path: pdfPath, format: "A4" });
-  } catch (err) {
-    log(`popup.pdf() falló (¿no headless?), se guarda como HTML en su lugar: ${primeraLinea(err)}`);
-    pdfPath = path.join(PDF_DIR, `resolucion_cometido_${numeroCometido}.html`);
-    fs.writeFileSync(pdfPath, await popup.content());
-  }
-  await popup.close();
-
-  const nombreFuncionario = await page.locator("#nombreFuncionario").inputValue();
+  const pdfPath = path.join(PDF_DIR, `resolucion_cometido_${numeroCometido}.pdf`);
+  const [descarga] = await Promise.all([page.waitForEvent("download"), page.locator("#btnImprimirViatico").click()]);
+  await descarga.saveAs(pdfPath);
 
   await page.close();
-  return { numeroCometido, pdfPath, nombreFuncionario };
+  return { numeroCometido, pdfPath };
 }
 
-// --- 3. Firmador: subir la resolución y crear el flujo de firmas -----------
+// --- 4. Firmador: subir la resolución y crear el flujo de firmas ------------
+//
+// No se escribe la Materia: se busca el documento SSD por su N° de Proceso y
+// Firmador trae solo la Materia, el Tipo Documento SSD y el Destino.
 
 async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
   const page = await context.newPage();
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(20000);
   const alertas = aceptarDialogos(page);
 
   paso("Firmador: login");
-  await page.goto(`${MOCKS_BASE_URL}/firmador/index.html`, { waitUntil: "domcontentloaded" });
-  await page.locator("#inp_usr").fill("automatizacion.ep02");
-  await page.locator("#inp_pass").fill("mock");
+  await page.goto(FIRMADOR_URL, { waitUntil: "domcontentloaded" });
+  await page.locator("#inp_usr").fill(FIRMADOR_USUARIO);
+  await page.locator("#inp_pass").fill(FIRMADOR_CLAVE);
   await page.locator("#btnLogin").click();
-  await page.waitForURL(/home\.html/);
+  await page.waitForURL(/Base\/inicio/i, { timeout: 15000 }).catch(() => {});
 
   paso(`Firmador: buscar N° de Proceso (${numeroProceso}) en Enviar Documento a Flujo`);
-  await page.goto(`${MOCKS_BASE_URL}/firmador/creacion-flujo.html`);
-  await page.locator("#nroProceso").fill(numeroProceso);
-  await page.locator("#btnBuscarProceso").click();
+  await page.goto(`${FIRMADOR_URL}/Flujo/Creacion_Flujo`, { waitUntil: "domcontentloaded" });
+  // Ojo: en Firmador el tipo se llama distinto que en SSD.
+  await page.selectOption("#ddl_TipoDocumento", { label: "RESOLUCIÓN DE COMETIDO (OPV)" });
+  await page.locator("#inp_nroproceso").fill(numeroProceso);
+  await page.locator("#btnBussd").click();
+  await page
+    .waitForFunction(() => document.querySelector("#inp_materia")?.value, null, { timeout: 15000 })
+    .catch(() => {});
+  const materia = await page.locator("#inp_materia").inputValue();
+  if (!materia) throw new Error(`Firmador no encontró el documento SSD con N° de Proceso ${numeroProceso}`);
 
-  const materiaEncontrada = await page.locator("#materiaFlujo").inputValue();
-  if (!materiaEncontrada) {
-    throw new Error(`Firmador no encontró el documento SSD con N° de Proceso ${numeroProceso}`);
-  }
+  paso("Firmador: Nombre y Descripción del Flujo (= Materia del documento SSD)");
+  await page.locator("#inp_nombreflujo").fill(materia.slice(0, 80));
+  await page.locator("#inp_descripcionflujo").fill(materia.slice(0, 180));
 
   paso("Firmador: subir el PDF de la resolución");
-  await page.locator("#archivoFlujo").setInputFiles(pdfPath);
+  // Widget "Fine Uploader": el id del input cambia en cada carga, el name no.
+  await page.locator('input[type="file"][name="qqfile"]').setInputFiles(pdfPath);
+  await page.waitForTimeout(1000);
 
-  paso("Firmador: agregar responsable de paso (firmante)");
-  await page.locator("#direccionRegion").selectOption("dv-valparaiso");
-  await page.locator("#responsablePaso").selectOption("jefe-directo-mock");
-  await page.locator("#rolResponsable").selectOption("FIRMANTE");
-  await page.locator("#btnAgregarPersona").click();
+  for (const { responsable, rol } of FIRMADOR_PERSONAS) {
+    paso(`Firmador: agregar responsable de paso ("${responsable}", ${rol})`);
+    // "Responsable de paso" es un buscador (librería selectize): se escribe en
+    // el input visible y se elige la sugerencia.
+    await page.locator('input[placeholder="Seleccione Responsable..."]').fill(responsable);
+    const sugerencia = page.locator(".selectize-dropdown-content .option").first();
+    await sugerencia.waitFor({ timeout: 10000 });
+    await sugerencia.click();
+    await page.selectOption("#ddl_Rol", { label: rol });
+    await page.locator("#btnAgregarPersona").click();
+    await page.waitForTimeout(500);
+  }
 
-  paso("Firmador: crear flujo y numerar en Oficina de Partes");
+  // El "Servicio Oficina Partes" se deja con su valor por defecto.
+  paso("Firmador: Oficina de Partes = Valparaíso / Resoluciones RCF Valparaíso");
   await page.locator("#btnCrearFlujo").click();
-  await page.locator("#modalConfirmarFlujo:not(.hidden)").waitFor();
-  await page.locator("#regionOpv").selectOption("valparaiso");
+  await page.selectOption("#ddl_OficinaPartes_reg", { label: "VALPARAISO" });
+  await page.selectOption("#ddl_OficinaPartes_nom", { label: "Resoluciones RCF Valparaíso" });
 
-  const mensaje = await clickYEsperarAlerta(page.locator("#btnConfirmarCrearFlujo"), alertas);
-  await page.waitForURL(/bandeja-entrada\.html/);
+  if (!CONFIRMAR_FIRMADOR) {
+    await page.locator('.modal.show button:has-text("Cerrar")').click().catch(() => {});
+    await page.close();
+    throw new Error("Firmador: flujo armado pero no creado (CONFIRMAR_FIRMADOR no está en true).");
+  }
 
-  const matchExpediente = /Expediente:\s*(\d+)/.exec(mensaje);
-  if (!matchExpediente) throw new Error(`No se pudo leer el N° de Expediente del mensaje: "${mensaje}"`);
-  const numeroExpediente = matchExpediente[1];
-
-  paso("Firmador: verificar que el expediente aparece en Bandeja Entrada");
-  await page.locator(`#bandejaEntradaBody tr[data-expediente="${numeroExpediente}"]`).waitFor();
+  // Todavía no se sabe qué muestra Firmador al confirmar (nunca se confirmó en
+  // pruebas, para no notificar a las personas). Se registra cualquier alert o
+  // modal que aparezca y se intenta sacar el N° de Expediente de ahí; si no se
+  // encuentra, el flujo igual quedó creado y se devuelve null.
+  paso("Firmador: crear el flujo");
+  const alertasAntes = alertas.length;
+  await page.locator("#btnConfCreaFlujo").click();
+  await page.waitForTimeout(5000);
+  const textos = alertas.slice(alertasAntes);
+  const modal = page.locator(".modal.show .modal-body").first();
+  if (await modal.count()) textos.push((await modal.innerText().catch(() => "")).trim());
+  log(`Firmador: respuesta al crear el flujo: ${JSON.stringify(textos)}`);
+  const matchExpediente = /(\d{4,})/.exec(textos.join(" "));
 
   await page.close();
-  return numeroExpediente;
+  return matchExpediente ? matchExpediente[1] : null;
 }
 
 // --- orquestación de un cometido (una fila) ---------------------------------
@@ -406,15 +511,9 @@ async function procesarCometido(context, fila) {
 
   const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
 
-  const { page: paginaRrhh, alertas: alertasRrhh, diasActividad } = await iniciarCometidoRrhh(context, fila, paso);
+  const { page: paginaRrhh, nombreFuncionario } = await iniciarCometidoRrhh(context, fila, paso);
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
-  const { numeroCometido, pdfPath, nombreFuncionario } = await terminarCometidoRrhh(
-    paginaRrhh,
-    alertasRrhh,
-    numeroProceso,
-    diasActividad,
-    paso
-  );
+  const { numeroCometido, pdfPath } = await terminarCometidoRrhh(paginaRrhh, numeroProceso, fila.diasActividad, paso);
   const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
 
   return {
@@ -432,70 +531,28 @@ async function procesarCometido(context, fila) {
 // --- main --------------------------------------------------------------------
 
 async function main() {
+  revisarConfiguracion();
+  const filas = leerCometidos(COMETIDOS_FILE);
   const { browser, context } = await abrirNavegador();
+  log(`Leídas ${filas.length} fila(s) de ${COMETIDOS_FILE}`);
 
   try {
-    if (COMETIDOS_FILE) {
-      const filas = leerCometidos(COMETIDOS_FILE);
-      log(`Leídas ${filas.length} fila(s) de ${COMETIDOS_FILE}`);
-
-      const resultados = [];
-      for (const fila of filas) {
-        try {
-          resultados.push(await procesarCometido(context, fila));
-        } catch (err) {
-          log(`Fila RUT ${fila.rut} falló: ${primeraLinea(err)}`);
-          resultados.push({ ok: false, rut: fila.rut, error: primeraLinea(err) });
-        }
+    const resultados = [];
+    for (const fila of filas) {
+      try {
+        resultados.push(await procesarCometido(context, fila));
+      } catch (err) {
+        log(`Fila RUT ${fila.rut} falló: ${primeraLinea(err)}`);
+        const captura = path.join(SCREENSHOT_DIR, `cometido-error-${Date.now()}.png`);
+        const paginas = context.pages();
+        const ultima = paginas[paginas.length - 1];
+        if (ultima) await ultima.screenshot({ path: captura, fullPage: true }).catch(() => {});
+        resultados.push({ ok: false, rut: fila.rut, error: primeraLinea(err), captura });
       }
-
-      console.log(
-        JSON.stringify({
-          ok: resultados.every((r) => r.ok),
-          modo: "archivo",
-          archivo: COMETIDOS_FILE,
-          filas: resultados,
-        })
-      );
-      if (!resultados.every((r) => r.ok)) process.exitCode = 1;
-    } else {
-      // Modo single (pruebas rápidas): una fila con la misma forma que manda el backend.
-      const fechaInicio = process.env.FECHA_INICIO || "03-08-2026";
-      const fila = {
-        rut: process.env.RUT_FUNCIONARIO || "111111111",
-        fechaInicio,
-        fechaTermino: process.env.FECHA_TERMINO || "07-08-2026",
-        diasActividad: [fechaInicio],
-        dias: 1,
-        porcentaje: 100,
-        monto: 66751,
-        origen: { rrhhPrincipal: "DE VALPARAISO" },
-        region: { rrhhCasilla: "Valparaiso" },
-        destino: process.env.LUGAR_COMETIDO || "PETORCA-SAN FELIPE-LOS ANDES",
-        motivo: "TRASLADO DE PERSONAL A EMERGENCIAS",
-        considerando: "SIGLA AB 1234_DIA 3 J.PEREZ_COMETIDO DE PRUEBA DE LA AUTOMATIZACION EP-02",
-        movilizacion: { rrhh: "FISCAL" },
-        atribucion: { numero: "2947" },
-        td5: { numero: "5018026" },
-      };
-
-      const resultado = await procesarCometido(context, fila);
-      console.log(JSON.stringify({ ...resultado, modo: "single" }));
     }
-  } catch (err) {
-    const captura = path.join(SCREENSHOT_DIR, `cometido-completo-error-${Date.now()}.png`);
-    const paginas = context.pages();
-    const ultimaPagina = paginas[paginas.length - 1];
-    if (ultimaPagina) await ultimaPagina.screenshot({ path: captura, fullPage: true }).catch(() => {});
 
-    console.log(
-      JSON.stringify({
-        ok: false,
-        error: primeraLinea(err),
-        captura,
-      })
-    );
-    process.exitCode = 1;
+    console.log(JSON.stringify({ ok: resultados.every((r) => r.ok), archivo: COMETIDOS_FILE, filas: resultados }));
+    if (!resultados.every((r) => r.ok)) process.exitCode = 1;
   } finally {
     if (CDP_URL) await context.close().catch(() => {});
     else await browser.close().catch(() => {});

@@ -5,10 +5,20 @@ VPN_SERVER="${VPN_SERVER:?Debes definir VPN_SERVER}"
 VPN_USER="${VPN_USER:-}"
 VPN_PASSWORD="${VPN_PASSWORD:-}"
 VPN_GROUP="${VPN_GROUP:-MOP-VPN-ACCESS}"
+# Huella de la llave publica del certificado de conecta.mop.gob.cl (*.mop.gob.cl,
+# GlobalSign, vence 2027-04-26). El servidor no envia el certificado intermedio,
+# asi que openconnect no puede validar la cadena y sin esto pregunta "yes/no".
+# Con la huella fija acepta solo ese certificado y rechaza cualquier otro.
+# Al renovarlo el MOP, la VPN falla con "failed verification": calcular la nueva
+# (ver README) y ponerla en VPN_SERVERCERT del .env o aqui.
+VPN_SERVERCERT="${VPN_SERVERCERT:-pin-sha256:tomleVMY4GpDpa4DWJVKrO2xMZE7ngEKOIwDT9JIYdQ=}"
 VPN_AUTO_CONNECT="${VPN_AUTO_CONNECT:-true}"
 CHECK_INTERVAL="${CHECK_INTERVAL:-15}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-90}"
 VNC_PASSWORD="${VNC_PASSWORD:-}"
+VPN_KEEPALIVE_MIN="${VPN_KEEPALIVE_MIN:-5}"
+VPN_KEEPALIVE_MAX="${VPN_KEEPALIVE_MAX:-0}"
+VPN_KEEPALIVE_URL="${VPN_KEEPALIVE_URL:-https://personal.mop.gob.cl/}"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -25,7 +35,9 @@ start_vpn() {
         --background \
         --pid-file=/tmp/openconnect.pid \
         --no-dtls \
-        "${VPN_SERVER}" 2>&1 | tee /tmp/openconnect.log &
+        --servercert="${VPN_SERVERCERT}" \
+        --script=/usr/local/bin/vpnc-mop.sh \
+        "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log &
 
     log "Credenciales enviadas. Aprueba el push 2FA en tu celular (timeout ${CONNECT_TIMEOUT}s)..."
     local waited=0
@@ -115,16 +127,105 @@ EOF
 
 chmod +x /root/Desktop/*.desktop
 
-# Script de conexión VPN manual (invocable desde el icono del escritorio)
+# DNS dividido. El vpnc-script de Debian reemplaza /etc/resolv.conf por los DNS
+# del MOP, y con eso se pierde el DNS interno de Docker (127.0.0.11): n8n deja
+# de resolver backend y postgres (visto 2026-11-07). dnsmasq
+# atiende en 127.0.0.1 y manda todo a Docker; al conectar, vpnc-mop.sh le
+# agrega en /run/dnsmasq-vpn.conf los dominios del MOP hacia los DNS que
+# entrega la VPN, y los quita al desconectar. n8n comparte este resolv.conf.
+: > /run/dnsmasq-vpn.conf
+if dnsmasq --listen-address=127.0.0.1 --bind-interfaces --no-resolv --no-hosts \
+        --server=127.0.0.11 --servers-file=/run/dnsmasq-vpn.conf \
+        --pid-file=/run/dnsmasq.pid; then
+    printf 'nameserver 127.0.0.1\noptions edns0 trust-ad ndots:0\n' > /etc/resolv.conf
+else
+    # Tras un reinicio resolv.conf puede seguir apuntando a 127.0.0.1: volver al de Docker.
+    printf 'nameserver 127.0.0.11\noptions edns0 trust-ad ndots:0\n' > /etc/resolv.conf
+    log "ADVERTENCIA: dnsmasq no arranco. Con la VPN arriba no se resolveran los dominios del MOP."
+fi
+
+# Envoltorio del vpnc-script de Debian, usado por las dos formas de conectar:
+# - Aplica rutas e IP como siempre, pero sin tocar resolv.conf (DNS dividido, arriba).
+# - Anota en /tmp/vpn-diagnostico.log lo que entrega el MOP (redes, DNS,
+#   timeout de inactividad) y como quedan las rutas. Solo variables de red:
+#   openconnect no pasa la clave ni la cookie de sesion al script.
+cat > /usr/local/bin/vpnc-mop.sh << 'VPNCEOF'
+#!/usr/bin/env bash
+LOG=/tmp/vpn-diagnostico.log
+SERVERS=/run/dnsmasq-vpn.conf
+# Dominios de RRHH (personal.mop.gob.cl), Firmador y SSD (ssdsec.mop.gov.cl).
+DOMINIOS_MOP="mop.gob.cl mop.gov.cl"
+
+{
+    echo "=== $(date -u '+%Y-%m-%d %H:%M:%S') UTC reason=${reason:-?} ==="
+    if [ "${reason:-}" = "connect" ]; then
+        env | grep -E '^(CISCO_|INTERNAL_IP4_|TUNDEV=|VPNGATEWAY=|IDLE_TIMEOUT=)' | sort
+    fi
+} >> "$LOG"
+
+env -u INTERNAL_IP4_DNS -u INTERNAL_IP6_DNS -u CISCO_DEF_DOMAIN -u CISCO_SPLIT_DNS \
+    /usr/share/vpnc-scripts/vpnc-script
+rc=$?
+
+case "${reason:-}" in
+    connect)
+        for dominio in $DOMINIOS_MOP; do
+            for ns in ${INTERNAL_IP4_DNS:-}; do
+                echo "server=/$dominio/$ns"
+            done
+        done > "$SERVERS"
+        ;;
+    disconnect)
+        : > "$SERVERS"
+        ;;
+esac
+# dnsmasq relee --servers-file con SIGHUP.
+[ -s /run/dnsmasq.pid ] && kill -HUP "$(cat /run/dnsmasq.pid)" 2>/dev/null
+
+if [ "${reason:-}" = "connect" ]; then
+    {
+        echo "--- ip route (despues del vpnc-script, rc=$rc)"
+        ip route
+        # Ruta hacia el gateway de la red Docker: si sale por tun0, las
+        # respuestas al Tunnel de Cloudflare (y n8n -> backend) se pierden.
+        gw=$(cat /tmp/docker-gateway)
+        echo "--- ip route get $gw (gateway Docker)"
+        ip route get "$gw"
+        echo "--- dnsmasq ($SERVERS)"
+        cat "$SERVERS"
+    } >> "$LOG" 2>&1
+fi
+exit $rc
+VPNCEOF
+chmod +x /usr/local/bin/vpnc-mop.sh
+# Se toma al arrancar, antes de cualquier VPN que pueda cambiar la ruta por defecto.
+ip -4 route show default | awk '{print $3; exit}' > /tmp/docker-gateway
+
+# Script de conexión VPN manual (icono del escritorio o xterm). Sin argumentos
+# usa la cuenta del .env; con un usuario (`vpn-connect.sh otro.usuario`) pide
+# la clave en pantalla. Usar siempre este script y no openconnect a mano: sin
+# --script=vpnc-mop.sh se vuelve a perder el DNS de Docker.
 cat > /usr/local/bin/vpn-connect.sh << VPNEOF
 #!/usr/bin/env bash
 echo "=== Conectando a VPN: ${VPN_SERVER} ==="
-printf '%s\n' "${VPN_PASSWORD}" | openconnect \
-    --user="${VPN_USER}" \
-    --passwd-on-stdin \
-    --authgroup="${VPN_GROUP}" \
-    --no-dtls \
-    "${VPN_SERVER}" 2>&1 | tee /tmp/openconnect.log
+if [ -n "\${1:-}" ]; then
+    openconnect \
+        --user="\$1" \
+        --authgroup="${VPN_GROUP}" \
+        --no-dtls \
+        --servercert="${VPN_SERVERCERT}" \
+        --script=/usr/local/bin/vpnc-mop.sh \
+        "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
+else
+    printf '%s\n' "${VPN_PASSWORD}" | openconnect \
+        --user="${VPN_USER}" \
+        --passwd-on-stdin \
+        --authgroup="${VPN_GROUP}" \
+        --no-dtls \
+        --servercert="${VPN_SERVERCERT}" \
+        --script=/usr/local/bin/vpnc-mop.sh \
+        "${VPN_SERVER}" 2>&1 | tee -a /tmp/openconnect.log
+fi
 VPNEOF
 chmod +x /usr/local/bin/vpn-connect.sh
 
@@ -153,6 +254,36 @@ else
 fi
 
 log "noVNC disponible en http://localhost:6080/vnc_lite.html"
+
+# Keepalive de la VPN. El MOP corta la sesion tras 30 min sin trafico
+# (IDLE_TIMEOUT=1800) y reconectar exige otro push 2FA. Con VPN_KEEPALIVE_MAX
+# mayor que 0, mientras tun0 este arriba se consulta VPN_KEEPALIVE_URL con un
+# intervalo al azar entre VPN_KEEPALIVE_MIN y VPN_KEEPALIVE_MAX minutos (no
+# siempre el mismo numero de minutos). Solucion provisoria del equipo
+# (2026-11-07), sin autorizacion de TI del MOP: se apaga con VPN_KEEPALIVE_MAX=0.
+# --insecure porque solo busca generar trafico (no envia nada) y los
+# servidores del MOP no mandan el certificado intermedio.
+if [ "$VPN_KEEPALIVE_MAX" -gt 0 ] 2>/dev/null; then
+    case "$VPN_KEEPALIVE_MIN" in
+        ''|*[!0-9]*) log "VPN_KEEPALIVE_MIN invalido (${VPN_KEEPALIVE_MIN}); usando 5."; VPN_KEEPALIVE_MIN=5 ;;
+    esac
+    if [ "$VPN_KEEPALIVE_MIN" -gt "$VPN_KEEPALIVE_MAX" ] 2>/dev/null; then
+        log "VPN_KEEPALIVE_MIN (${VPN_KEEPALIVE_MIN}) > VPN_KEEPALIVE_MAX (${VPN_KEEPALIVE_MAX}); usando ${VPN_KEEPALIVE_MAX} fijo."
+        VPN_KEEPALIVE_MIN="$VPN_KEEPALIVE_MAX"
+    fi
+    (
+        while true; do
+            rango=$((VPN_KEEPALIVE_MAX - VPN_KEEPALIVE_MIN + 1))
+            minutos=$((VPN_KEEPALIVE_MIN + RANDOM % rango))
+            sleep $((minutos * 60))
+            if is_vpn_connected; then
+                code=$(curl --insecure -s -o /dev/null -m 15 -w '%{http_code}' "$VPN_KEEPALIVE_URL" || true)
+                echo "$(date -u '+%Y-%m-%d %H:%M:%S') UTC ${code} (cada ${minutos} min)" >> /tmp/vpn-keepalive.log
+            fi
+        done
+    ) &
+    log "Keepalive de la VPN cada ${VPN_KEEPALIVE_MIN}-${VPN_KEEPALIVE_MAX} min (al azar) hacia ${VPN_KEEPALIVE_URL}."
+fi
 
 # Loop principal
 if [ "${VPN_AUTO_CONNECT}" = "true" ]; then

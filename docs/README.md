@@ -1,6 +1,6 @@
 # Docs
 
-Documentación que no pertenece a un componente: contratos entre servicios, procedimientos de operación y guías para el equipo. El README de cada componente está en su carpeta ([backend](../backend/README.md), [frontend](../frontend/README.md), [n8n-workflows](../n8n-workflows/README.md), [legacy-mocks](../legacy-mocks/README.md) y [scripts](../scripts/README.md)).
+Documentación que no pertenece a un componente: contratos entre servicios, procedimientos de operación y guías para el equipo. El README de cada componente está en su carpeta ([backend](../backend/README.md), [frontend](../frontend/README.md), [n8n-workflows](../n8n-workflows/README.md) y [scripts](../scripts/README.md)).
 
 | Documento | Contenido |
 |---|---|

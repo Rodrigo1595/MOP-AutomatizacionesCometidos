@@ -3,26 +3,71 @@
     "Fuente unica de la plantilla de cometidos: columnas, listas permitidas y valores de viatico.",
     "La leen backend/src/services/validar-cometidos.js (validacion que manda) y scripts/plantilla/generar_plantilla.py.",
     "Al cambiar algo aqui: regenerar la plantilla (python scripts/plantilla/generar_plantilla.py) y commitear ambos.",
-    "Valores 'rrhh*': texto exacto de las opciones del formulario de RRHH que llena el RPA.",
-    "A CONFIRMAR CON EL CLIENTE: descripcion de la atribucion 2698, catalogo completo de atribuciones y TD5.",
-    "TODO: reemplazar este archivo por un mantenedor de parametros (tablas en PostgreSQL) cargado con un scan de las opciones de RRHH (Roberto, EP-02). Ver CLAUDE.md."
+    "Valores rrhh*: texto exacto de las opciones del formulario de RRHH que llena el RPA.",
+    "Atribuciones/TD5/Movilizacion/Regiones: catalogo REAL completo, cargado desde un scan contra personal.mop.gob.cl el 2026-11-02 (Roberto, EP-02, con acceso autorizado via VPN). Crudo en n8n-workflows/scripts/_scan/rrhh-escaneo-2026-11-02.json.",
+    "Atribucion: la clave real es descripcion (texto completo, unico) -- el numero de decreto NO es unico en el sistema real (ej. N 850 se repite en 6 resoluciones distintas), asi que no sirve como clave. id es el id interno real del sistema (el que usa su propio JS al seleccionar).",
+    "TD5: solo existen 2 en el sistema real (5018026 y 32940), confirmados. descripcion reemplaza al campo tipo anterior (que era una suposicion, no un dato real).",
+    "Movilizacion: 78 opciones reales (antes solo 3: Fiscal/Particular/Bus). El RPA sigue acotado a cometidos de traslado, pero el catalogo ya no restringe los valores aceptados.",
+    "TODO: reemplazar este archivo por un mantenedor de parametros (tablas en PostgreSQL). Ver CLAUDE.md."
   ],
   "vigencia": 2026,
   "columnas": [
-    { "clave": "rut", "titulo": "RUT" },
-    { "clave": "fechaInicio", "titulo": "Fecha Inicio" },
-    { "clave": "fechaTermino", "titulo": "Fecha Término" },
-    { "clave": "dias", "titulo": "Días cometido" },
-    { "clave": "origen", "titulo": "Origen" },
-    { "clave": "destino", "titulo": "Destino" },
-    { "clave": "region", "titulo": "Región cometido" },
-    { "clave": "motivo", "titulo": "Motivo" },
-    { "clave": "considerando", "titulo": "Considerando" },
-    { "clave": "monto", "titulo": "Monto" },
-    { "clave": "porcentaje", "titulo": "Porc. Cometido" },
-    { "clave": "movilizacion", "titulo": "Tipo Movilización" },
-    { "clave": "atribucion", "titulo": "Atribución" },
-    { "clave": "td5", "titulo": "TD5 (caja)" }
+    {
+      "clave": "rut",
+      "titulo": "RUT"
+    },
+    {
+      "clave": "fechaInicio",
+      "titulo": "Fecha Inicio"
+    },
+    {
+      "clave": "fechaTermino",
+      "titulo": "Fecha Término"
+    },
+    {
+      "clave": "dias",
+      "titulo": "Días cometido"
+    },
+    {
+      "clave": "origen",
+      "titulo": "Origen"
+    },
+    {
+      "clave": "destino",
+      "titulo": "Destino"
+    },
+    {
+      "clave": "region",
+      "titulo": "Región cometido"
+    },
+    {
+      "clave": "motivo",
+      "titulo": "Motivo"
+    },
+    {
+      "clave": "considerando",
+      "titulo": "Considerando"
+    },
+    {
+      "clave": "monto",
+      "titulo": "Monto"
+    },
+    {
+      "clave": "porcentaje",
+      "titulo": "Porc. Cometido"
+    },
+    {
+      "clave": "movilizacion",
+      "titulo": "Tipo Movilización"
+    },
+    {
+      "clave": "atribucion",
+      "titulo": "Atribución"
+    },
+    {
+      "clave": "td5",
+      "titulo": "TD5 (caja)"
+    }
   ],
   "valorDiarioPorPorcentaje": {
     "35": 23363,
@@ -33,39 +78,985 @@
     "100": 66751
   },
   "tiposMovilizacion": [
-    { "nombre": "Fiscal", "rrhh": "FISCAL" },
-    { "nombre": "Particular", "rrhh": "PARTICULAR" },
-    { "nombre": "Bus", "rrhh": "BUS" }
+    {
+      "nombre": "AVION",
+      "rrhh": "AVION"
+    },
+    {
+      "nombre": "AVION - AVIONETA - EMBARCACION",
+      "rrhh": "AVION - AVIONETA - EMBARCACION"
+    },
+    {
+      "nombre": "AVION - COLECTIVA",
+      "rrhh": "AVION - COLECTIVA"
+    },
+    {
+      "nombre": "AVION - EMBARCACION - V.FISCAL",
+      "rrhh": "AVION - EMBARCACION - V.FISCAL"
+    },
+    {
+      "nombre": "AVIÓN - PARTICULAR",
+      "rrhh": "AVIÓN - PARTICULAR"
+    },
+    {
+      "nombre": "AVION - TRANSFER - TAXI - BUS - VEHICULO FISCAL - RADIOTAXI",
+      "rrhh": "AVION - TRANSFER - TAXI - BUS - VEHICULO FISCAL - RADIOTAXI"
+    },
+    {
+      "nombre": "AVIÓN - TRANSFER - TREN - PARTICULAR",
+      "rrhh": "AVIÓN - TRANSFER - TREN - PARTICULAR"
+    },
+    {
+      "nombre": "AVION - V.FISCAL-BUS",
+      "rrhh": "AVION - V.FISCAL-BUS"
+    },
+    {
+      "nombre": "AVION COMERCIAL",
+      "rrhh": "AVION COMERCIAL"
+    },
+    {
+      "nombre": "AVION COMERCIAL - AVION FACH",
+      "rrhh": "AVION COMERCIAL - AVION FACH"
+    },
+    {
+      "nombre": "AVION COMERCIAL-AVION FACH-FISCAL-TAXI-PARTICULAR",
+      "rrhh": "AVION COMERCIAL-AVION FACH-FISCAL-TAXI-PARTICULAR"
+    },
+    {
+      "nombre": "AVION DGAC",
+      "rrhh": "AVION DGAC"
+    },
+    {
+      "nombre": "AVION DGAC - AVION COMERCIAL",
+      "rrhh": "AVION DGAC - AVION COMERCIAL"
+    },
+    {
+      "nombre": "AVION DGAC - AVION COMERCIAL - VEHICULO FISCAL",
+      "rrhh": "AVION DGAC - AVION COMERCIAL - VEHICULO FISCAL"
+    },
+    {
+      "nombre": "AVION DGAC - VEHICULO FISCAL",
+      "rrhh": "AVION DGAC - VEHICULO FISCAL"
+    },
+    {
+      "nombre": "AVION DGAC-AVION COMERCIAL-VEHICULO FISCAL-RADIO TAXI-TRANSFER Y OTROS",
+      "rrhh": "AVION DGAC-AVION COMERCIAL-VEHICULO FISCAL-RADIO TAXI-TRANSFER Y OTROS"
+    },
+    {
+      "nombre": "AVION DGAC,TRANSFER,TRACCIÓN ANIMAL,EMBARCACIÓN,BUS,TREN,FISCAL",
+      "rrhh": "AVION DGAC,TRANSFER,TRACCIÓN ANIMAL,EMBARCACIÓN,BUS,TREN,FISCAL"
+    },
+    {
+      "nombre": "AVION FACH",
+      "rrhh": "AVION FACH"
+    },
+    {
+      "nombre": "AVION FACH - AVION DGAC",
+      "rrhh": "AVION FACH - AVION DGAC"
+    },
+    {
+      "nombre": "AVION FACH - RADIO TAXI Y OTROS",
+      "rrhh": "AVION FACH - RADIO TAXI Y OTROS"
+    },
+    {
+      "nombre": "AVION FACH- VEHICULO FISCAL",
+      "rrhh": "AVION FACH- VEHICULO FISCAL"
+    },
+    {
+      "nombre": "AVION PRESIDENCIA - AVION COMERCIAL",
+      "rrhh": "AVION PRESIDENCIA - AVION COMERCIAL"
+    },
+    {
+      "nombre": "AVION PRESIDENCIAL",
+      "rrhh": "AVION PRESIDENCIAL"
+    },
+    {
+      "nombre": "AVION PRESIDENCIAL-AVION COMERCIAL-FISCAL-PARTICULAR-RADIO TAXI-TRANSFER",
+      "rrhh": "AVION PRESIDENCIAL-AVION COMERCIAL-FISCAL-PARTICULAR-RADIO TAXI-TRANSFER"
+    },
+    {
+      "nombre": "AVIÓN, TRANSFER, BUS, PARTICULAR",
+      "rrhh": "AVIÓN, TRANSFER, BUS, PARTICULAR"
+    },
+    {
+      "nombre": "AVIÓN, TRANSFER, BUS, VEHÍCULO FISCAL",
+      "rrhh": "AVIÓN, TRANSFER, BUS, VEHÍCULO FISCAL"
+    },
+    {
+      "nombre": "AVIÓN, TRANSFER, TRACCIÓN ANIMAL, EMBARCACIÓN, BUS, TREN, FISCAL",
+      "rrhh": "AVIÓN, TRANSFER, TRACCIÓN ANIMAL, EMBARCACIÓN, BUS, TREN, FISCAL"
+    },
+    {
+      "nombre": "AVION, TREN, BUS, FISCAL, FLUVIAL.-",
+      "rrhh": "AVION, TREN, BUS, FISCAL, FLUVIAL.-"
+    },
+    {
+      "nombre": "AVION Y OTROS",
+      "rrhh": "AVION Y OTROS"
+    },
+    {
+      "nombre": "AVION-BUS-FISCAL-PARTICULAR-TAXI-TRANSFER",
+      "rrhh": "AVION-BUS-FISCAL-PARTICULAR-TAXI-TRANSFER"
+    },
+    {
+      "nombre": "AVIONETA",
+      "rrhh": "AVIONETA"
+    },
+    {
+      "nombre": "AVIONETA - EMBARCACION",
+      "rrhh": "AVIONETA - EMBARCACION"
+    },
+    {
+      "nombre": "AVION-FISCAL",
+      "rrhh": "AVION-FISCAL"
+    },
+    {
+      "nombre": "AVION-TRANSFER-TAXI-BUS-VEHICULO FISCAL- PARTICULAR-TRANSBORDADOR",
+      "rrhh": "AVION-TRANSFER-TAXI-BUS-VEHICULO FISCAL- PARTICULAR-TRANSBORDADOR"
+    },
+    {
+      "nombre": "AVIÓN,TRANSFER,TAXI,PARTICULAR, FISCAL- RADIO TAXI",
+      "rrhh": "AVIÓN,TRANSFER,TAXI,PARTICULAR, FISCAL- RADIO TAXI"
+    },
+    {
+      "nombre": "AVION-TRANSFER-TREN-PARTICULAR-BUS-TAXI",
+      "rrhh": "AVION-TRANSFER-TREN-PARTICULAR-BUS-TAXI"
+    },
+    {
+      "nombre": "AVION-TREN-COLECTIVA",
+      "rrhh": "AVION-TREN-COLECTIVA"
+    },
+    {
+      "nombre": "Bus",
+      "rrhh": "BUS"
+    },
+    {
+      "nombre": "BUS - AVION",
+      "rrhh": "BUS - AVION"
+    },
+    {
+      "nombre": "BUS - FISCAL",
+      "rrhh": "BUS - FISCAL"
+    },
+    {
+      "nombre": "BUS - FISCAL  - PARTICULAR - TAXI - TRANSFER",
+      "rrhh": "BUS - FISCAL  - PARTICULAR - TAXI - TRANSFER"
+    },
+    {
+      "nombre": "BUS - OTROS",
+      "rrhh": "BUS - OTROS"
+    },
+    {
+      "nombre": "BUS - TAXI - RADIOTAXI",
+      "rrhh": "BUS - TAXI - RADIOTAXI"
+    },
+    {
+      "nombre": "BUS-TREN-FISCAL",
+      "rrhh": "BUS-TREN-FISCAL"
+    },
+    {
+      "nombre": "COLECTIVA",
+      "rrhh": "COLECTIVA"
+    },
+    {
+      "nombre": "COLECTIVA - FISCAL",
+      "rrhh": "COLECTIVA - FISCAL"
+    },
+    {
+      "nombre": "EMBARCACION",
+      "rrhh": "EMBARCACION"
+    },
+    {
+      "nombre": "EMBARCACION - VEHIC.FISCAL - OTROS",
+      "rrhh": "EMBARCACION - VEHIC.FISCAL - OTROS"
+    },
+    {
+      "nombre": "EMPRESA",
+      "rrhh": "EMPRESA"
+    },
+    {
+      "nombre": "EMPRESA ASESORA, CONSULTORA O CONSTRUCTORA",
+      "rrhh": "EMPRESA ASESORA, CONSULTORA O CONSTRUCTORA"
+    },
+    {
+      "nombre": "Fiscal",
+      "rrhh": "FISCAL"
+    },
+    {
+      "nombre": "FISCAL - EMPRESA",
+      "rrhh": "FISCAL - EMPRESA"
+    },
+    {
+      "nombre": "FISCAL - EMPRESA ASESORA",
+      "rrhh": "FISCAL - EMPRESA ASESORA"
+    },
+    {
+      "nombre": "FISCAL - EMPRESA CONSTRUCTORA",
+      "rrhh": "FISCAL - EMPRESA CONSTRUCTORA"
+    },
+    {
+      "nombre": "FISCAL - EMPRESA CONSULTORA",
+      "rrhh": "FISCAL - EMPRESA CONSULTORA"
+    },
+    {
+      "nombre": "FISCAL - PARTICULAR",
+      "rrhh": "FISCAL - PARTICULAR"
+    },
+    {
+      "nombre": "FISCAL - PARTICULAR - BUS",
+      "rrhh": "FISCAL - PARTICULAR - BUS"
+    },
+    {
+      "nombre": "FISCAL DE OTROS SERVICIOS",
+      "rrhh": "FISCAL DE OTROS SERVICIOS"
+    },
+    {
+      "nombre": "FISCAL, TRANSFER, BUS, RADIO-TAXI",
+      "rrhh": "FISCAL, TRANSFER, BUS, RADIO-TAXI"
+    },
+    {
+      "nombre": "HELICOPTERO, TRANSFER,TAXI,VEHICULO FICAL, OTROS",
+      "rrhh": "HELICOPTERO, TRANSFER,TAXI,VEHICULO FICAL, OTROS"
+    },
+    {
+      "nombre": "OTROS - FISCAL",
+      "rrhh": "OTROS - FISCAL"
+    },
+    {
+      "nombre": "Particular",
+      "rrhh": "PARTICULAR"
+    },
+    {
+      "nombre": "PARTICULAR - COLECTIVA",
+      "rrhh": "PARTICULAR - COLECTIVA"
+    },
+    {
+      "nombre": "PARTICULAR SEGUN CONVENIO",
+      "rrhh": "PARTICULAR SEGUN CONVENIO"
+    },
+    {
+      "nombre": "PARTICULAR-BUS",
+      "rrhh": "PARTICULAR-BUS"
+    },
+    {
+      "nombre": "SIN MOVILIZACION",
+      "rrhh": "SIN MOVILIZACION"
+    },
+    {
+      "nombre": "TAXI",
+      "rrhh": "TAXI"
+    },
+    {
+      "nombre": "TAXI, BUS-TREN, FISCAL, PARTICULAR,TRANSFER",
+      "rrhh": "TAXI, BUS-TREN, FISCAL, PARTICULAR,TRANSFER"
+    },
+    {
+      "nombre": "TRACCION ANIMAL",
+      "rrhh": "TRACCION ANIMAL"
+    },
+    {
+      "nombre": "TRACCION ANIMAL,FLUVIAL,BUS,TREN,FISCAL",
+      "rrhh": "TRACCION ANIMAL,FLUVIAL,BUS,TREN,FISCAL"
+    },
+    {
+      "nombre": "TRANSPORTE DE ACUERDO A CONVENIO VIGENTE SANITARIO",
+      "rrhh": "TRANSPORTE DE ACUERDO A CONVENIO VIGENTE SANITARIO"
+    },
+    {
+      "nombre": "TREN",
+      "rrhh": "TREN"
+    },
+    {
+      "nombre": "TREN - FISCAL",
+      "rrhh": "TREN - FISCAL"
+    },
+    {
+      "nombre": "TREN - PARTICULAR - TAXI",
+      "rrhh": "TREN - PARTICULAR - TAXI"
+    },
+    {
+      "nombre": "TREN- BUS",
+      "rrhh": "TREN- BUS"
+    },
+    {
+      "nombre": "TREN, COLECTIVA, FISCAL",
+      "rrhh": "TREN, COLECTIVA, FISCAL"
+    },
+    {
+      "nombre": "TREN PARTICULAR - BUS PARTICULAR",
+      "rrhh": "TREN PARTICULAR - BUS PARTICULAR"
+    },
+    {
+      "nombre": "TREN Y OTROS",
+      "rrhh": "TREN Y OTROS"
+    }
   ],
   "atribuciones": [
-    { "numero": "2698", "descripcion": "" },
-    { "numero": "2947", "descripcion": "LA RESOLUCION D.V. N° 2947 DEL 16-09-2025 Y LA RESOLUCION D.R.V. N° 1897 DEL 23-09-2025" }
+    {
+      "id": "32748",
+      "numero": "273",
+      "descripcion": "DECRETO N°273/296/2020 de 23-04-2020.",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "40398",
+      "numero": "850",
+      "descripcion": "(D) EL D.F.L. MOP N° 850 DEL 1997 / DCTO 26/2022/",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41238",
+      "numero": "273",
+      "descripcion": "DECRETO EXENTO RA Nº 273/134/2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38479",
+      "numero": "273",
+      "descripcion": "DECRETO EXENTO RA N° 273/538/2022",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41580",
+      "numero": "108",
+      "descripcion": "DECRETO MOP N° 108 DE FECHA 26/03/2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "26193",
+      "numero": "213",
+      "descripcion": "DECRETO MOP Nº 213 DEL 21-03-2014 Y DECRETO MOP Nº 746 DEL 14-07-2017.",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "26188",
+      "numero": null,
+      "descripcion": "DECRETO MOP 213 DEL 21/03/2014 Y DECRETO MOP 746 DEL 14/07/2017.",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "27831",
+      "numero": "1117",
+      "descripcion": "DECRETO Nº 1117 DEL 24-09-2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "40756",
+      "numero": "20",
+      "descripcion": "DECRETO N° 20 DE FECHA 29/01/2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "35663",
+      "numero": "70",
+      "descripcion": "DECRETO N°70 DE FECHA 01/04/2022",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "11532",
+      "numero": "850",
+      "descripcion": "EL DFL MOP Nº 850 DEL 12/09/1997 Y DECRETO Nº 806 DEL 07/11/2007",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "11619",
+      "numero": "850",
+      "descripcion": "EL DFL MOP Nº 850 DEL 12-09-1997 Y DECRETO MOP Nº 207 DEL 16-04-2010",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "19636",
+      "numero": "850",
+      "descripcion": "El DFL MOP Nº 850 DEL 12-09-1997 Y EL DECRETO MOP Nº 475 DEL 31-03-2011",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "19742",
+      "numero": "850",
+      "descripcion": "EL DFL MOP Nº 850 DEL 12-09-1997 Y LOS DECRETO MOP Nº 213 DEL 21-03-2014 Y Nº 291 DEL 15-05-2015",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "26195",
+      "numero": "850",
+      "descripcion": "EL DFL MOP Nº 850 DEL 12-09-1997 Y LOS DECRETO MOP Nº 213 DEL 21-03-2014 Y Nº 746 DEL 14-07-2017.",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38570",
+      "numero": "1338",
+      "descripcion": "LA RES. D.V. N° 1338 DEL 01-06-2023 / RES. DRV N° 1100 DEL 06-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38691",
+      "numero": "1426",
+      "descripcion": "LA RES. D.V. N° 1426 DEL 09-06-2023 Y LA RES. DRV N° 1158 DEL 14-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38643",
+      "numero": "719",
+      "descripcion": "LA RES. N° 719/ 2021; RES. N° 727/2021; RES. N° 728/2021",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41288",
+      "numero": "233",
+      "descripcion": "LA RESOLUCION D.R.V. N° 233 DEL 12-02-2026 Y LA RESOLUCION D.R.V. N° 328 DEL 19-02-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41278",
+      "numero": "234",
+      "descripcion": "LA RESOLUCION D.R.V. N° 234 DEL 12-02-2026 Y LA RESOLUCION D.R.V. N° 307 DEL 17-02-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38353",
+      "numero": null,
+      "descripcion": "LA RESOLUCION DRV 765 DEL 04.05.2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38352",
+      "numero": null,
+      "descripcion": "LA RESOLUCION DRV 766 DEL 04.05.2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "27882",
+      "numero": "925",
+      "descripcion": "LA RESOLUCION DV. (EX.) Nº 925 DE 28-02-2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "16788",
+      "numero": "3355",
+      "descripcion": "LA RESOLUCION DV. Nº 3355 DEL 20-06-2012",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "11254",
+      "numero": "387",
+      "descripcion": "LA RESOLUCION DV. Nº 387 DEL 29-01-2010",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "19368",
+      "numero": "1073",
+      "descripcion": "LA RESOLUCION DV. Nº 1073 DEL 22-02-2012",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38565",
+      "numero": "1275",
+      "descripcion": "LA RESOLUCION D.V. N° 1275 DEL 29-05-2023 Y LA RESOLUCION D.R.V. N° 1097 DEL 06-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38563",
+      "numero": "1277",
+      "descripcion": "LA RESOLUCION D.V. N° 1277 DEL 29-05-2023 Y LA RESOLUCION D.R.V. N° 1096 DEL 06-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38567",
+      "numero": "1281",
+      "descripcion": "LA RESOLUCION D.V. N° 1281 DEL 29-05-2023 Y LA RESOLUCION D.R.V. N° 1098 DEL 06-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38566",
+      "numero": "1337",
+      "descripcion": "LA RESOLUCION D.V. N° 1337 DEL 01-06-2023 Y LA RESOLUCION D.R.V. N° 1101 DEL 06-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38568",
+      "numero": "1338",
+      "descripcion": "LA RESOLUCION D.V. N° 1338 DEL 01-06-2023 Y LA RESOLUCION D.R.V. N° 1100 DEL 06-06-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41754",
+      "numero": "1577",
+      "descripcion": "LA RESOLUCION D.V. N° 1577 DEL 14-05-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "5571",
+      "numero": "1602",
+      "descripcion": "LA RESOLUCION DV. Nº 1602 DEL 25-04-2007",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "98",
+      "numero": "161",
+      "descripcion": "LA RESOLUCION DV. Nº 161 DEL 09/05/94",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41889",
+      "numero": "1629",
+      "descripcion": "LA RESOLUCION D.V. N° 1629 DEL 19-05-2026 Y LA RESOLUCION D.R.V. N° 1129 DEL 19-06-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "36589",
+      "numero": "1996",
+      "descripcion": "LA RESOLUCION DV. N° 1996 DEL 02-08-2022 Y LA RESOLUCION D.R.V. N° 2127 DEL 16-10-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "33487",
+      "numero": "2177",
+      "descripcion": "LA RESOLUCIÓN D.V. Nº 2177 DEL 12-05-2014",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41965",
+      "numero": "2205",
+      "descripcion": "LA RESOLUCION D.V. N° 2205 DEL 02-07-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41966",
+      "numero": "2210",
+      "descripcion": "LA RESOLUCION D.V. N° 2210 DEL 02-07-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41967",
+      "numero": "2211",
+      "descripcion": "LA RESOLUCION D.V. N° 2211 DEL 02-07-2026",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "25910",
+      "numero": "2308",
+      "descripcion": "LA RESOLUCION DV Nº 2308 DEL 25-05-2017",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "5572",
+      "numero": "2309",
+      "descripcion": "LA RESOLUCION DV. Nº 2309 DEL 08-06-2007",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "36844",
+      "numero": "2473",
+      "descripcion": "LA RESOLUCION DV Nº 2473 DEL 15.09.2022",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "16493",
+      "numero": "2591",
+      "descripcion": "LA RESOLUCION DV Nº 2591 DEL 15-05-2012",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "37645",
+      "numero": "262",
+      "descripcion": "LA RESOLUCION DV Nº 262 DEL 06-02-2023 Y LA RES. DRV N° 179 DE 10-02-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41054",
+      "numero": "2698",
+      "descripcion": "LA RESOLUCION D.V. N° 2698 DEL 01-09-2025 Y LA RESOLUCION D.R.V. N° 1769 DEL 02-09-2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41094",
+      "numero": "2859",
+      "descripcion": "LA RESOLUCION D.V. N° 2859 DEL 10-09-2025 Y LA RESOLUCION D.R.V. N° 1899 DEL 23-09-2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41097",
+      "numero": "2947",
+      "descripcion": "LA RESOLUCION D.V. N° 2947 DEL 16-09-2025 Y LA RESOLUCION D.R.V. N° 1897 DEL 23-09-2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "42147",
+      "numero": "3075",
+      "descripcion": "LA RESOLUCION D.V. N° 3075 DEL 08-11-2023 Y LA RESOLUCION D.R.V. N° 1898 DEL 23-09-2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "21247",
+      "numero": "3153",
+      "descripcion": "LA RESOLUCION DV. Nº 3153/2010,RES. Nº 3160/2010,RES. Nº 3154/2010,",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "41147",
+      "numero": "3175",
+      "descripcion": "LA RESOLUCION D.V. N° 3175 DEL 07-10-2025 Y LA RESOLUCION D.R.V. N° 2158 DEL 03-11-2025",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "39687",
+      "numero": "3269",
+      "descripcion": "LA RESOLUCION D.V. N° 3269 DEL 22-11-2023 / RES. D.R.V. N° 2562 DEL 27-11-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "29750",
+      "numero": "3630",
+      "descripcion": "LA RESOLUCION D.V. Nº 3630 DEL 19-07-2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "15378",
+      "numero": "3652",
+      "descripcion": "LA RESOLUCION DV. N° 3652 DEL 11-07-2011",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "15607",
+      "numero": "388",
+      "descripcion": "LA RESOLUCION DV Nº 388 DEL 29-01-2010",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "37804",
+      "numero": "393",
+      "descripcion": "LA RESOLUCIÓN D.V. Nº 393 DEL 20-02-2023 Y LA RES. DRV Nº 254 DE 23-02-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "37490",
+      "numero": "4053",
+      "descripcion": "LA RESOLUCION D.V. N° 4053 DEL 29-12-2022 / RES. D.R.V. N° 35 DEL 12-01-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "16997",
+      "numero": null,
+      "descripcion": "LA RESOLUCION DV. Nª 4059 DEL 01-08-2012",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38559",
+      "numero": "418",
+      "descripcion": "LA RESOLUCION D.V. N° 418 DEL 21-02-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "40352",
+      "numero": "421",
+      "descripcion": "LA RESOLUCION D.V. N° 421 DEL 21-02-2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "104",
+      "numero": "5003",
+      "descripcion": "LA RESOLUCION DV. Nº 5003 DEL 11/07/2003",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "635",
+      "numero": "5004",
+      "descripcion": "LA RESOLUCION DV. Nº 5004 DEL 02-07-2004",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "105",
+      "numero": "5004",
+      "descripcion": "LA RESOLUCION DV. Nº 5004 DEL 11/07/2003",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "40507",
+      "numero": "569",
+      "descripcion": "LA RESOLUCION D.V. N° 569 DEL 19-02-2024 Y LA RESOLUCION D.R.V. N° 2624 DEL 05-12-2024",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "638",
+      "numero": "5891",
+      "descripcion": "LA RESOLUCION DV. Nº 5891 DEL 27-07-2004",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "9462",
+      "numero": "617",
+      "descripcion": "LA RESOLUCION DV. Nº 617 DEL 10-02-2009",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "9466",
+      "numero": "619",
+      "descripcion": "LA RESOLUCION DV. Nº 619 DEL 10-02-2009",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "773",
+      "numero": "6500",
+      "descripcion": "LA RESOLUCION DV. Nº 6500 DEL 17/08/2004",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "27786",
+      "numero": "829",
+      "descripcion": "LA RESOLUCION D.V. Nº 829 del 20-02-2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "17756",
+      "numero": "87",
+      "descripcion": "LA RESOLUCION DV. Nº 87 DEL 08-01-2013",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "17644",
+      "numero": "88",
+      "descripcion": "LA RESOLUCION DV. Nº 88 DEL 08-01-2013",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "19367",
+      "numero": "914",
+      "descripcion": "LA RESOLUCION DV Nº 914 DEL 22-02-2012",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "32537",
+      "numero": "93",
+      "descripcion": "LA RESOLUCION D.V. Nº 93 del 16-01-2020 / RESOLUCION D.R.V. (EX) N° 2533 del 02-12-2022",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "32318",
+      "numero": "93",
+      "descripcion": "LA RESOLUCION DV. Nº 93 DEL 16-01-2020 / RESOLUCION D.R.V. (EX) N° 2533 DEL 02-12-2022",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "28991",
+      "numero": null,
+      "descripcion": "LA RESOLUCION D.V. 4376 DEL 20.08.2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "30411",
+      "numero": "3605",
+      "descripcion": "LA RESOLUCION D.V.(Ex.) Nº 3605 DEL 19-07-2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "30413",
+      "numero": "3635",
+      "descripcion": "LA RESOLUCION DV.(Ex.) Nº 3635 DEL 19-07-2018",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "38972",
+      "numero": "420",
+      "descripcion": "LA RESOLUCION D.V.Nº 420 DEL 21-02.2023",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "23796",
+      "numero": "3405",
+      "descripcion": "LA RESOLUCION EXENTA DV Nº 3405 DEL 17/07/2014",
+      "servicio": "204",
+      "region": "5"
+    },
+    {
+      "id": "20436",
+      "numero": null,
+      "descripcion": "RESOLUCION 2238/2014 Y RES. 7434/2012,.",
+      "servicio": "204",
+      "region": "5"
+    }
   ],
   "td5": [
-    { "numero": "5018026", "tipo": "Contrata" },
-    { "numero": "32940", "tipo": "Código del trabajo" }
+    {
+      "id": "31999",
+      "numero": "5018026",
+      "descripcion": "CONDUCTORES",
+      "anio": "2026",
+      "centroCosto": "204 - VIALIDAD"
+    },
+    {
+      "id": "33302",
+      "numero": "32940",
+      "descripcion": "2026 CONDUCTORES (SAFI 439837)",
+      "anio": "2026",
+      "centroCosto": "204 - VIALIDAD"
+    }
   ],
   "regiones": [
-    { "nombre": "Arica", "rrhhPrincipal": "Arica", "rrhhCasilla": "Arica" },
-    { "nombre": "Tarapacá", "rrhhPrincipal": "Tarapacá", "rrhhCasilla": "Tarapacá" },
-    { "nombre": "Antofagasta", "rrhhPrincipal": "Antofagasta", "rrhhCasilla": "Antofagasta" },
-    { "nombre": "Atacama", "rrhhPrincipal": "Atacama", "rrhhCasilla": "Atacama" },
-    { "nombre": "Coquimbo", "rrhhPrincipal": "Coquimbo", "rrhhCasilla": "Coquimbo" },
-    { "nombre": "Valparaíso", "rrhhPrincipal": "DE VALPARAISO", "rrhhCasilla": "Valparaiso" },
-    { "nombre": "Metropolitana", "rrhhPrincipal": "Metropolitana", "rrhhCasilla": "Metropolitana" },
-    { "nombre": "OHiggins", "rrhhPrincipal": "Ohiggins", "rrhhCasilla": "Ohiggins" },
-    { "nombre": "Maule", "rrhhPrincipal": "Maule", "rrhhCasilla": "Maule" },
-    { "nombre": "Ñuble", "rrhhPrincipal": "Ñuble", "rrhhCasilla": "Ñuble" },
-    { "nombre": "Biobío", "rrhhPrincipal": "Bio Bio", "rrhhCasilla": "Bio Bio" },
-    { "nombre": "Araucanía", "rrhhPrincipal": "Araucanía", "rrhhCasilla": "Araucanía" },
-    { "nombre": "Los Ríos", "rrhhPrincipal": "Los Ríos", "rrhhCasilla": "Los Ríos" },
-    { "nombre": "Los Lagos", "rrhhPrincipal": "Los Lagos", "rrhhCasilla": "Los Lagos" },
-    { "nombre": "Aysén", "rrhhPrincipal": "Aysén", "rrhhCasilla": "Aysén" },
-    { "nombre": "Magallanes", "rrhhPrincipal": "Magallanes", "rrhhCasilla": "Magallanes" }
+    {
+      "nombre": "Arica y Parinacota",
+      "rrhhPrincipal": "DE ARICA Y PARINACOTA",
+      "rrhhCasilla": "Arica"
+    },
+    {
+      "nombre": "Tarapacá",
+      "rrhhPrincipal": "DE TARAPACA",
+      "rrhhCasilla": "Tarapacá"
+    },
+    {
+      "nombre": "Antofagasta",
+      "rrhhPrincipal": "DE ANTOFAGASTA",
+      "rrhhCasilla": "Antofagasta"
+    },
+    {
+      "nombre": "Atacama",
+      "rrhhPrincipal": "DE ATACAMA",
+      "rrhhCasilla": "Atacama"
+    },
+    {
+      "nombre": "Coquimbo",
+      "rrhhPrincipal": "DE COQUIMBO",
+      "rrhhCasilla": "Coquimbo"
+    },
+    {
+      "nombre": "Valparaíso",
+      "rrhhPrincipal": "DE VALPARAISO",
+      "rrhhCasilla": "Valparaiso"
+    },
+    {
+      "nombre": "Metropolitana",
+      "rrhhPrincipal": "METROPOLITANA",
+      "rrhhCasilla": "Metropolitana"
+    },
+    {
+      "nombre": "O'Higgins",
+      "rrhhPrincipal": "DEL LIB. GRAL.B.O HIGGINS",
+      "rrhhCasilla": "Ohiggins"
+    },
+    {
+      "nombre": "Maule",
+      "rrhhPrincipal": "DEL MAULE",
+      "rrhhCasilla": "Maule"
+    },
+    {
+      "nombre": "Ñuble",
+      "rrhhPrincipal": "DE ÑUBLE",
+      "rrhhCasilla": "Ñuble"
+    },
+    {
+      "nombre": "Biobío",
+      "rrhhPrincipal": "DEL BIO BIO",
+      "rrhhCasilla": "Bio Bio"
+    },
+    {
+      "nombre": "Araucanía",
+      "rrhhPrincipal": "DE LA ARAUCANIA",
+      "rrhhCasilla": "Araucanía"
+    },
+    {
+      "nombre": "Los Ríos",
+      "rrhhPrincipal": "DE LOS RIOS",
+      "rrhhCasilla": "Los Ríos"
+    },
+    {
+      "nombre": "Los Lagos",
+      "rrhhPrincipal": "DE LOS LAGOS",
+      "rrhhCasilla": "Los Lagos"
+    },
+    {
+      "nombre": "Aysén",
+      "rrhhPrincipal": "DE AYSEN",
+      "rrhhCasilla": "Aysén"
+    },
+    {
+      "nombre": "Magallanes",
+      "rrhhPrincipal": "DE MAGALLANES",
+      "rrhhCasilla": "Magallanes"
+    },
+    {
+      "nombre": "Nivel Central",
+      "rrhhPrincipal": "NIVEL CENTRAL",
+      "rrhhCasilla": "Nivel Central"
+    }
   ],
-  "origenesExtra": [
-    { "nombre": "Nivel Central", "rrhhPrincipal": "Nivel Central" }
-  ],
+  "origenesExtra": [],
   "limites": {
     "filas": 200,
     "destino": 240,

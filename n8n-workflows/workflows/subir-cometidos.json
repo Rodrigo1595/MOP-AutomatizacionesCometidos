@@ -29,6 +29,7 @@
         220,
         0
       ],
+      "onError": "continueErrorOutput",
       "parameters": {
         "jsCode": "// El backend manda { ejecucion, filas } ya validado (backend/validar-cometidos.js).\n// `ejecucion` se revisa igual: termina dentro del comando y de una URL interna.\nconst body = $input.first().json.body || {};\nconst ejecucion = String(body.ejecucion ?? '');\nif (!/^\\d{1,9}$/.test(ejecucion)) throw new Error('ejecucion invalida');\nif (!Array.isArray(body.filas) || body.filas.length === 0 || body.filas.length > 200) {\n  throw new Error('filas invalidas');\n}\nconst contenido = Buffer.from(JSON.stringify({ filas: body.filas }), 'utf8');\nreturn [{\n  json: { ejecucion, inicio: Date.now() },\n  binary: {\n    archivo: { data: contenido.toString('base64'), mimeType: 'application/json', fileName: `cometidos-${ejecucion}.json` },\n  },\n}];"
       }
@@ -42,6 +43,7 @@
         440,
         0
       ],
+      "onError": "continueErrorOutput",
       "parameters": {
         "operation": "write",
         "fileName": "=/pdfs/cometidos-{{ $json.ejecucion }}.json",
@@ -60,7 +62,7 @@
       ],
       "onError": "continueRegularOutput",
       "parameters": {
-        "command": "=F=/pdfs/cometidos-{{ $('Preparar').first().json.ejecucion }}.json; CDP_URL=http://localhost:9222 SLOW_MO=500 COMETIDOS_FILE=\"$F\" NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js; rm -f \"$F\""
+        "command": "=F=/pdfs/cometidos-{{ $('Preparar').first().json.ejecucion }}.json; CDP_URL=http://127.0.0.1:9222 SLOW_MO=500 COMETIDOS_FILE=\"$F\" NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js; rm -f \"$F\""
       }
     },
     {
@@ -73,7 +75,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// La ultima linea de stdout del script es un JSON con el resultado (ver cometido-completo.js).\nconst prep = $('Preparar').first().json;\nconst out = $input.first().json;\n// Execute Command entrega la salida UTF-8 leida como latin1 (\"Ã³\" en vez de \"ó\"): se revierte.\nconst fixEnc = (s) => (/[ÃÂ]/.test(s) ? Buffer.from(s, 'latin1').toString('utf8') : s);\nlet resultado;\ntry {\n  const lineas = fixEnc(String(out.stdout || '')).trim().split('\\n');\n  resultado = JSON.parse(lineas[lineas.length - 1]);\n} catch (e) {\n  resultado = { ok: false, error: String(out.stderr || out.error || 'El script no entrego resultado').slice(-300) };\n}\nreturn [{ json: { ejecucion: prep.ejecucion, ok: resultado.ok !== false, duracionMs: Date.now() - prep.inicio, resultado } }];"
+        "jsCode": "// La ultima linea de stdout del script es un JSON con el resultado (ver cometido-completo.js).\n// OJO: este nodo tambien recibe lo que llega por la rama de error de \"Preparar\" y\n// \"Guardar filas\" (ambos con onError continueErrorOutput) -- en ese caso no hay\n// `stdout` real y `$('Preparar').first()` puede no tener el `ejecucion`/`inicio`\n// esperados (o directamente no existir, si quien fallo fue la propia \"Preparar\").\n// Por eso TODO se lee a la defensiva, con la `ejecucion` real del webhook como\n// ultimo respaldo para no perder nunca el aviso al backend.\nfunction ejecucionDelWebhook() {\n  try {\n    return String($('Webhook subir-cometidos').first().json.body.ejecucion ?? '');\n  } catch (e) {\n    return '';\n  }\n}\nlet prep = {};\ntry {\n  prep = $('Preparar').first().json || {};\n} catch (e) {\n  // \"Preparar\" fallo antes de producir salida (ni siquiera la de error): sin datos.\n}\nconst ejecucion = prep.ejecucion || ejecucionDelWebhook();\nconst inicio = prep.inicio || Date.now();\nconst out = $input.first().json || {};\n// Execute Command entrega la salida UTF-8 leida como latin1 (\"Ã³\" en vez de \"ó\"): se revierte.\nconst fixEnc = (s) => (/[ÃÂ]/.test(s) ? Buffer.from(s, 'latin1').toString('utf8') : s);\nlet resultado;\ntry {\n  const lineas = fixEnc(String(out.stdout || '')).trim().split('\\n');\n  resultado = JSON.parse(lineas[lineas.length - 1]);\n} catch (e) {\n  const mensajeError = out.error && typeof out.error === 'object' ? out.error.message : out.error;\n  resultado = { ok: false, error: String(out.stderr || mensajeError || 'El workflow no pudo completar la ejecucion.').slice(-300) };\n}\nif (!ejecucion) {\n  // No hay a quien avisarle: no se puede armar la URL del callback. Se detiene\n  // aca (visible como error de ejecucion en n8n) en vez de llamar a una URL\n  // invalida.\n  throw new Error('No se pudo determinar el ID de ejecucion ni desde \"Preparar\" ni desde el webhook original.');\n}\nreturn [{ json: { ejecucion, ok: resultado.ok !== false, duracionMs: Date.now() - inicio, resultado } }];"
       }
     },
     {
@@ -85,6 +87,9 @@
         1100,
         0
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "parameters": {
         "method": "POST",
         "url": "=http://backend:3002/internal/ejecuciones/{{ $json.ejecucion }}/resultado",
@@ -92,7 +97,9 @@
         "contentType": "json",
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ ok: $json.ok, duracionMs: $json.duracionMs, resultado: $json.resultado }) }}",
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       }
     }
   ],
@@ -113,6 +120,13 @@
         [
           {
             "node": "Guardar filas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Armar resultado",
             "type": "main",
             "index": 0
           }
@@ -146,6 +160,13 @@
         [
           {
             "node": "Ejecutar automatizacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Armar resultado",
             "type": "main",
             "index": 0
           }

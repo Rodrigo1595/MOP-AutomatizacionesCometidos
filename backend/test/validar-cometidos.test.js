@@ -9,7 +9,12 @@ const VALIDA = {
   rut: '11111111-1', fechaInicio: '06-11-2030', fechaTermino: '07-11-2030', dias: '2',
   origen: 'Valparaíso', destino: 'PETORCA/SAN FELIPE-LOS ANDES', region: 'Valparaíso', motivo: 'Traslado de personal',
   considerando: 'SIGLA AB 1234_DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS_POR RAZONES DE SERVICIO',
-  monto: '$133.502', porcentaje: '100', movilizacion: 'Fiscal', atribucion: '2947', td5: '5018026',
+  monto: '$133.502', porcentaje: '100', movilizacion: 'Fiscal',
+  // Texto completo real (catalogos.json): el numero de decreto solo no es clave
+  // unica (se repite entre resoluciones distintas), por eso se valida por
+  // descripcion completa, no por "2947" a secas.
+  atribucion: 'LA RESOLUCION D.V. N° 2947 DEL 16-09-2025 Y LA RESOLUCION D.R.V. N° 1897 DEL 23-09-2025',
+  td5: '5018026',
 };
 const fila = (cambios = {}) => COLUMNAS.map((c) => ({ ...VALIDA, ...cambios })[c.clave]);
 const cargar = (...filas) => validarCarga({ encabezados: ENCABEZADOS, filas });
@@ -50,8 +55,10 @@ const rechazos = {
   'Dias que no calzan': { dias: '3' },
   'Monto distinto de dias x valor': { monto: '100000' },
   'porcentaje fuera de la lista': { porcentaje: '45' },
-  'movilizacion fuera de la lista': { movilizacion: 'Avión' },
-  'atribucion fuera de la lista': { atribucion: '9999' },
+  // "Avión" solo ya no sirve de ejemplo invalido: el catalogo real (2026-11-02)
+  // SI tiene una opcion "AVION" entre las 78 reales.
+  'movilizacion fuera de la lista': { movilizacion: 'Teletransporte' },
+  'atribucion fuera de la lista': { atribucion: 'Resolución inventada que no existe' },
   'TD5 fuera de la lista': { td5: '1234567' },
   'celda que no es texto ni numero': { motivo: { a: 1 } },
 };

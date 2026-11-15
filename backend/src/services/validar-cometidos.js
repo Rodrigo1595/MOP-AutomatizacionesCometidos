@@ -30,7 +30,10 @@ const indice = (lista, campo = 'nombre') => new Map(lista.map((x) => [simplifica
 const MOVILIZACION = indice(catalogo.tiposMovilizacion);
 const REGIONES = indice(catalogo.regiones);
 const ORIGENES = indice([...catalogo.regiones, ...catalogo.origenesExtra]);
-const ATRIBUCIONES = indice(catalogo.atribuciones, 'numero');
+// 'descripcion' y no 'numero': con el catalogo real completo el numero de
+// decreto se repite entre resoluciones distintas (ver catalogos.json), asi
+// que no sirve como clave unica. La descripcion completa si es unica.
+const ATRIBUCIONES = indice(catalogo.atribuciones, 'descripcion');
 const TD5 = indice(catalogo.td5, 'numero');
 const VALOR_DIARIO = catalogo.valorDiarioPorPorcentaje;
 
