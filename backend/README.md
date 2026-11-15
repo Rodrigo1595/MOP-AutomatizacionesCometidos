@@ -55,9 +55,11 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `GET /api/roles` | **Administrador.** Roles disponibles. Otro rol → `403` en estas cuatro rutas. |
 | `POST /api/cometidos/validar` | **Administrador / Analista RRHH.** JSON `{encabezados, filas}` (celdas de la hoja `Cometidos` de la plantilla) → `200 {ok, filas, errores, advertencias}`. Sin efectos. |
 | `POST /api/subir-cometidos?nombre=` | **Administrador / Analista RRHH.** Mismo JSON. `400` con `errores` si no valida, `409` si ya hay una ejecución en curso, `413` si pasa de 512 KB, `415` si no es JSON. Si valida: crea la ejecución, manda `{ejecucion, filas}` normalizado al webhook de n8n y responde `202 {ejecucionId, estado, filas, advertencias}`. Ver [Carga de cometidos](#carga-de-cometidos-plantilla-oficial). |
-| `GET /api/ejecuciones/:id` | Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
-| `GET /api/kpis?days=` | Cometidos de los últimos `2×days` días (hasta 2000) y cuántos son reales. El frontend calcula los indicadores. |
-| `POST /api/chat` | Proxy hacia el chatbot. |
+| `GET /api/ejecuciones/:id` | **Administrador / Analista RRHH.** Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
+| `GET /api/kpis?days=` | **Administrador / Supervisor / Analista RRHH.** Cometidos de los últimos `2×days` días (hasta 2000) y cuántos son reales. El frontend calcula los indicadores. |
+| `GET /api/mis-cometidos` | **Cualquier rol.** Cometidos procesados del RUT del usuario de la sesión → `200 {rut, cometidos: [{numero_cometido, numero_expediente, numero_proceso, solicitante, estado, fecha, monto}]}`. Sin RUT en el usuario → `{rut: null, cometidos: []}`. El texto de `excepcion` solo va para los roles de abajo. |
+| `GET /api/cometidos?rut=` | **Administrador / Supervisor / Analista RRHH.** Lo mismo para cualquier RUT (acepta puntos y guion), con `excepcion`. `400` si el RUT no es válido. |
+| `POST /api/chat` | **Administrador / Supervisor / Analista RRHH.** Proxy hacia el chatbot. |
 | Cualquier otra ruta | `404 {error}` (con sesión; sin sesión, `/api/*` responde `401`). Un método no soportado en `/api/usuarios` o `/api/roles` responde `405` al Administrador. |
 
 Puerto interno `3002` (**no está en `ports:` del compose**, solo alcanzable desde la red de Docker):

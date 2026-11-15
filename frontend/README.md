@@ -23,6 +23,7 @@ En `localhost` la aplicación busca el backend en `http://localhost:3000`; en cu
 
 1. **Login** (`index.html`): valida contra el backend (`POST /api/login`) y guarda el token en `sessionStorage`, que se borra al cerrar el navegador. En local entras con `demo@local.test` / `demo-cometidos` (ver `docker-compose.override.yml`).
 2. **Bienvenida** (`features/home/`): acceso a Subir XLS, Dashboard KPIs y Mantenedor de usuarios. Este último solo aparece para el rol `Administrador`, aunque el backend igual lo exige.
+   **Rol `Consulta`**: entra directo a **Mis cometidos** (`features/cometidos/`) y es lo único que ve: sin Inicio, Subir XLS, Dashboard ni chatbot; cualquier otra página lo devuelve ahí (`auth.js`). Ve los cometidos de su propio RUT; los demás roles tienen además un buscador por RUT. El backend responde `403` a Consulta en KPIs, ejecuciones, búsqueda por RUT y chat.
 3. **Cerrar sesión** en el menú vuelve al login.
 
 [`shared/js/auth.js`](shared/js/auth.js) va **sin `defer`** en el `<head>` de cada página: si no hay sesión vigente, redirige al login antes de pintar, y `authFetch()` agrega el token a cada llamada y vuelve al login ante un `401`.
@@ -46,6 +47,7 @@ frontend/
     ├── auth/             login
     ├── home/             bienvenida
     ├── xls-upload/       descarga de la plantilla y carga de planillas
+    ├── cometidos/        Mis cometidos (y búsqueda por RUT para roles de gestión)
     ├── dashboard/        KPIs
     └── users/            mantenedor de usuarios
 ```

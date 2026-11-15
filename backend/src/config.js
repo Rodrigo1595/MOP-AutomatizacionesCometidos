@@ -27,6 +27,9 @@ module.exports = {
   // La carga llega como JSON de celdas (200 filas x 14 columnas caben de sobra).
   MAX_CARGA_BYTES: 512 * 1024,
   ROLES_CARGA: ['Administrador', 'Analista RRHH'],
+  // Ven datos de otras personas: buscar cometidos por cualquier RUT, KPIs con
+  // nombres y montos, y el detalle de la excepcion. Consulta solo ve los suyos.
+  ROLES_BUSQUEDA: ['Administrador', 'Supervisor', 'Analista RRHH'],
   // El RPA usa un solo navegador: una carga a la vez. Pasado este tiempo sin que
   // n8n informe el resultado, la ejecucion se da por colgada y no bloquea.
   CARGA_COLGADA: '20 minutes',

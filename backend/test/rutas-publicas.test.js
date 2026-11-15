@@ -21,7 +21,7 @@ stub('services/auth.service', {
 });
 stub('controllers/auth.controller', { login: ok('login') });
 stub('controllers/chat.controller', { proxyChat: ok('chat') });
-stub('controllers/cometidos.controller', { subir: ok('subir'), validar: ok('validar') });
+stub('controllers/cometidos.controller', { subir: ok('subir'), validar: ok('validar'), mios: ok('mios'), buscar: ok('buscar') });
 stub('controllers/ejecuciones.controller', { obtener: ok('ejecucion') });
 stub('controllers/kpis.controller', { obtener: ok('kpis') });
 stub('controllers/usuarios.controller', { listarRoles: ok('roles'), listar: ok('usuarios'), crear: ok('crear'), actualizar: ok('actualizar') });
@@ -56,7 +56,19 @@ test('ruta inexistente bajo /api: 401 sin sesion, 404 con sesion', async () => {
 test('/health y las rutas conocidas siguen respondiendo', async () => {
   assert.equal((await pedir('GET', '/health')).status, 200);
   assert.equal(await (await pedir('POST', '/api/login')).text(), 'login');
-  assert.equal(await (await pedir('GET', '/api/kpis', 'token-consulta')).text(), 'kpis');
+  assert.equal(await (await pedir('GET', '/api/kpis', 'token-admin')).text(), 'kpis');
+});
+
+test('Consulta solo ve sus cometidos: mis-cometidos si, busqueda/KPIs/ejecuciones no', async () => {
+  assert.equal(await (await pedir('GET', '/api/mis-cometidos', 'token-consulta')).text(), 'mios');
+  for (const ruta of ['/api/cometidos?rut=11111111-1', '/api/kpis', '/api/ejecuciones/1']) {
+    assert.equal((await pedir('GET', ruta, 'token-consulta')).status, 403, ruta);
+  }
+  assert.equal((await pedir('POST', '/api/chat', 'token-consulta')).status, 403);
+  assert.equal(await (await pedir('POST', '/api/chat', 'token-admin')).text(), 'chat');
+  assert.equal(await (await pedir('GET', '/api/cometidos?rut=11111111-1', 'token-admin')).text(), 'buscar');
+  assert.equal(await (await pedir('GET', '/api/ejecuciones/1', 'token-admin')).text(), 'ejecucion');
+  assert.equal((await pedir('GET', '/api/mis-cometidos')).status, 401);
 });
 
 test('metodo no permitido sobre usuarios/roles: 403 sin rol admin, 405 con admin', async () => {

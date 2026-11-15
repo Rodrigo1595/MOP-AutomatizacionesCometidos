@@ -23,7 +23,7 @@ function loginForm() {
         if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}.`);
 
         startSession(data);
-        window.location.replace(AUTH_HOME_URL);
+        window.location.replace(sessionHomeUrl());
       } catch (err) {
         this.clave = "";
         this.error = err instanceof TypeError ? "No se pudo conectar con el servidor, intenta de nuevo." : err.message;

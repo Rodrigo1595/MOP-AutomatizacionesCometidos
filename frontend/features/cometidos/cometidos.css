@@ -1,0 +1,43 @@
+/* Estilos exclusivos de "Mis cometidos". Reutiliza .page-head, .toolbar, .stat, .table y .badge de users.css. */
+
+.rut-search {
+  align-items: center;
+}
+
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .strong {
+  color: var(--color-titulos);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.estado-ayuda {
+  margin-top: 0.25rem;
+  color: var(--color-gray-b);
+  font-size: 0.8rem;
+}
+
+/* Detalle técnico de la excepción: solo llega a los roles que gestionan la carga. */
+.estado-detalle {
+  margin-top: 0.25rem;
+  max-width: 28rem;
+  color: #b03a3a;
+  font-size: 0.75rem;
+}
+
+.badge--proceso { background-color: #dcecf7; color: var(--color-primary); }
+.badge--firma { background-color: #ece4fa; color: var(--color-purple); }
+.badge--ok { background-color: #dff0e8; color: #1f6b4a; }
+.badge--revision { background-color: #fdebd9; color: #9a4a10; }
+.badge--rechazado { background-color: #fde3e3; color: #b03a3a; }
+.badge--neutro { background-color: var(--color-neutral); color: var(--color-gray-a); }
+
+.nota {
+  margin: 1rem 0 0;
+  color: var(--color-gray-b);
+  font-size: 0.85rem;
+}
