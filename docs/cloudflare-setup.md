@@ -102,7 +102,7 @@ Cualquiera que entre a esos hostnames pasa primero por una verificación tipo ca
 
 ### Solo desde Chile (`paneles-solo-chile`)
 
-**Aplicada 2026-11-15** (orden 2 de 3, entre `n8n-webhooks-bloqueados` y `n8n-managed-challenge`).
+**Aplicada y verificada 2026-11-15** (desde una VPN extranjera de Opera: bloqueada; orden 2 de 3, entre `n8n-webhooks-bloqueados` y `n8n-managed-challenge`).
 
 El monitor tiene que seguir público para el cliente, y la clave VNC es débil por diseño (el protocolo usa solo los primeros 8 caracteres). Para bajar los bots y los intentos de adivinarla, se bloquea todo lo que no venga de Chile. En `Security > Security rules > Custom rules > Create rule`:
 
