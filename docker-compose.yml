@@ -102,10 +102,10 @@ services:
       N8N_RESTRICT_FILE_ACCESS_TO: "/scripts;/pdfs"
       # Execute Command viene deshabilitado en n8n 2.x. Se habilita porque el
       # workflow "Subir cometidos" ejecuta /scripts/cometido-completo.js
-      # (Playwright). RIESGO ASUMIDO por el lider del equipo (2026-10-07, para
-      # la demo): n8n esta expuesto a internet y hoy solo lo protegen el Managed
-      # Challenge de Cloudflare + su login. PENDIENTE endurecer despues de la
-      # demo (Cloudflare Access / regla por IP, o un ejecutor aparte).
+      # (Playwright). RIESGO ASUMIDO por el lider del equipo (2026-10-07): n8n
+      # esta expuesto a internet y hoy solo lo protegen el Managed Challenge de
+      # Cloudflare + su login. PENDIENTE endurecer (Cloudflare Access / regla
+      # por IP, o un ejecutor aparte).
       NODES_EXCLUDE: "[]"
       # n8n 2.45 avisa que este default pasara a false; se fija ya en false:
       # no usamos nodos de la comunidad y no se deben poder instalar sin verificar.

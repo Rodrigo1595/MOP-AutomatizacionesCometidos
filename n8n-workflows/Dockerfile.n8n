@@ -17,7 +17,7 @@ RUN apk add --no-cache \
 
 # Versiones FIJAS: sin version, `npm install -g n8n` instala la ultima en cada
 # build sin cache (y desde n8n 2.40 eso exige Node 24). Para actualizar: cambiar
-# aqui, construir en local y probar el e2e (docs/e2e-demo.md) antes del PR.
+# aqui, construir en local y probar el e2e (docs/e2e.md) antes del PR.
 RUN npm install -g n8n@2.45.1 playwright@1.63.0
 
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1

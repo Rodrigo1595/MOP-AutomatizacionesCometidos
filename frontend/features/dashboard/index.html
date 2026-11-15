@@ -26,7 +26,7 @@
             <p class="page-head__subtitle">
               Indicadores clave de los cometidos procesados.
               <span x-show="source === 'api'" x-cloak>Historial de ejemplo más <strong x-text="reales"></strong> cometido(s) procesado(s) por la automatización.</span>
-              <span x-show="source === 'local'" x-cloak>Sin conexión con el backend: se muestran solo datos de ejemplo.</span>
+              <span x-show="source === 'error'" x-cloak>Sin conexión con el backend: no se pueden mostrar los indicadores. Se reintenta cada 10 segundos.</span>
               <span x-show="updatedAt" x-cloak>Actualizado <span x-text="updatedAt"></span>.</span>
             </p>
           </div>
