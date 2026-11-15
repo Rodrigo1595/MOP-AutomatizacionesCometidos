@@ -32,10 +32,10 @@ async function paraLogin(email) {
   };
 }
 
-// Usuario activo de una sesion, con su rol actual.
+// Usuario activo de una sesion, con su rol actual y su RUT (para "Mis cometidos").
 async function activoPorId(id) {
   const u = await prisma.usuario.findFirst({ where: { id, activo: true }, include: { rol: true } });
-  return u ? { id: u.id, email: u.email, rol: u.rol.nombre } : null;
+  return u ? { id: u.id, email: u.email, rol: u.rol.nombre, rut: u.rut } : null;
 }
 
 // Al llegar al maximo se bloquea la cuenta y el contador parte de cero. Va en

@@ -1,9 +1,10 @@
 // Carga de cometidos (plantilla oficial) y estado de un cometido para el chatbot.
-const { MAX_CARGA_BYTES, CARGA_COLGADA } = require('../config');
+const { MAX_CARGA_BYTES, CARGA_COLGADA, ROLES_BUSQUEDA } = require('../config');
 const { json, leerJson } = require('../http/respuesta');
 const { validarCarga } = require('../services/validar-cometidos');
 const { enviarCarga } = require('../services/n8n.service');
-const { estadoParaChatbot } = require('../services/cometidos.service');
+const { estadoParaChatbot, deRut } = require('../services/cometidos.service');
+const { normalizarRut } = require('../services/rut');
 const ejecuciones = require('../models/ejecucion.model');
 
 // Lee el JSON de la carga. Solo JSON: el .xlsx nunca llega al servidor.
@@ -73,4 +74,18 @@ async function estado(req, res, { params }) {
   json(res, 200, c);
 }
 
-module.exports = { validar, subir, estado };
+// GET /api/mis-cometidos: los del RUT del usuario de la sesion. Cualquier rol.
+async function mios(req, res, { sesion }) {
+  if (!sesion.rut) return json(res, 200, { rut: null, cometidos: [] });
+  const conDetalle = ROLES_BUSQUEDA.includes(sesion.rol);
+  json(res, 200, { rut: sesion.rut, cometidos: await deRut(sesion.rut, { conDetalle }) });
+}
+
+// GET /api/cometidos?rut= : los de cualquier RUT. Solo ROLES_BUSQUEDA (en la ruta).
+async function buscar(req, res, { url }) {
+  const rut = normalizarRut(url.searchParams.get('rut') || '');
+  if (!rut) return json(res, 400, { error: 'El RUT no es válido (revisa el dígito verificador).' });
+  json(res, 200, { rut, cometidos: await deRut(rut, { conDetalle: true }) });
+}
+
+module.exports = { validar, subir, estado, mios, buscar };

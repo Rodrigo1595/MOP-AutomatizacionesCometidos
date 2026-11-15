@@ -8,15 +8,19 @@
 
 <aside class="sidebar" :class="{ 'sidebar--open': menuOpen }" @keydown.escape.window="menuOpen = false">
   <nav class="nav">
-    <a class="nav__link" data-page="home" href="../home/home.html">
+    <a class="nav__link" data-page="home" href="../home/home.html" x-show="!isConsulta">
       <span class="nav__icon" aria-hidden="true">🏠</span>
       <span>Inicio</span>
     </a>
-    <a class="nav__link" data-page="xls-upload" href="../xls-upload/index.html">
+    <a class="nav__link" data-page="cometidos" href="../cometidos/index.html">
+      <span class="nav__icon" aria-hidden="true">📄</span>
+      <span>Mis cometidos</span>
+    </a>
+    <a class="nav__link" data-page="xls-upload" href="../xls-upload/index.html" x-show="!isConsulta">
       <span class="nav__icon" aria-hidden="true">📤</span>
       <span>Subir archivo XLS</span>
     </a>
-    <a class="nav__link" data-page="dashboard" href="../dashboard/index.html">
+    <a class="nav__link" data-page="dashboard" href="../dashboard/index.html" x-show="!isConsulta">
       <span class="nav__icon" aria-hidden="true">📊</span>
       <span>Dashboard KPIs</span>
     </a>

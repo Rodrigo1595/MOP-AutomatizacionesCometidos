@@ -8,7 +8,7 @@
 
 <div
   class="bot-chat"
-  x-show="botOpen"
+  x-show="botOpen && !isConsulta"
   x-transition
   x-cloak
   @keydown.escape.window="toggleBot()"
@@ -43,7 +43,7 @@
 <button
   type="button"
   class="bot-fab"
-  x-show="!botOpen"
+  x-show="!botOpen && !isConsulta"
   @click="toggleBot()"
   aria-label="Abrir asistente virtual"
   :aria-expanded="botOpen"

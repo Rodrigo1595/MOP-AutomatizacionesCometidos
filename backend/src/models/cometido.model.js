@@ -34,6 +34,20 @@ async function deEjecucion(ejecucionId) {
   });
 }
 
+// Cometidos reales de una persona (RUT normalizado "12345678-K"), el mas nuevo
+// primero. Los de ejemplo no tienen RUT, asi que solo salen los de la automatizacion.
+async function porRut(rut) {
+  return prisma.cometido.findMany({
+    where: { rut, origen: 'n8n' },
+    select: {
+      numero_cometido: true, numero_expediente: true, numero_proceso: true, solicitante: true,
+      estado: true, fecha: true, monto: true, excepcion: true,
+    },
+    orderBy: { fecha: 'desc' },
+    take: 200,
+  });
+}
+
 // El resultado viene del script del RPA: un valor no vacio se guarda como texto.
 const texto = (v) => (v ? String(v) : null);
 
@@ -49,4 +63,4 @@ async function insertarDeEjecucion(tx, ejecucionId, f, minPorFila) {
   });
 }
 
-module.exports = { porNumero, ultimosDias, deEjecucion, insertarDeEjecucion };
+module.exports = { porNumero, ultimosDias, deEjecucion, porRut, insertarDeEjecucion };

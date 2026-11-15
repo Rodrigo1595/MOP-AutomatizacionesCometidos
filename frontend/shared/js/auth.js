@@ -16,6 +16,9 @@ const AUTH_IS_LOGIN_PAGE = document.currentScript.hasAttribute("data-login-page"
 // Las features viven todas en features/<feature>/, el login en la raíz.
 const AUTH_LOGIN_URL = AUTH_IS_LOGIN_PAGE ? "index.html" : "../../index.html";
 const AUTH_HOME_URL = "features/home/home.html";
+// El rol Consulta solo tiene "Mis cometidos": entra ahí y cualquier otra página lo
+// devuelve ahí. Es comodidad de navegación; el backend igual le niega los datos.
+const AUTH_CONSULTA_URL = "features/cometidos/index.html";
 
 // Local: backend en :3000. Producción: api.<dominio> (app.<dominio> -> api.<dominio>).
 function apiBase() {
@@ -51,6 +54,11 @@ function sessionRole() {
   return storageGet(AUTH_ROLE_KEY) || "";
 }
 
+// Página de inicio según el rol, relativa a la raíz (la usa el login).
+function sessionHomeUrl() {
+  return sessionRole() === "Consulta" ? AUTH_CONSULTA_URL : AUTH_HOME_URL;
+}
+
 function startSession({ token, usuario, nombre, rol }) {
   sessionStorage.setItem(AUTH_TOKEN_KEY, token);
   sessionStorage.setItem(AUTH_USER_KEY, nombre || usuario);
@@ -76,7 +84,9 @@ async function authFetch(path, options = {}) {
 }
 
 if (AUTH_IS_LOGIN_PAGE) {
-  if (sessionToken()) location.replace(AUTH_HOME_URL);
+  if (sessionToken()) location.replace(sessionHomeUrl());
 } else if (!sessionToken()) {
   endSession();
+} else if (sessionRole() === "Consulta" && !location.pathname.includes("/features/cometidos/")) {
+  location.replace("../cometidos/index.html");
 }

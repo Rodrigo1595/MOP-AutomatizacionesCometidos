@@ -1,6 +1,6 @@
 // Puerto publico (3000, expuesto como api.<dominio> via Cloudflare Tunnel).
 // Todo /api/* exige sesion salvo el login; el rol se exige por ruta.
-const { ROLES_CARGA } = require('../config');
+const { ROLES_CARGA, ROLES_BUSQUEDA } = require('../config');
 const { json, despachar } = require('../http/respuesta');
 const { setCors } = require('../middleware/cors');
 const { soloRoles } = require('../middleware/roles');
@@ -14,8 +14,10 @@ const usuariosCtrl = require('../controllers/usuarios.controller');
 
 const SIN_ROL_CARGA = 'Tu rol no permite subir cometidos.';
 const SIN_ROL_ADMIN = 'Solo un administrador puede gestionar usuarios.';
+const SIN_ROL_BUSQUEDA = 'Tu rol solo permite ver tus propios cometidos.';
 const soloCarga = (h) => soloRoles(ROLES_CARGA, SIN_ROL_CARGA, h);
 const soloAdmin = (h) => soloRoles(['Administrador'], SIN_ROL_ADMIN, h);
+const soloBusqueda = (h) => soloRoles(ROLES_BUSQUEDA, SIN_ROL_BUSQUEDA, h);
 
 // Rutas que no requieren sesion.
 const RUTAS_ABIERTAS = [
@@ -23,13 +25,19 @@ const RUTAS_ABIERTAS = [
   { metodo: 'POST', ruta: /^\/api\/login$/, handler: authCtrl.login },
 ];
 
-// Rutas con sesion (ctx.sesion = { id, email, rol }).
+// Rutas con sesion (ctx.sesion = { id, email, rol, rut }).
+// KPIs y ejecuciones traen nombres, RUT y montos de otras personas: Consulta no
+// los ve (solo /api/mis-cometidos).
 const RUTAS_CON_SESION = [
-  { metodo: 'POST', ruta: /^\/api\/chat$/, handler: chatCtrl.proxyChat },
+  // El chatbot responde el estado de cualquier N° de cometido (con el nombre):
+  // Consulta no lo usa, ya tiene "Mis cometidos".
+  { metodo: 'POST', ruta: /^\/api\/chat$/, handler: soloBusqueda(chatCtrl.proxyChat) },
   { metodo: 'POST', ruta: /^\/api\/subir-cometidos$/, handler: soloCarga(cometidosCtrl.subir) },
   { metodo: 'POST', ruta: /^\/api\/cometidos\/validar$/, handler: soloCarga(cometidosCtrl.validar) },
-  { metodo: 'GET', ruta: /^\/api\/kpis$/, handler: kpisCtrl.obtener },
-  { metodo: 'GET', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: ejecucionesCtrl.obtener },
+  { metodo: 'GET', ruta: /^\/api\/mis-cometidos$/, handler: cometidosCtrl.mios },
+  { metodo: 'GET', ruta: /^\/api\/cometidos$/, handler: soloBusqueda(cometidosCtrl.buscar) },
+  { metodo: 'GET', ruta: /^\/api\/kpis$/, handler: soloBusqueda(kpisCtrl.obtener) },
+  { metodo: 'GET', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: soloCarga(ejecucionesCtrl.obtener) },
   { metodo: 'GET', ruta: /^\/api\/roles$/, handler: soloAdmin(usuariosCtrl.listarRoles) },
   { metodo: 'GET', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.listar) },
   { metodo: 'POST', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.crear) },
