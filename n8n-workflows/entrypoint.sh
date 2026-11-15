@@ -76,14 +76,24 @@ done
 if [ ! -e /tmp/.X11-unix/X99 ]; then
     log "ERROR: Xvfb no levantó el display :99 tras ${waited}s. Ver /tmp/xvfb.log"
 fi
+# Clave del monitor: nunca en los logs (docker logs) ni en la linea de comandos
+# (visible en ps). Si falta en el .env se genera una y queda solo en un archivo
+# de root. x11vnc lee el archivo y lo borra (prefijo rm:). VNC usa solo los
+# primeros 8 caracteres de la clave.
+mkdir -p /root/.vnc && chmod 700 /root/.vnc
 if [ -z "$VNC_PASSWORD" ]; then
     VNC_PASSWORD=$(head -c 16 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)
-    log "VNC_PASSWORD no seteado en .env, generando uno aleatorio para esta sesión: ${VNC_PASSWORD}"
+    (umask 077; printf '%s\n' "$VNC_PASSWORD" > /root/.vnc/clave-generada)
+    log "VNC_PASSWORD no seteado en .env: se genero una para esta sesion. Verla con: docker exec vpn-connector cat /root/.vnc/clave-generada"
 fi
-x11vnc -display :99 -passwd "$VNC_PASSWORD" -listen 0.0.0.0 -forever -shared >/tmp/x11vnc.log 2>&1 &
+(umask 077; printf '%s\n' "$VNC_PASSWORD" > /root/.vnc/clave)
+unset VNC_PASSWORD
+# x11vnc solo en 127.0.0.1 (-localhost): antes escuchaba en 0.0.0.0 y cualquier
+# contenedor de la red Docker podia ver y controlar el escritorio.
+x11vnc -display :99 -passwdfile rm:/root/.vnc/clave -localhost -forever -shared >/tmp/x11vnc.log 2>&1 &
 # websockify solo como puente WebSocket->VNC en 127.0.0.1:6081; nginx (6080)
 # es el unico que atiende hacia afuera y redirige todo a /vnc_lite.html.
-websockify 127.0.0.1:6081 localhost:5900 >/tmp/novnc.log 2>&1 &
+websockify 127.0.0.1:6081 127.0.0.1:5900 >/tmp/novnc.log 2>&1 &
 nginx -c /etc/nginx/novnc.conf >/tmp/nginx.log 2>&1 &
 
 # Escritorio Openbox
@@ -92,7 +102,7 @@ mkdir -p /root/Desktop
 cat > /root/Desktop/chromium.desktop << 'EOF'
 [Desktop Entry]
 Name=Chromium
-Exec=chromium --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0
+Exec=chromium --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1
 Icon=chromium
 Type=Application
 Terminal=false
@@ -235,19 +245,23 @@ pcmanfm --desktop --profile default &
 tint2 >/tmp/tint2.log 2>&1 &
 
 # Chromium con depuración remota activada y visible en el escritorio desde
-# el arranque -- así la automatización de n8n (CDP_URL=http://localhost:9222)
+# el arranque -- así la automatización de n8n (CDP_URL=http://127.0.0.1:9222)
 # se conecta a ESTE navegador en vez de abrir uno invisible, y se puede ver
 # la automatización moviéndose en vivo a través de noVNC.
+# CDP solo en 127.0.0.1: n8n comparte la red de este contenedor
+# (network_mode: service:vpn-connector) y llega igual. Con 0.0.0.0 cualquier
+# contenedor de la red Docker controlaba el navegador, con la sesion de
+# RRHH/SSD/Firmador abierta, sin clave.
 chromium --no-sandbox --disable-dev-shm-usage \
-    --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 \
+    --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
     --start-maximized "about:blank" >/tmp/chromium.log 2>&1 &
 
 waited=0
-while ! curl -fs http://localhost:9222/json/version >/dev/null 2>&1 && [ "$waited" -lt 15 ]; do
+while ! curl -fs http://127.0.0.1:9222/json/version >/dev/null 2>&1 && [ "$waited" -lt 15 ]; do
     sleep 1
     waited=$((waited + 1))
 done
-if curl -fs http://localhost:9222/json/version >/dev/null 2>&1; then
+if curl -fs http://127.0.0.1:9222/json/version >/dev/null 2>&1; then
     log "Chromium con depuración remota listo en el puerto 9222."
 else
     log "ADVERTENCIA: Chromium no respondió en el puerto 9222 tras ${waited}s. Ver /tmp/chromium.log"
