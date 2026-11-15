@@ -146,8 +146,16 @@ jobs:
           key: ${{ secrets.ORACLE_SSH_KEY }}
           envs: GHCR_TOKEN,GHCR_ACTOR,SERVICES
           script: |
+            # Sin esto un comando fallido no corta el script y el job queda en
+            # verde: del 2026-11-14 al 11-15 el `up` fallo en 4 deploys seguidos
+            # (n8n-workflows/.env en Latin-1 y con titulos sin #) y produccion
+            # siguio con la version anterior sin que nadie se enterara.
+            set -euo pipefail
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             cd ~/mop-cometidos
+            # Valida compose y los .env antes de bajar nada (un .env mal escrito
+            # aqui da un error claro en vez de un deploy a medias).
+            docker compose -f docker-compose.yml config -q
             # -f explicito: nunca aplicar un docker-compose.override.yml (trae
             # el usuario demo y un JWT_SECRET de desarrollo).
             # Solo se bajan las imagenes reconstruidas: un `pull` general tambien
