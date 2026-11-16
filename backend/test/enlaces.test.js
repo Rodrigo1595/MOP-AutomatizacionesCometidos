@@ -1,10 +1,11 @@
-// Pruebas de los enlaces enviados por correo (node:test, sin BD ni red): los
-// modelos y el envio de correos se reemplazan por stubs antes de cargar el servicio.
+// Pruebas de los enlaces enviados por correo (node:test, sin BD, sin red y sin
+// dependencias: la CI corre `npm test` sin `npm install`). Los modelos, el envio
+// de correos y auth.service (bcryptjs, limite por IP) se reemplazan por stubs
+// antes de cargar el servicio; el limite real y bcrypt se prueban en integracion.
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const bcrypt = require('bcryptjs');
 
 function stub(rel, exportsObj) {
   const archivo = require.resolve(path.join('..', 'src', rel));
@@ -28,6 +29,16 @@ stub('models/token-correo.model', {
 stub('services/correo.service', {
   configurado: () => true,
   enviar: async (c) => { if (correoFalla) throw new Error('caido'); enviados.push(c); },
+});
+
+// Limite por IP falso con la misma regla (10 fallos bloquean) y hash reconocible.
+const fallosIp = new Map();
+stub('services/auth.service', {
+  ipDe: (req) => req.headers['cf-connecting-ip'],
+  ipBloqueada: (ip) => (fallosIp.get(ip) || 0) >= 10,
+  registrarFalloIp: (ip) => fallosIp.set(ip, (fallosIp.get(ip) || 0) + 1),
+  RESPUESTA_BLOQUEO: { status: 429, body: { error: 'Demasiados intentos fallidos.' } },
+  hashClave: async (clave) => `hash:${clave}`,
 });
 
 const enlaces = require('../src/services/enlaces.service');
@@ -123,7 +134,7 @@ test('usar: define la clave, verifica el correo y libera el bloqueo', async () =
   assert.ok(cambios.email_verificado_en instanceof Date);
   assert.equal(cambios.intentos_fallidos, 0);
   assert.equal(cambios.bloqueado_hasta, null);
-  assert.ok(await bcrypt.compare(CLAVE_BUENA, cambios.password_hash));
+  assert.equal(cambios.password_hash, `hash:${CLAVE_BUENA}`);
   assert.equal(cambios.sesiones_desde, undefined, 'una invitacion no tiene sesiones que cerrar');
 });
 
