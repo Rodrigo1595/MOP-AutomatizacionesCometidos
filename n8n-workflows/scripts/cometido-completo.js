@@ -68,6 +68,7 @@ const FIRMADOR_CLAVE = process.env.FIRMADOR_CLAVE || "";
 
 const SSD_FIRMADO_POR = process.env.SSD_FIRMADO_POR || "UNIDAD DE RECURSOS HUMANOS Y ADMINISTRACION DRV V REGION";
 const SSD_DESTINATARIO = process.env.SSD_DESTINATARIO || "OFICINA DE PARTES DRV V REGION";
+const SSD_ENVIADO_A = process.env.SSD_ENVIADO_A || "OFICINA DE PARTES DRV V REGION";
 
 // Personas del flujo de firmas (hoy 3: un Aprobador y dos Firmantes). Formato
 // "texto a buscar:ROL" separado por ";", ej. "NOMBRE APELLIDO:APROBADOR;OTRO
@@ -358,6 +359,10 @@ async function crearDocumentoSsd(context, materia, paso) {
   paso(`SSD: Materia = "${materia}"`);
   await frame.locator('input[name="TxtDescripcion"]').fill(materia);
 
+  // Obligatorio: sin él, Grabar avisa "Ingrese Enviado a:" y no graba.
+  paso(`SSD: Enviado a = "${SSD_ENVIADO_A}"`);
+  await elegirDesdePopupSsd(context, frame, 'input[name="TxtDirigido_Des"]', SSD_ENVIADO_A);
+
   if (!CONFIRMAR_RRHH_SSD) {
     await page.close();
     throw new Error("SSD: formulario llenado pero no grabado (CONFIRMAR_RRHH_SSD no está en true).");
@@ -372,7 +377,7 @@ async function crearDocumentoSsd(context, materia, paso) {
   return match[1];
 }
 
-// "Firmado/Originado por" y "Destinatario" no son texto libre: al escribir y
+// "Firmado/Originado por", "Destinatario" y "Enviado a" no son texto libre: al escribir y
 // presionar Enter se abre una ventana (seleccion_origenes_destinos.asp) donde
 // hay que clickear el nombre encontrado.
 async function elegirDesdePopupSsd(context, frame, selectorInput, textoABuscar) {
