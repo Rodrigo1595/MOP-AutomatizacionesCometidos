@@ -164,6 +164,34 @@ prueba que el correo es suyo (`usuarios.email_verificado_en`). Sin correo verifi
   se escribe en `docker compose logs backend`.
 - Los usuarios que existían antes de esta función quedaron verificados en la migración `verificacion_correo`.
 
+### Segundo factor (MFA TOTP)
+Obligatorio para **todos los roles** en producción (`MFA_OBLIGATORIO`, por defecto `true`). En local el override lo deja
+opcional: se entra con `demo@local.test` sin teléfono y cada persona puede activarlo en "Mi cuenta".
+- **Login en dos pasos.** Con la clave correcta, `POST /api/login` ya no entrega la sesión, sino
+  `{ mfa: "codigo" | "enrolar", desafio }`: un token de 5 min firmado con una clave **derivada distinta** de la de
+  sesión, que solo sirve para `/api/mfa/*` (`sesionDeRequest` lo rechaza). Luego:
+  - `POST /api/mfa/verificar {desafio, codigo}` → sesión. El código es el de 6 dígitos de la app o uno de recuperación.
+  - Primera vez: `POST /api/mfa/enrolar {desafio}` → `{secreto, uri}` (QR) y `POST /api/mfa/activar {desafio, codigo}` →
+    10 códigos de recuperación + sesión. Con un desafío **no** se puede reemplazar un MFA ya activo (409).
+- **TOTP con `crypto`** ([`src/services/totp.js`](src/services/totp.js), RFC 6238: HMAC-SHA1, 6 dígitos, 30 s, ±1 paso).
+  Un código ya aceptado no se acepta de nuevo (`usuarios.totp_ultimo_paso`).
+- **Secreto cifrado** con AES-256-GCM ([`src/services/mfa-cripto.js`](src/services/mfa-cripto.js)), clave derivada de
+  `MFA_ENC_KEY` y el id del usuario como dato autenticado. Los 10 **códigos de recuperación** (de un solo uso) se guardan
+  como HMAC en `codigos_recuperacion`. Un `pg_dump` solo no sirve para generar códigos ni para usar uno de recuperación.
+- **Fuerza bruta:** cada código equivocado cuenta para el bloqueo de la cuenta (3 → 15 min) y de la IP. La clave correcta
+  **no** reinicia el contador hasta pasar el segundo factor.
+- **Mi cuenta** (`frontend/features/cuenta`, cualquier rol): `GET /api/cuenta`; `POST /api/cuenta/mfa/enrolar {codigo}` y
+  `/activar {codigo}` para cambiar de teléfono (pide un código actual o de recuperación; el anterior sirve hasta
+  confirmar; al confirmar se cierran las demás sesiones); `/codigos {codigo}` regenera los códigos (solo con código de
+  la app); `/desactivar` solo si el MFA no es obligatorio. Un código equivocado responde `400` (no `401`, que en el
+  frontend cierra la sesión).
+- **Administrador:** "Restablecer MFA" en el mantenedor (`POST /api/usuarios/:id/restablecer-mfa`) borra el MFA de otra
+  persona y cierra sus sesiones; en su próximo login lo vuelve a configurar.
+- **QR en el navegador** con `frontend/shared/vendor/qrcode-generator.js` (versión fija): el secreto no va a ningún servicio externo.
+- **Falla cerrado:** sin `MFA_ENC_KEY` válida (64 hex) y con el MFA obligatorio, el login responde `503`. Si se pierde o
+  cambia `MFA_ENC_KEY`, ningún secreto se puede descifrar y todos deben restablecerse: respaldarla junto a `JWT_SECRET`.
+- Depende de la **hora del servidor**: `timedatectl` debe decir `System clock synchronized: yes`.
+
 ### Carga de cometidos (plantilla oficial)
 - La plantilla (`frontend/plantillas/plantilla-cometidos.xlsx`) y sus listas salen de [`data/catalogos.json`](data/catalogos.json): columnas, regiones, tipos de movilización, atribuciones, TD5 y valor diario por porcentaje. Al cambiar el catálogo, regenerar con `python scripts/plantilla/generar_plantilla.py` (la CI lo verifica).
 - [`src/services/validar-cometidos.js`](src/services/validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.
@@ -200,6 +228,15 @@ La página del enlace ([`frontend/shared/js/clave.js`](../frontend/shared/js/cla
   WHERE email = 'correo@dominio.cl';
   ```
   Debe responder `UPDATE 1` (si es `0`, el correo no existe: `SELECT id, email, activo FROM usuarios;`). No hace falta reiniciar.
+- **Perdió el teléfono y los códigos de recuperación (MFA):** otro Administrador usa "Restablecer MFA" en el mantenedor.
+  Si es el único Administrador, en `psql`:
+  ```sql
+  DELETE FROM codigos_recuperacion WHERE usuario_id = (SELECT id FROM usuarios WHERE email = 'correo@dominio.cl');
+  UPDATE usuarios SET totp_secreto = NULL, totp_secreto_pendiente = NULL, totp_activo_desde = NULL,
+    totp_ultimo_paso = NULL, sesiones_desde = now(), actualizado_en = now()
+  WHERE email = 'correo@dominio.cl';
+  ```
+  En el próximo login vuelve a configurar la app autenticadora.
 
 ## Probar en local
 ```bash

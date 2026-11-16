@@ -41,6 +41,10 @@ services:
       CORREO_API_KEY: "${CORREO_API_KEY:-}"
       CORREO_REMITENTE: "${CORREO_REMITENTE:-}"
       APP_URL: "${APP_URL:-https://app.simple-cometidos-mop.cl}"
+      # MFA TOTP: obligatorio para todos los roles. MFA_ENC_KEY (64 hex) cifra los
+      # secretos; sin ella el login falla cerrado. Perderla obliga a re-enrolar a todos.
+      MFA_OBLIGATORIO: "${MFA_OBLIGATORIO:-true}"
+      MFA_ENC_KEY: "${MFA_ENC_KEY:-}"
       CHATBOT_URL: "http://chatbot:3001"
       # n8n comparte la red de vpn-connector, por eso el host es ese servicio.
       N8N_WEBHOOK_URL: "http://vpn-connector:5678/webhook/subir-cometidos"

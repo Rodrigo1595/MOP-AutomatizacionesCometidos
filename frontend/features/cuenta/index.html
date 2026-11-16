@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi cuenta - Simple Cometidos</title>
+  <link rel="stylesheet" href="../../shared/css/base.css" />
+  <link rel="stylesheet" href="../../shared/css/shell.css" />
+  <link rel="stylesheet" href="../../shared/css/mfa.css" />
+  <link rel="stylesheet" href="cuenta.css" />
+  <script src="../../shared/js/auth.js"></script>
+  <script src="../../shared/js/shell.js" defer></script>
+  <script src="../../shared/vendor/qrcode-generator.js" defer></script>
+  <script src="../../shared/js/mfa.js" defer></script>
+  <script src="cuenta.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
+</head>
+<body class="has-shell" data-page="cuenta" x-data="appShell()">
+  <div class="app-shell">
+    <div id="shell-nav"></div>
+
+    <main class="main-content">
+      <div class="page-wrap" x-data="cuentaPage()">
+
+        <div class="page-head">
+          <div>
+            <h1 class="page-head__title">Mi cuenta</h1>
+            <p class="page-head__subtitle">Tu acceso al sistema y el segundo factor de verificación.</p>
+          </div>
+        </div>
+
+        <p class="table__empty" x-show="cargando">Cargando…</p>
+        <p class="form-error" x-show="loadError" x-cloak x-text="loadError"></p>
+
+        <template x-if="datos">
+          <div class="cuenta-grid">
+
+            <section class="card cuenta-card">
+              <h2 class="cuenta-card__titulo">Datos</h2>
+              <dl class="cuenta-datos">
+                <dt>Nombre</dt><dd x-text="datos.nombre"></dd>
+                <dt>Correo</dt><dd x-text="datos.email"></dd>
+                <dt>Rol</dt><dd x-text="datos.rol"></dd>
+              </dl>
+              <p class="field__hint">Para cambiar tu correo o tu nombre, pídeselo a un administrador.</p>
+            </section>
+
+            <section class="card cuenta-card">
+              <h2 class="cuenta-card__titulo">
+                Segundo factor (app autenticadora)
+                <span class="cuenta-estado" :class="mfa.activo ? 'cuenta-estado--ok' : 'cuenta-estado--no'" x-text="mfa.activo ? 'Activo' : 'Inactivo'"></span>
+              </h2>
+
+              <!-- Resumen y acciones -->
+              <template x-if="modo === ''">
+                <div>
+                  <template x-if="mfa.activo">
+                    <div>
+                      <p class="cuenta-texto">Activo desde el <span x-text="formatoFecha(mfa.desde)"></span>. Al entrar te pedimos el código de 6 dígitos de tu app.</p>
+                      <p class="cuenta-texto" :class="mfa.codigos_restantes <= 3 && 'mfa-aviso'">
+                        Te quedan <strong x-text="mfa.codigos_restantes"></strong> código(s) de recuperación sin usar.
+                      </p>
+                      <div class="mfa-acciones">
+                        <button type="button" class="btn btn--primary" @click="empezarCambio()">Cambiar de teléfono</button>
+                        <button type="button" class="btn btn--ghost" @click="abrir('regenerar')">Generar códigos nuevos</button>
+                        <button type="button" class="btn btn--ghost" x-show="!mfa.obligatorio" @click="abrir('desactivar')">Desactivar</button>
+                      </div>
+                    </div>
+                  </template>
+                  <template x-if="!mfa.activo">
+                    <div>
+                      <p class="cuenta-texto" x-show="!mfa.configurado">El segundo factor no está configurado en el servidor.</p>
+                      <p class="cuenta-texto" x-show="mfa.configurado">Agrega un código de tu teléfono además de la contraseña: si alguien la descubre, igual no podrá entrar.</p>
+                      <button type="button" class="btn btn--primary" x-show="mfa.configurado" @click="empezarCambio()" :disabled="enviando">Activar segundo factor</button>
+                    </div>
+                  </template>
+                  <p class="form-error" x-text="error"></p>
+                </div>
+              </template>
+
+              <!-- Código actual (antes de cambiar de teléfono, regenerar o desactivar) -->
+              <template x-if="modo === 'pedir-codigo' || modo === 'regenerar' || modo === 'desactivar'">
+                <form @submit.prevent="modo === 'pedir-codigo' ? pedirQr() : (modo === 'regenerar' ? regenerar() : desactivar())">
+                  <p class="cuenta-texto" x-show="modo === 'pedir-codigo'">Para cambiar de teléfono, escribe un código de tu app actual. Si ya no la tienes, usa un código de recuperación.</p>
+                  <p class="cuenta-texto" x-show="modo === 'regenerar'">Escribe un código de tu app. Los códigos de recuperación anteriores dejarán de servir.</p>
+                  <p class="cuenta-texto" x-show="modo === 'desactivar'">Escribe un código de tu app para desactivar el segundo factor.</p>
+                  <div class="field">
+                    <label for="codigo-actual" x-text="modo === 'pedir-codigo' ? 'Código de la app o de recuperación' : 'Código de 6 dígitos'"></label>
+                    <input id="codigo-actual" x-ref="codigo" class="mfa-codigo" x-model="codigo" @input="limpiarCodigo()"
+                      :inputmode="modo === 'pedir-codigo' ? 'text' : 'numeric'" autocomplete="one-time-code" :maxlength="modo === 'pedir-codigo' ? 11 : 6" spellcheck="false" />
+                  </div>
+                  <p class="form-error" x-text="error"></p>
+                  <div class="mfa-acciones">
+                    <button type="button" class="btn btn--ghost" @click="cerrar()">Cancelar</button>
+                    <button type="submit" class="btn btn--primary" :disabled="enviando" x-text="enviando ? 'Verificando…' : 'Continuar'"></button>
+                  </div>
+                </form>
+              </template>
+
+              <!-- QR de la app nueva -->
+              <template x-if="modo === 'enrolar'">
+                <form @submit.prevent="confirmar()">
+                  <ol class="mfa-pasos">
+                    <li>Instala una app autenticadora gratuita: <span x-text="apps"></span>.</li>
+                    <li>En la app, toca <strong>+</strong> y escanea este código QR.</li>
+                    <li>Escribe abajo el código de 6 dígitos que aparece.</li>
+                  </ol>
+                  <img class="mfa-qr" :src="qr" alt="Código QR para la app autenticadora" />
+                  <p class="field__hint" style="text-align:center">¿No puedes escanear? Escribe esta clave en la app:</p>
+                  <code class="mfa-clave" x-text="secreto"></code>
+                  <div class="field">
+                    <label for="codigo-nuevo">Código de 6 dígitos</label>
+                    <input id="codigo-nuevo" x-ref="codigo" class="mfa-codigo" x-model="codigo" @input="limpiarCodigo()"
+                      inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+                  </div>
+                  <p class="field__hint" x-show="mfa.activo">Hasta confirmar, tu app anterior sigue funcionando. Al confirmar se cierran tus otras sesiones abiertas.</p>
+                  <p class="form-error" x-text="error"></p>
+                  <div class="mfa-acciones">
+                    <button type="button" class="btn btn--ghost" @click="cerrar()">Cancelar</button>
+                    <button type="submit" class="btn btn--primary" :disabled="enviando" x-text="enviando ? 'Activando…' : 'Confirmar'"></button>
+                  </div>
+                </form>
+              </template>
+
+              <!-- Códigos de recuperación nuevos -->
+              <template x-if="modo === 'codigos'">
+                <div>
+                  <p class="cuenta-texto">Guarda estos códigos: si pierdes tu teléfono, cada uno te deja entrar <strong>una vez</strong>. No se vuelven a mostrar.</p>
+                  <div class="mfa-codigos"><template x-for="c in codigos" :key="c"><span x-text="c"></span></template></div>
+                  <div class="mfa-acciones">
+                    <button type="button" class="btn btn--ghost" @click="descargar()">Descargar</button>
+                    <button type="button" class="btn btn--ghost" @click="copiar()" x-text="copiado ? 'Copiados ✓' : 'Copiar'"></button>
+                  </div>
+                  <label class="check"><input type="checkbox" x-model="guardados" style="width:auto" /> Los guardé en un lugar seguro</label>
+                  <p class="form-error" x-text="error"></p>
+                  <button type="button" class="btn btn--primary" :disabled="!guardados" @click="cerrar()">Listo</button>
+                </div>
+              </template>
+            </section>
+          </div>
+        </template>
+
+        <div class="toast" x-show="toast" x-cloak x-transition x-text="toast"></div>
+      </div>
+    </main>
+
+    <div id="shell-chrome"></div>
+  </div>
+</body>
+</html>

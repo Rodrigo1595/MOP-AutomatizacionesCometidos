@@ -13,6 +13,8 @@ const http = require('http');
 const { PORT, INTERNAL_PORT } = require('./src/config');
 const auth = require('./src/services/auth.service');
 const correo = require('./src/services/correo.service');
+const mfaCripto = require('./src/services/mfa-cripto');
+const { MFA_OBLIGATORIO } = require('./src/config');
 const { iniciarBd } = require('./src/db/iniciar');
 const publico = require('./src/routes/publico');
 const interno = require('./src/routes/interno');
@@ -21,4 +23,9 @@ http.createServer(publico.manejar).listen(PORT, () => console.log(`Backend escuc
 http.createServer(interno.manejar).listen(INTERNAL_PORT);
 console[auth.configurado() ? 'log' : 'error'](`Auth: ${auth.estadoConfiguracion()}${auth.configurado() ? '' : ' -> login deshabilitado'}`);
 console[correo.configurado() ? 'log' : 'error'](`Correo: ${correo.estadoConfiguracion()}`);
+if (!mfaCripto.configurado()) {
+  console[MFA_OBLIGATORIO ? 'error' : 'warn'](`MFA: falta MFA_ENC_KEY (64 caracteres hex)${MFA_OBLIGATORIO ? ' -> login deshabilitado (MFA obligatorio)' : ' -> nadie puede activar el MFA'}`);
+} else {
+  console.log(`MFA: ${MFA_OBLIGATORIO ? 'obligatorio para todos los roles' : 'opcional (cada persona lo activa en Mi cuenta)'}`);
+}
 iniciarBd();

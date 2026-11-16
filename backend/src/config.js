@@ -24,6 +24,10 @@ module.exports = {
     'http://127.0.0.1:8080',
   ],
 
+  // MFA TOTP para todos los roles. Por defecto obligatorio (falla seguro si falta la
+  // variable); el override de desarrollo local lo deja en false (opcional por usuario).
+  MFA_OBLIGATORIO: process.env.MFA_OBLIGATORIO !== 'false',
+
   // Base de los enlaces que van en los correos (invitacion, nueva clave).
   APP_URL: (process.env.APP_URL || 'https://app.simple-cometidos-mop.cl').replace(/\/+$/, ''),
 

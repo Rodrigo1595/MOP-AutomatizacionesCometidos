@@ -4,6 +4,8 @@
 //
 // Contrato hacia el frontend: POST /api/login {usuario, clave} -> { token },
 // donde `usuario` es el correo; luego header `Authorization: Bearer <token>`.
+// Con MFA (services/mfa.service.js) el login responde { mfa, desafio }: un token
+// de 5 min que solo sirve para /api/mfa/*, y la sesion se entrega tras el codigo.
 //
 // Primer administrador: si la tabla `usuarios` esta vacia al arrancar, se crea
 // con ADMIN_EMAIL + ADMIN_PASSWORD_HASH (hash generado con
@@ -11,16 +13,20 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { normalizar } = require('./password-policy');
+const mfaCripto = require('./mfa-cripto');
+// Tokens JWT de sesion y desafios del MFA (sin bcrypt ni BD: se prueban sin dependencias).
+const {
+  configurado, emitirToken, verificarToken, emitirDesafio, verificarDesafio, emitidoAntesDe,
+} = require('./tokens');
 const usuarios = require('../models/usuario.model');
+const { MFA_OBLIGATORIO } = require('../config');
 
-const TOKEN_TTL_S = 8 * 60 * 60; // una jornada laboral
 const BCRYPT_COSTO = 10;
 const MAX_FALLOS_IP = 10;
 const VENTANA_FALLOS_MS = 15 * 60 * 1000;
 const MAX_FALLOS_CUENTA = 3;
 const BLOQUEO_CUENTA = '15 minutes';
 
-const SECRET = process.env.JWT_SECRET || '';
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 // Hash de relleno: se compara contra el aunque el correo no exista, para que
@@ -31,13 +37,9 @@ function hashClave(clave) {
   return bcrypt.hash(normalizar(clave), BCRYPT_COSTO);
 }
 
-// Sin secreto fuerte el login queda cerrado (nunca abierto).
-function configurado() {
-  return SECRET.length >= 32;
-}
 
 function estadoConfiguracion() {
-  if (SECRET.length < 32) return 'JWT_SECRET ausente o con menos de 32 caracteres';
+  if (!configurado()) return 'JWT_SECRET ausente o con menos de 32 caracteres';
   return 'usuarios en PostgreSQL';
 }
 
@@ -55,41 +57,6 @@ async function crearAdminInicial() {
   console.log(`Auth: administrador inicial creado (${email}).`);
 }
 
-// --- JWT HS256 -------------------------------------------------------------
-
-function firmar(datos) {
-  return crypto.createHmac('sha256', SECRET).update(datos).digest('base64url');
-}
-
-function emitirToken(usuario) {
-  const ahora = Math.floor(Date.now() / 1000);
-  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(JSON.stringify({
-    sub: usuario.id, email: usuario.email, rol: usuario.rol, iat: ahora, exp: ahora + TOKEN_TTL_S,
-  })).toString('base64url');
-  return { token: `${header}.${payload}.${firmar(`${header}.${payload}`)}`, expira: (ahora + TOKEN_TTL_S) * 1000 };
-}
-
-function verificarToken(token) {
-  if (!configurado() || typeof token !== 'string') return null;
-  const partes = token.split('.');
-  if (partes.length !== 3) return null;
-  const [header, payload, firma] = partes;
-
-  const esperada = Buffer.from(firmar(`${header}.${payload}`));
-  const recibida = Buffer.from(firma);
-  if (recibida.length !== esperada.length || !crypto.timingSafeEqual(recibida, esperada)) return null;
-
-  try {
-    if (JSON.parse(Buffer.from(header, 'base64url')).alg !== 'HS256') return null;
-    const datos = JSON.parse(Buffer.from(payload, 'base64url'));
-    if (!Number.isInteger(datos.sub) || !datos.exp || datos.exp * 1000 <= Date.now()) return null;
-    return datos;
-  } catch {
-    return null;
-  }
-}
-
 // Devuelve { id, email, rol } o null. Consulta la BD en cada request: desactivar
 // a un usuario, cambiarle el rol, el correo o la clave rige de inmediato, sin
 // esperar que venza el token (ver `sesiones_desde`).
@@ -99,10 +66,10 @@ async function sesionDeRequest(req) {
   if (!datos) return null;
   const u = await usuarios.activoPorId(datos.sub);
   if (!u) return null;
-  // Token emitido antes de un cambio de clave/correo o de una desactivacion: ya no sirve.
-  // `iat` va en segundos: se rechaza tambien el mismo segundo del cambio (mas vale
-  // pedir un login de nuevo que dejar viva una sesion anterior al cambio).
-  if (u.sesiones_desde && !(Number.isInteger(datos.iat) && datos.iat > Math.floor(u.sesiones_desde.getTime() / 1000))) return null;
+  // Token emitido antes de un cambio de clave/correo, una desactivacion o un
+  // restablecimiento del MFA: ya no sirve (mas vale pedir un login de nuevo que
+  // dejar viva una sesion anterior al cambio).
+  if (emitidoAntesDe(datos.iat, u.sesiones_desde)) return null;
   return { id: u.id, email: u.email, rol: u.rol, rut: u.rut };
 }
 
@@ -164,13 +131,34 @@ async function iniciarSesion(req, usuario, clave) {
     return { status: 403, body: { error: 'Tu correo no está verificado. Usa el enlace que te enviamos o pide uno nuevo al administrador.' } };
   }
 
-  fallos.delete(ip);
+  // MFA: obligatorio para todos (MFA_OBLIGATORIO) o porque la persona lo activo.
+  // Falla cerrado si falta MFA_ENC_KEY. El contador de fallos NO se reinicia aqui:
+  // si no, con la clave se podria reiniciar el bloqueo entre intentos de codigo.
+  if (MFA_OBLIGATORIO || u.mfa_activo) {
+    if (!mfaCripto.configurado()) return { status: 503, body: { error: 'El segundo factor (MFA) no está configurado en el servidor.' } };
+    return { status: 200, body: { mfa: u.mfa_activo ? 'codigo' : 'enrolar', desafio: emitirDesafio(u) } };
+  }
+  return { status: 200, body: await sesionPara(req, u) };
+}
+
+// Cuerpo de una sesion nueva (login completo): limpia los fallos de la cuenta y de
+// la IP. `u` = { id, email, nombre, rol }.
+async function sesionPara(req, u) {
+  fallos.delete(ipDe(req));
   await usuarios.registrarAcceso(u.id);
-  return { status: 200, body: { usuario: u.email, nombre: u.nombre, rol: u.rol, ...emitirToken(u) } };
+  return { usuario: u.email, nombre: u.nombre, rol: u.rol, ...emitirToken(u) };
+}
+
+// Codigo del MFA equivocado: cuenta para el bloqueo de la cuenta y de la IP, igual que una clave mala.
+async function registrarFalloCodigo(req, usuarioId) {
+  registrarFalloIp(ipDe(req));
+  await usuarios.registrarFallo(usuarioId, MAX_FALLOS_CUENTA, BLOQUEO_CUENTA);
 }
 
 module.exports = {
   configurado, estadoConfiguracion, crearAdminInicial, hashClave, iniciarSesion, sesionDeRequest, tieneRol,
+  // MFA (mfa.service): desafio entre la clave y el codigo, y la sesion final.
+  verificarDesafio, emitidoAntesDe, sesionPara, registrarFalloCodigo,
   // Limite por IP, compartido con las rutas publicas de enlaces (enlaces.service).
   ipDe, ipBloqueada, registrarFalloIp, RESPUESTA_BLOQUEO,
 };
