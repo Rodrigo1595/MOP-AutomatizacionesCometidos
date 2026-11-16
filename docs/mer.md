@@ -93,7 +93,7 @@ erDiagram
     estados_proceso {
         bigint id PK
         int cometido_id FK
-        estado_cometido etapa "texto hasta crear el enum"
+        estado_cometido etapa
         text detalle
         timestamptz creado_en
     }
@@ -148,14 +148,14 @@ erDiagram
 ## Estado en la base de datos
 
 - **Ya creadas** (PR #35): `roles`, `usuarios`, `ejecuciones`, `estados_proceso`, `log_operaciones`, `alertas` y `reportes_diarios`.
-- **`cometidos`**: la BD todavía tiene la versión anterior. Tiene `origen`, `rut`, `solicitante`, `monto`, `fecha` y `estado` como texto, y le faltan `numero_fila`, `destino`, `fecha_inicio`, `fecha_termino`, `dias_cometido`, `considerando`, `porcentaje_cometido`, `imputacion_td5`, `saldo_td5_clp`, `firmado_en`, `creado_en` y `actualizado_en`. Se ajusta en el punto 2 del TODO, con una propuesta antes de migrar y renombres con `RENAME COLUMN`.
-- **Números de cada sistema en `cometidos`**: hoy se llaman `numero_cometido` (RRHH), `numero_proceso` (SSD) y `numero_expediente` (Firmador). Se renombran con `RENAME COLUMN` a `numero_cometido_rrhh`, `numero_proceso_ssd` y `numero_expediente_firmador`. El cambio alcanza a `backend/src/models/cometido.model.js` (chatbot y detalle de la ejecución) y a la tabla de resultados de `frontend/features/xls-upload/index.html`; las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian. Antes del `UNIQUE` en `numero_proceso_ssd`, revisar que no haya valores repetidos en los cometidos existentes.
-- **Enum `estado_cometido`**: no existe todavía. `cometidos.estado` y `estados_proceso.etapa` son texto. Valores en uso: `en_proceso`, `en_revision`, `en_firma`, `firmado`, `rechazado` y `excepcion`.
+- **`persona` y `cometidos` según el MER** (migración `20261116120000_persona_y_cometidos_mer`, punto 2 del TODO): `persona` creada y poblada; `cometidos` con los renombres (`numero_cometido_rrhh`, `numero_proceso_ssd` UK, `numero_expediente_firmador`, `monto_clp`, `creado_en`) y las columnas nuevas; enum `estado_cometido` en `cometidos.estado` y `estados_proceso.etapa`. Las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian.
+- **Columnas antiguas sin uso**, que elimina la migración B: `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut` y `cometidos.solicitante`.
+- **Sin llenar todavía** (el RPA no entrega el dato): `saldo_td5_clp`, `firmado_en`, `min_rrhh`, `min_ssd` y `min_firma`. `min_total` es la duración de la ejecución dividida por sus filas.
 - **`hash_sha256` y `tamano_bytes`**: falta decidir cómo se calculan. El backend recibe el JSON que arma el navegador, no el `.xlsx`.
 
-## Tabla `persona` (decidida, sin migrar)
+## Tabla `persona`
 
-Decidida el 2026-11-03; las reglas de abajo, el 2026-11-15. Todavía no está en la BD. Se hace junto con el ajuste de `cometidos` (punto 2 del TODO).
+Decidida el 2026-11-03; las reglas de abajo, el 2026-11-15. Creada en la migración A (2026-11-16, punto 2 del TODO).
 
 Una persona puede ser funcionario, usuario del sistema o ambas cosas. Hoy su nombre y su RUT se repiten en `usuarios` (`rut`, `nombre`) y en cada cometido (`rut`, `solicitante`). Con `persona`:
 - `usuarios.persona_id` FK UK (una persona tiene como máximo un usuario). `email`, la clave, el rol y la unidad se quedan en `usuarios`.
@@ -173,7 +173,7 @@ Reglas:
 7. **API y frontend**: `GET /api/usuarios` sigue entregando `nombre` y `rut` (con un JOIN a `persona`), así el mantenedor no cambia. Igual para el chatbot y el dashboard.
 
 Migración en dos pasos:
-- **A**: borrar el historial de ejemplo, crear `persona`, poblarla desde `usuarios` (salvo el superusuario) y desde los cometidos de n8n agrupando por RUT, agregar y llenar `persona_id`, y marcar los `NOT NULL`. Las columnas antiguas siguen.
+- **A** (`20261116120000_persona_y_cometidos_mer`): borrar el historial de ejemplo y los cometidos procesados contra legacy-mocks (anteriores al 2026-11-14 14:01 -03), crear `persona`, poblarla desde los cometidos de n8n agrupando por RUT (nombre de RRHH, el más reciente) y desde `usuarios` (salvo el superusuario), agregar y llenar `persona_id`, y marcar los `NOT NULL`. Las columnas antiguas siguen. Empieza con verificaciones: si hay un usuario sin RUT (aparte del superusuario), un cometido sin RUT o sin ningún nombre para su RUT, N° de Proceso SSD repetidos o estados fuera del enum, se detiene sin cambiar nada.
 - **B** (otro PR, después de verificar en producción que ningún usuario ni cometido quedó sin persona): eliminar `usuarios.rut`, `usuarios.nombre`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.origen`.
 
 Hacer un backup antes de A: borrar el historial de ejemplo no se puede deshacer.

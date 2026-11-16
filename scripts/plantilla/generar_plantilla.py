@@ -43,6 +43,9 @@ EJEMPLO_CONSIDERANDO = (
 # clave -> (ancho, descripcion, ejemplo, reglas). El orden de las columnas lo da el catalogo.
 DEFINICIONES = {
     "rut": (13, "RUT del funcionario.", "11111111-1", "Sin puntos y con guion. Se valida el digito verificador."),
+    "nombre": (30, "Nombre completo del funcionario.", "JUAN PEREZ SOTO",
+               "Maximo 150 caracteres. Si el RUT ya esta registrado se usa el nombre guardado; "
+               "al procesar el cometido se reemplaza por el nombre oficial de RRHH."),
     "fechaInicio": (13, "Primer dia del cometido.", "06-11-2026", "Fecha valida, formato dd-mm-aaaa."),
     "fechaTermino": (13, "Ultimo dia del cometido.", "07-11-2026", "Fecha valida, no puede ser anterior a Fecha Inicio."),
     "dias": (10, "Cantidad de dias con actividad.", "2", "Debe ser igual a la cantidad de dias listados en Considerando (segmento 2)."),
@@ -147,7 +150,7 @@ def hoja_cometidos(wb, cat, rangos):
     validacion(ws, col("dias"), "Dias cometido",
                "Cantidad de dias listados en Considerando (segmento 2).",
                type="whole", operator="between", formula1="1", formula2=str(cat["limites"]["diasMaximo"]))
-    for clave in ("destino", "considerando", "motivo"):
+    for clave in ("nombre", "destino", "considerando", "motivo"):
         maximo = cat["limites"][clave]
         validacion(ws, col(clave), DEFINICIONES[clave][1][:32], f"Maximo {maximo} caracteres.",
                    type="textLength", operator="lessThanOrEqual", formula1=str(maximo))

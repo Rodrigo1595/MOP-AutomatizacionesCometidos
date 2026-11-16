@@ -7,11 +7,9 @@ async function obtener(req, res, { url }) {
   // Se entregan las filas del periodo (el frontend calcula los indicadores): son
   // pocas centenas y asi el calculo del dashboard queda en un solo lugar.
   // Doble ventana: periodo actual + anterior (para las variaciones).
-  const rows = await cometidos.ultimosDias(days * 2);
   json(res, 200, {
     generado: new Date().toISOString(),
-    reales: rows.filter((r) => r.origen === 'n8n').length,
-    cometidos: rows,
+    cometidos: await cometidos.ultimosDias(days * 2),
   });
 }
 

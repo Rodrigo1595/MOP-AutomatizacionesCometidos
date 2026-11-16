@@ -25,7 +25,7 @@
             <h1 class="page-head__title">Dashboard de KPIs</h1>
             <p class="page-head__subtitle">
               Indicadores clave de los cometidos procesados.
-              <span x-show="source === 'api'" x-cloak>Historial de ejemplo más <strong x-text="reales"></strong> cometido(s) procesado(s) por la automatización.</span>
+              <span x-show="source === 'api'" x-cloak><strong x-text="all.length"></strong> cometido(s) procesado(s) por la automatización en los últimos 6 meses.</span>
               <span x-show="source === 'error'" x-cloak>Sin conexión con el backend: no se pueden mostrar los indicadores. Se reintenta cada 10 segundos.</span>
               <span x-show="updatedAt" x-cloak>Actualizado <span x-text="updatedAt"></span>.</span>
             </p>

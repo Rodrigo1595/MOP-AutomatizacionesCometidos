@@ -6,8 +6,8 @@ const path = require('node:path');
 
 const FILAS = {
   '11111111-1': [{
-    numero_cometido: '9001', numero_expediente: null, numero_proceso: '77', solicitante: 'PERSONA FICTICIA',
-    estado: 'excepcion', fecha: new Date('2026-11-14T15:00:00Z'), monto: 54000, excepcion: 'Selector no encontrado en SSD',
+    numero_cometido_rrhh: '9001', numero_expediente_firmador: null, numero_proceso_ssd: '77', nombre: 'PERSONA FICTICIA',
+    estado: 'excepcion', creado_en: new Date('2026-11-14T15:00:00Z'), monto_clp: 54000, excepcion: 'Selector no encontrado en SSD',
   }],
 };
 const pedidos = [];
@@ -39,7 +39,8 @@ test('Consulta ve sus cometidos sin el texto de la excepcion', async () => {
   assert.equal(res.body.rut, '11111111-1');
   assert.equal(res.body.cometidos.length, 1);
   assert.equal(res.body.cometidos[0].estado, 'excepcion');
-  assert.equal(res.body.cometidos[0].fecha, '2026-11-14T15:00:00.000Z');
+  assert.equal(res.body.cometidos[0].creado_en, '2026-11-14T15:00:00.000Z');
+  assert.equal(res.body.cometidos[0].nombre, 'PERSONA FICTICIA');
   assert.ok(!('excepcion' in res.body.cometidos[0]));
 });
 

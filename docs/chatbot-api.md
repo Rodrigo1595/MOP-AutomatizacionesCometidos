@@ -51,9 +51,9 @@ El chatbot llama a `GET {BACKEND_URL}/api/cometidos/:id`, con `BACKEND_URL=http:
 ```
 
 - `404` si el cometido no existe.
-- `estado` es un texto libre por ahora (`en_revision`, `aprobado`, `rechazado`). Si EP-04 define un catálogo de estados, avisar para ajustar el prompt de redacción.
+- `estado` es uno de los valores del enum `estado_cometido` (ver [mer.md](mer.md)): `en_proceso`, `en_revision`, `en_firma`, `firmado`, `rechazado` o `excepcion`.
 
-**Cómo lo resuelve el backend hoy:** busca primero en PostgreSQL por `numero_cometido` (los cometidos que procesó la automatización de n8n y el historial de ejemplo) y responde `404` si no está. Si la base de datos falla responde `500`, y el chatbot no inventa un estado. Un cometido real recién procesado queda con `estado: "en_firma"` (flujo de firma creado en Firmador).
+**Cómo lo resuelve el backend hoy:** busca en PostgreSQL por `numero_cometido_rrhh` (el N° de Cometido de RRHH de los cometidos que procesó la automatización) y responde `404` si no está. `solicitante` es el nombre de la persona y `fecha_actualizacion`, el último cambio del cometido. Si la base de datos falla responde `500`, y el chatbot no inventa un estado. Un cometido real recién procesado queda con `estado: "en_firma"` (flujo de firma creado en Firmador).
 
 ## Probar localmente
 
@@ -75,4 +75,4 @@ curl -s -X POST http://localhost:3001/chat -H 'Content-Type: application/json' \
 
 - Autorización: quién puede consultar qué cometido (depende del módulo de auth de EP-04).
 - Historial de conversación: hoy cada mensaje es independiente.
-- Consultas de KPIs con cifras reales: hoy solo deriva al Dashboard, que mezcla el historial de ejemplo con los cometidos reales de la automatización.
+- Consultas de KPIs con cifras reales: hoy solo deriva al Dashboard, que muestra los cometidos procesados por la automatización.

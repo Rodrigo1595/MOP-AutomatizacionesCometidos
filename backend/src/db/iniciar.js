@@ -1,9 +1,8 @@
-// Prepara la BD al arrancar: migraciones (prisma migrate deploy), historial de
-// ejemplo y administrador inicial. Reintenta hasta que PostgreSQL responda.
+// Prepara la BD al arrancar: migraciones (prisma migrate deploy) y administrador
+// inicial. Reintenta hasta que PostgreSQL responda.
 const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
-const { sembrarEjemplo } = require('./seed');
 const auth = require('../services/auth.service');
 
 const RAIZ = path.join(__dirname, '..', '..');
@@ -37,7 +36,6 @@ async function iniciarBd() {
   for (let intento = 1; ; intento++) {
     try {
       await migrar();
-      await sembrarEjemplo();
       await auth.crearAdminInicial();
       console.log('BD lista.');
       return;

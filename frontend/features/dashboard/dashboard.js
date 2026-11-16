@@ -1,7 +1,7 @@
 /**
  * Dashboard de KPIs (EP-07).
- * Lee los cometidos de GET /api/kpis (historial de ejemplo + ejecuciones reales
- * de n8n, distinguidos por `origen`) y calcula los indicadores sobre el período
+ * Lee los cometidos de GET /api/kpis (los procesados por la automatizacion)
+ * y calcula los indicadores sobre el período
  * elegido. Si el backend no responde, lo avisa en pantalla y no inventa datos
  * (si ya habia cargado antes, mantiene esos datos hasta el proximo intento).
  */
@@ -27,7 +27,6 @@ function dashboardPage() {
     estados: ESTADOS,
     all: [],
     source: "cargando", // "api" | "error"
-    reales: 0,
     updatedAt: "",
     refreshTimer: null,
     rangeDays: 90,
@@ -49,20 +48,18 @@ function dashboardPage() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         this.all = data.cometidos.map((c) => ({
-          id: c.numero_cometido || c.id,
-          fecha: new Date(c.fecha),
-          solicitante: c.solicitante || "-",
+          id: c.numero_cometido_rrhh || c.id,
+          fecha: new Date(c.creado_en),
+          solicitante: c.nombre || "-",
           unidad: c.unidad || "-",
           estado: c.estado,
-          monto: c.monto || 0,
+          monto: c.monto_clp || 0,
           minRrhh: c.min_rrhh,
           minSsd: c.min_ssd,
           minFirma: c.min_firma,
           minTotal: c.min_total,
           excepcion: c.excepcion,
-          origen: c.origen,
         }));
-        this.reales = data.reales;
         this.source = "api";
       } catch {
         if (this.source !== "api") this.source = "error";

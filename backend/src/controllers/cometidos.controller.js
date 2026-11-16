@@ -36,8 +36,8 @@ async function validar(req, res) {
 }
 
 // POST /api/subir-cometidos?nombre=archivo.xlsx   Body: { encabezados, filas }
-// Valida, crea la ejecucion y manda a n8n { ejecucion, filas } ya normalizado.
-async function subir(req, res, { url }) {
+// Valida, crea la ejecucion con sus cometidos y manda a n8n { ejecucion, filas } ya normalizado.
+async function subir(req, res, { url, sesion }) {
   const data = await leerCarga(req, res);
   if (!data) return;
   const r = validarCarga(data);
@@ -47,7 +47,7 @@ async function subir(req, res, { url }) {
     .replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 200);
   let creada;
   try {
-    creada = await ejecuciones.crearSiLibre(nombre, CARGA_COLGADA);
+    creada = await ejecuciones.crearSiLibre(nombre, CARGA_COLGADA, { usuarioId: sesion.id, filas: r.filas });
   } catch (err) {
     console.error('No se pudo crear la ejecucion:', err.message);
     return json(res, 503, { error: 'Base de datos no disponible.' });

@@ -8,10 +8,10 @@ async function estadoParaChatbot(id) {
   const c = await cometidos.porNumero(id);
   if (!c) return null;
   return {
-    id: c.numero_cometido,
+    id: c.numero_cometido_rrhh,
     estado: c.estado,
-    fecha_actualizacion: c.fecha.toISOString().slice(0, 10),
-    solicitante: c.solicitante,
+    fecha_actualizacion: c.actualizado_en.toISOString().slice(0, 10),
+    solicitante: c.persona.nombre,
   };
 }
 
@@ -21,13 +21,13 @@ async function estadoParaChatbot(id) {
 async function deRut(rut, { conDetalle }) {
   const filas = await cometidos.porRut(rut);
   return filas.map((c) => ({
-    numero_cometido: c.numero_cometido,
-    numero_expediente: c.numero_expediente,
-    numero_proceso: c.numero_proceso,
-    solicitante: c.solicitante,
+    numero_cometido_rrhh: c.numero_cometido_rrhh,
+    numero_expediente_firmador: c.numero_expediente_firmador,
+    numero_proceso_ssd: c.numero_proceso_ssd,
+    nombre: c.nombre,
     estado: c.estado,
-    fecha: c.fecha.toISOString(),
-    monto: c.monto,
+    creado_en: c.creado_en.toISOString(),
+    monto_clp: c.monto_clp,
     ...(conDetalle ? { excepcion: c.excepcion } : {}),
   }));
 }

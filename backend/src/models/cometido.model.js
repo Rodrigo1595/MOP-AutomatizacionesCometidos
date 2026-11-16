@@ -1,66 +1,139 @@
-// Modelo de cometidos (los de ejemplo y los que procesa la automatizacion).
+// Modelo de cometidos: uno por fila de la planilla. Se crea al subir la carga
+// (estado en_proceso) y el resultado del RPA lo completa.
+// El RUT y el nombre del funcionario viven en `persona`.
 const prisma = require('../db/prisma');
 
-const PARA_CHATBOT = { numero_cometido: true, estado: true, fecha: true, solicitante: true };
+// La planilla todavia no trae la unidad del funcionario: todas las cargas son de esta.
+const UNIDAD = 'Vialidad Valparaíso';
+const SIN_RESULTADO = 'La automatización no informó el resultado de esta fila.';
 
-// Ultimo registro con ese numero, priorizando los reales (origen 'n8n') sobre los de ejemplo.
+// "dd-mm-aaaa" (fechas de la carga ya validadas) -> Date para una columna DATE.
+function aFecha(s) {
+  const [d, m, a] = s.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d));
+}
+
+// Montos BIGINT: Prisma los entrega como BigInt, que JSON.stringify no acepta.
+const aNumero = (v) => (v === null ? null : Number(v));
+
+// Ultimo cometido con ese N° de RRHH, para el chatbot.
 async function porNumero(numero) {
-  const masReciente = (where) => prisma.cometido.findFirst({ where, select: PARA_CHATBOT, orderBy: { fecha: 'desc' } });
-  return (await masReciente({ numero_cometido: numero, origen: 'n8n' }))
-    || (await masReciente({ numero_cometido: numero })) || undefined;
+  const c = await prisma.cometido.findFirst({
+    where: { numero_cometido_rrhh: numero },
+    select: { numero_cometido_rrhh: true, estado: true, actualizado_en: true, persona: { select: { nombre: true } } },
+    orderBy: { creado_en: 'desc' },
+  });
+  return c || undefined;
 }
 
 // Filas de los ultimos `dias` (hasta 2000), para el dashboard.
 async function ultimosDias(dias) {
-  return prisma.cometido.findMany({
-    where: { fecha: { gte: new Date(Date.now() - dias * 86400000) } },
+  const filas = await prisma.cometido.findMany({
+    where: { creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
     select: {
-      id: true, origen: true, fecha: true, solicitante: true, unidad: true, numero_cometido: true, estado: true,
-      monto: true, min_rrhh: true, min_ssd: true, min_firma: true, min_total: true, excepcion: true,
+      id: true, creado_en: true, unidad: true, numero_cometido_rrhh: true, estado: true, monto_clp: true,
+      min_rrhh: true, min_ssd: true, min_firma: true, min_total: true, excepcion: true,
+      persona: { select: { nombre: true } },
     },
-    orderBy: { fecha: 'desc' },
+    orderBy: { creado_en: 'desc' },
     take: 2000,
   });
+  return filas.map(({ persona, monto_clp, ...c }) => ({ ...c, nombre: persona.nombre, monto_clp: aNumero(monto_clp) }));
 }
 
 async function deEjecucion(ejecucionId) {
-  return prisma.cometido.findMany({
+  const filas = await prisma.cometido.findMany({
     where: { ejecucion_id: ejecucionId },
     select: {
-      rut: true, solicitante: true, numero_proceso: true, numero_cometido: true, numero_expediente: true,
-      estado: true, excepcion: true,
+      numero_fila: true, numero_proceso_ssd: true, numero_cometido_rrhh: true, numero_expediente_firmador: true,
+      estado: true, excepcion: true, persona: { select: { rut: true, nombre: true } },
     },
-    orderBy: { id: 'asc' },
+    orderBy: { numero_fila: 'asc' },
   });
+  return filas.map(({ persona, ...c }) => ({ ...c, rut: persona.rut, nombre: persona.nombre }));
 }
 
-// Cometidos reales de una persona (RUT normalizado "12345678-K"), el mas nuevo
-// primero. Los de ejemplo no tienen RUT, asi que solo salen los de la automatizacion.
+// Cometidos de una persona (RUT normalizado "12345678-K"), el mas nuevo primero.
 async function porRut(rut) {
-  return prisma.cometido.findMany({
-    where: { rut, origen: 'n8n' },
+  const filas = await prisma.cometido.findMany({
+    where: { persona: { rut } },
     select: {
-      numero_cometido: true, numero_expediente: true, numero_proceso: true, solicitante: true,
-      estado: true, fecha: true, monto: true, excepcion: true,
+      numero_cometido_rrhh: true, numero_expediente_firmador: true, numero_proceso_ssd: true,
+      estado: true, creado_en: true, monto_clp: true, excepcion: true, persona: { select: { nombre: true } },
     },
-    orderBy: { fecha: 'desc' },
+    orderBy: { creado_en: 'desc' },
     take: 200,
   });
+  return filas.map(({ persona, monto_clp, ...c }) => ({ ...c, nombre: persona.nombre, monto_clp: aNumero(monto_clp) }));
 }
 
-// El resultado viene del script del RPA: un valor no vacio se guarda como texto.
-const texto = (v) => (v ? String(v) : null);
+// Crea los cometidos de una carga recien validada (filas de validar-cometidos.js).
+// Si el RUT ya tiene persona se usa esa (con su nombre guardado); si no, se crea
+// con el nombre de la planilla. Recibe el cliente de la transaccion (`tx`).
+async function crearDeCarga(tx, ejecucionId, filas) {
+  for (const f of filas) {
+    const persona = await tx.persona.upsert({
+      where: { rut: f.rut }, create: { rut: f.rut, nombre: f.nombre }, update: {}, select: { id: true },
+    });
+    await tx.cometido.create({
+      data: {
+        ejecucion_id: ejecucionId, numero_fila: f.fila, persona_id: persona.id, unidad: UNIDAD,
+        destino: f.destino, fecha_inicio: aFecha(f.fechaInicio), fecha_termino: aFecha(f.fechaTermino),
+        dias_cometido: f.dias, considerando: f.considerando, monto_clp: f.monto, porcentaje_cometido: f.porcentaje,
+        imputacion_td5: String(f.td5.numero), estado: 'en_proceso',
+        estados_proceso: { create: { etapa: 'en_proceso' } },
+      },
+    });
+  }
+}
 
-// Guarda una fila del resultado del RPA. Recibe el cliente de la transaccion (`tx`).
-async function insertarDeEjecucion(tx, ejecucionId, f, minPorFila) {
-  await tx.cometido.create({
-    data: {
-      ejecucion_id: ejecucionId, origen: 'n8n', fecha: new Date(), rut: texto(f.rut), solicitante: texto(f.nombre),
-      unidad: 'Vialidad Valparaíso', numero_proceso: texto(f.numeroProceso), numero_cometido: texto(f.numeroCometido),
-      numero_expediente: texto(f.numeroExpediente), estado: f.ok ? 'en_firma' : 'excepcion', min_total: minPorFila,
-      excepcion: f.ok ? null : (f.error || 'Error no especificado').slice(0, 300),
-    },
+// Pasa a excepcion los cometidos de una carga que no llego a procesarse.
+async function excepcionEnCarga(tx, ejecucionId, mensaje) {
+  const pendientes = await tx.cometido.findMany({ where: { ejecucion_id: ejecucionId, estado: 'en_proceso' }, select: { id: true } });
+  for (const { id } of pendientes) await cambiarEstado(tx, id, { estado: 'excepcion', excepcion: mensaje.slice(0, 300) });
+}
+
+async function cambiarEstado(tx, id, data) {
+  await tx.cometido.update({
+    where: { id },
+    data: { ...data, actualizado_en: new Date(), estados_proceso: { create: { etapa: data.estado, detalle: data.excepcion } } },
   });
 }
 
-module.exports = { porNumero, ultimosDias, deEjecucion, porRut, insertarDeEjecucion };
+// Aplica el resultado del RPA (una fila por cometido, en el orden de la planilla).
+// El nombre que trae el RPA es el oficial de RRHH: si cambio, se actualiza la
+// persona y queda en log_operaciones. Recibe el cliente de la transaccion (`tx`).
+async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal) {
+  const cometidos = await tx.cometido.findMany({
+    where: { ejecucion_id: ejecucionId },
+    select: { id: true, persona: { select: { id: true, rut: true, nombre: true } } },
+    orderBy: { numero_fila: 'asc' },
+  });
+  for (const [i, c] of cometidos.entries()) {
+    const r = filas[i];
+    // El resultado debe ser del mismo RUT; si no, no se le asignan numeros de otra fila.
+    if (!r || r.rut !== c.persona.rut) {
+      await cambiarEstado(tx, c.id, { estado: 'excepcion', excepcion: (errorGlobal || SIN_RESULTADO).slice(0, 300), min_total: minPorFila });
+      continue;
+    }
+    const texto = (v) => (v ? String(v) : null);
+    await cambiarEstado(tx, c.id, {
+      estado: r.ok ? 'en_firma' : 'excepcion',
+      excepcion: r.ok ? null : (r.error || 'Error no especificado').slice(0, 300),
+      numero_proceso_ssd: texto(r.numeroProceso), numero_cometido_rrhh: texto(r.numeroCometido),
+      numero_expediente_firmador: texto(r.numeroExpediente), min_total: minPorFila,
+    });
+    const nombreRrhh = r.ok && r.nombre ? String(r.nombre).trim().slice(0, 150) : '';
+    if (nombreRrhh && nombreRrhh !== c.persona.nombre) {
+      await tx.persona.update({ where: { id: c.persona.id }, data: { nombre: nombreRrhh, actualizado_en: new Date() } });
+      await tx.logOperacion.create({
+        data: {
+          cometido_id: c.id, sistema: 'RRHH', resultado: 'EXITOSO', intento: 1,
+          detalle: `Nombre actualizado con el oficial de RRHH (antes: ${c.persona.nombre}).`,
+        },
+      });
+    }
+  }
+}
+
+module.exports = { porNumero, ultimosDias, deEjecucion, porRut, crearDeCarga, excepcionEnCarga, aplicarResultado };

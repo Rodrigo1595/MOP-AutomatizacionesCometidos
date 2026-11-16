@@ -120,15 +120,17 @@
             <a class="btn btn--ghost" href="../dashboard/index.html">Ver dashboard</a>
           </div>
           <table class="run__table" x-show="run && run.filas.length">
-            <thead><tr><th>Funcionario</th><th>N° proceso</th><th>N° cometido</th><th>N° expediente</th><th>Resultado</th></tr></thead>
+            <thead><tr><th>Fila</th><th>Funcionario</th><th>N° proceso SSD</th><th>N° cometido RRHH</th><th>N° expediente Firmador</th><th>Resultado</th></tr></thead>
             <tbody>
-              <template x-for="f in (run ? run.filas : [])" :key="f.numero_cometido || f.rut">
+              <template x-for="f in (run ? run.filas : [])" :key="f.numero_fila">
                 <tr>
-                  <td x-text="f.solicitante || f.rut"></td>
-                  <td x-text="f.numero_proceso || '-'"></td>
-                  <td x-text="f.numero_cometido || '-'"></td>
-                  <td x-text="f.numero_expediente || '-'"></td>
-                  <td :class="f.estado === 'excepcion' ? 'run__bad' : 'run__good'" x-text="f.estado === 'excepcion' ? (f.excepcion || 'Con excepción') : 'En flujo de firma'"></td>
+                  <td x-text="f.numero_fila"></td>
+                  <td x-text="f.nombre || f.rut"></td>
+                  <td x-text="f.numero_proceso_ssd || '-'"></td>
+                  <td x-text="f.numero_cometido_rrhh || '-'"></td>
+                  <td x-text="f.numero_expediente_firmador || '-'"></td>
+                  <td :class="f.estado === 'excepcion' ? 'run__bad' : (f.estado === 'en_proceso' ? '' : 'run__good')"
+                      x-text="f.estado === 'excepcion' ? (f.excepcion || 'Con excepción') : (f.estado === 'en_proceso' ? 'En proceso' : 'En flujo de firma')"></td>
                 </tr>
               </template>
             </tbody>

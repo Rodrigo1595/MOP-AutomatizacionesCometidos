@@ -1,11 +1,19 @@
-// Modelo de usuarios: todo el acceso a la tabla `usuarios` (con su rol).
+// Modelo de usuarios: todo el acceso a la tabla `usuarios` (con su rol y su persona).
 // Sin borrado fisico: se desactivan, porque otras tablas los van a referenciar.
+// El RUT y el nombre viven en `persona`; la API los sigue entregando en el usuario.
 const prisma = require('../db/prisma');
+
+const CON_RELACIONES = { rol: true, persona: true };
+// El superusuario que se crea desde el .env no tiene persona (ni RUT ni nombre).
+const NOMBRE_SUPERUSUARIO = 'Administrador';
+
+const rutDe = (u) => (u.persona ? u.persona.rut : null);
+const nombreDe = (u) => (u.persona ? u.persona.nombre : NOMBRE_SUPERUSUARIO);
 
 // Forma publica de un usuario (sin el hash), en el orden que entrega la API.
 function publico(u) {
   return {
-    id: u.id, rut: u.rut, nombre: u.nombre, email: u.email, rol: u.rol.nombre, unidad: u.unidad,
+    id: u.id, rut: rutDe(u), nombre: nombreDe(u), email: u.email, rol: u.rol.nombre, unidad: u.unidad,
     activo: u.activo, bloqueado: estaBloqueado(u), ultimo_acceso: u.ultimo_acceso, creado_en: u.creado_en,
   };
 }
@@ -18,24 +26,24 @@ async function contar() {
 
 async function crearAdministrador(email, hash) {
   await prisma.usuario.create({
-    data: { nombre: 'Administrador', email, password_hash: hash, rol: { connect: { nombre: 'Administrador' } } },
+    data: { email, password_hash: hash, rol: { connect: { nombre: 'Administrador' } } },
   });
 }
 
 // Datos para el login (incluye el hash): solo lo usa el servicio de autenticacion.
 async function paraLogin(email) {
-  const u = await prisma.usuario.findUnique({ where: { email }, include: { rol: true } });
+  const u = await prisma.usuario.findUnique({ where: { email }, include: CON_RELACIONES });
   if (!u) return undefined;
   return {
-    id: u.id, nombre: u.nombre, email: u.email, password_hash: u.password_hash, activo: u.activo,
+    id: u.id, nombre: nombreDe(u), email: u.email, password_hash: u.password_hash, activo: u.activo,
     bloqueado: estaBloqueado(u), rol: u.rol.nombre,
   };
 }
 
 // Usuario activo de una sesion, con su rol actual y su RUT (para "Mis cometidos").
 async function activoPorId(id) {
-  const u = await prisma.usuario.findFirst({ where: { id, activo: true }, include: { rol: true } });
-  return u ? { id: u.id, email: u.email, rol: u.rol.nombre, rut: u.rut } : null;
+  const u = await prisma.usuario.findFirst({ where: { id, activo: true }, include: CON_RELACIONES });
+  return u ? { id: u.id, email: u.email, rol: u.rol.nombre, rut: rutDe(u) } : null;
 }
 
 // Al llegar al maximo se bloquea la cuenta y el contador parte de cero. Va en
@@ -56,23 +64,51 @@ async function registrarAcceso(id) {
 }
 
 async function obtener(id) {
-  const u = await prisma.usuario.findUnique({ where: { id }, include: { rol: true } });
+  const u = await prisma.usuario.findUnique({ where: { id }, include: CON_RELACIONES });
   return u ? publico(u) : undefined;
 }
 
 async function listar() {
-  const lista = await prisma.usuario.findMany({ include: { rol: true }, orderBy: { nombre: 'asc' } });
-  return lista.map(publico);
+  const lista = await prisma.usuario.findMany({ include: CON_RELACIONES });
+  return lista.map(publico).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
-// `campos` ya viene validado por el servicio (sus claves son columnas conocidas).
-async function crear(campos) {
-  const u = await prisma.usuario.create({ data: campos, select: { id: true } });
-  return u.id;
+// La persona con ese RUT (la crea si no existe), con el nombre del mantenedor.
+// Si ya era funcionario, RRHH vuelve a poner su nombre oficial en el proximo cometido.
+async function personaConNombre(tx, rut, nombre) {
+  const p = await tx.persona.upsert({
+    where: { rut },
+    create: { rut, nombre },
+    update: { nombre, actualizado_en: new Date() },
+    select: { id: true },
+  });
+  return p.id;
 }
 
-async function actualizar(id, campos) {
-  await prisma.usuario.update({ where: { id }, data: { ...campos, actualizado_en: new Date() } });
+// `campos` ya viene validado por el servicio: `rut` y `nombre` van a `persona`
+// y el resto son columnas de `usuarios`.
+async function crear({ rut, nombre, ...campos }) {
+  return prisma.$transaction(async (tx) => {
+    const persona_id = await personaConNombre(tx, rut, nombre);
+    const u = await tx.usuario.create({ data: { ...campos, persona_id }, select: { id: true } });
+    return u.id;
+  });
+}
+
+// Con un RUT distinto, el usuario pasa a la persona de ese RUT. Solo con nombre,
+// se renombra su persona (el servicio exige RUT si el usuario no tiene persona).
+async function actualizar(id, { rut, nombre, ...campos }) {
+  await prisma.$transaction(async (tx) => {
+    if (rut !== undefined || nombre !== undefined) {
+      const actual = await tx.usuario.findUnique({ where: { id }, include: { persona: true } });
+      if (rut !== undefined && rut !== rutDe(actual)) {
+        campos.persona_id = await personaConNombre(tx, rut, nombre ?? actual.persona.nombre);
+      } else if (nombre !== undefined) {
+        await tx.persona.update({ where: { id: actual.persona_id }, data: { nombre, actualizado_en: new Date() } });
+      }
+    }
+    await tx.usuario.update({ where: { id }, data: { ...campos, actualizado_en: new Date() } });
+  });
 }
 
 module.exports = {
