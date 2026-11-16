@@ -1,6 +1,6 @@
 # Flujo de punta a punta: subida → n8n → sistemas del MOP → KPIs
 
-Corre contra los sistemas reales del MOP a través de la VPN: RRHH (`personal.mop.gob.cl`), SSD (`ssdsec.mop.gov.cl`)
+Corre contra los sistemas reales del MOP a través de la VPN: RRHH (`personal.mop.gob.cl`), SSD (`ssd.mop.gob.cl`, perfil Oficina de Partes)
 y Firmador (`firmador.mop.gob.cl`). Hasta el 2026-11-14 corría sobre páginas que los emulaban (`legacy-mocks`), que se
 eliminaron al pasar a los sistemas reales.
 
@@ -31,7 +31,8 @@ sequenceDiagram
 1. **RRHH**: busca al funcionario por RUT (sin dígito verificador) en *Viáticos → Crear Cometido Individual*, llena
    fechas, objetivo, considerando, lugar, movilización, región, Atribución, TD5 e Imputación Presupuestaria, y compara
    el monto que calcula RRHH con el de la planilla. Deja la pestaña abierta sin el N° de Proceso SSD.
-2. **SSD**: *Salidas → Enviar Nuevos Documentos*, "A Trámite", firmado por la Unidad de RRHH y Administración, destinatario
+2. **SSD** (perfil Oficina de Partes; el de Secretarías, `ssdsec.mop.gov.cl`, ya no se usa): *Entrada → Crear Nuevos
+   Documentos*, "A Trámite", firmado por la Unidad de RRHH y Administración, destinatario
    Oficina de Partes, tipo "RESOLUCIÓN COMETIDO DE SERVICIO". Al grabar, SSD muestra el N° de Proceso en un alert.
 3. **RRHH**, en la misma pestaña: completa el N° de Proceso, marca los días del Considerando, graba (el N° de Cometido sale
    en el modal `#mensajeModal`) e imprime: la resolución se descarga como PDF en `/pdfs`.
