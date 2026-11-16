@@ -56,7 +56,7 @@ const SLOW_MO = Number(process.env.SLOW_MO || 0);
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
 
 const RRHH_URL = sinBarraFinal(process.env.RRHH_URL || "https://personal.mop.gob.cl");
-const SSD_URL = sinBarraFinal(process.env.SSD_URL || "http://ssdsec.mop.gov.cl");
+const SSD_URL = sinBarraFinal(process.env.SSD_URL || "https://ssd.mop.gob.cl");
 const FIRMADOR_URL = sinBarraFinal(process.env.FIRMADOR_URL || "https://firmador.mop.gob.cl");
 
 const RRHH_USUARIO = process.env.RRHH_USUARIO || "";
