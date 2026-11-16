@@ -102,7 +102,18 @@ async function actualizar(id, { rut, nombre, ...campos }) {
     if (rut !== undefined || nombre !== undefined) {
       const actual = await tx.usuario.findUnique({ where: { id }, include: { persona: true } });
       if (rut !== undefined && rut !== rutDe(actual)) {
-        campos.persona_id = await personaConNombre(tx, rut, nombre ?? actual.persona.nombre);
+        // Si la persona de ese RUT ya existe, conserva su nombre (con sus cometidos):
+        // solo se renombra si el admin cambio el nombre. El mantenedor siempre manda
+        // `nombre` (el actual del usuario), asi que "venir en el body" no basta: sin
+        // esto, corregir el RUT de A al de B renombraba a B como A en todo su historial.
+        const nombreCambiado = nombre !== undefined && nombre !== nombreDe(actual) ? nombre : undefined;
+        const persona = await tx.persona.upsert({
+          where: { rut },
+          create: { rut, nombre: nombre ?? nombreDe(actual) },
+          update: nombreCambiado !== undefined ? { nombre: nombreCambiado, actualizado_en: new Date() } : {},
+          select: { id: true },
+        });
+        campos.persona_id = persona.id;
       } else if (nombre !== undefined) {
         await tx.persona.update({ where: { id: actual.persona_id }, data: { nombre, actualizado_en: new Date() } });
       }

@@ -83,6 +83,8 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
 - `cometidos`: uno por fila de la planilla (`ejecucion_id` + `numero_fila` UK), con su `persona_id`. Se crea al subir
   (`en_proceso`, con los datos de la planilla) y el resultado de n8n lo completa: `numero_proceso_ssd` (UK),
   `numero_cometido_rrhh`, `numero_expediente_firmador`, `en_firma` o `excepcion`. `estado` es el enum `estado_cometido`.
+  Una fila sin resultado (o con el de otro RUT) queda en `excepcion` y la ejecución pasa a `con_errores`, aunque n8n
+  haya informado bien las demás.
   `monto_clp` y `saldo_td5_clp` son `bigint`: el modelo los convierte a número antes de responder.
   `origen`, `rut` y `solicitante` quedaron sin uso y se eliminan en la próxima migración.
 - `roles`: `Administrador`, `Supervisor`, `Analista RRHH`, `Consulta` (sembrados con `ON CONFLICT DO NOTHING`).
@@ -90,6 +92,8 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`. El RUT y el nombre
   están en `persona`; la API los sigue entregando en el usuario. Solo el superusuario del `.env` no tiene persona (se
   muestra como "Administrador"). `rut` y `nombre` de esta tabla quedaron sin uso y se eliminan en la próxima migración.
+  Cambiar el RUT de un usuario al de una persona que ya existe lo asocia a ella **sin renombrarla** (su nombre es el
+  de RRHH y está en sus cometidos), salvo que en el mismo cambio se edite también el nombre.
 
 ### Migraciones (Prisma)
 Para cambiar tablas **nunca** se edita la BD a mano ni una migración ya commiteada (Prisma guarda su checksum):

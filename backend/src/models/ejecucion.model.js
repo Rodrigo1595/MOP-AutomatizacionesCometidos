@@ -39,12 +39,18 @@ async function obtener(id) {
 
 // Guarda el resultado del RPA en una transaccion: completa los cometidos de la
 // carga y el estado final de la ejecucion. Devuelve false si la ejecucion no existe.
+// `estado` viene calculado con las filas que informo n8n; si alguna fila de la
+// carga quedo sin resultado (o con el de otro RUT), la ejecucion pasa a con_errores.
 async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, error, errorGeneral }) {
   return prisma.$transaction(async (tx) => {
     const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true } });
     if (!ej) return false;
 
-    await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral);
+    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral);
+    if (sinResultado > 0 && estado === 'terminada') {
+      estado = 'con_errores';
+      error = `${sinResultado} fila(s) de la carga sin resultado de la automatización o con un RUT distinto.`;
+    }
 
     await tx.ejecucion.update({
       where: { id },

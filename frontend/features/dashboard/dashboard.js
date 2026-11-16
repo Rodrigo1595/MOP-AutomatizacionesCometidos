@@ -68,6 +68,13 @@ function dashboardPage() {
       this.updatedAt = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     },
 
+    // /api/kpis entrega el doble de la ventana pedida (para comparar con el período
+    // anterior): `all` trae hasta 360 días, el contador del encabezado cuenta 180.
+    get ultimos6Meses() {
+      const desde = this.now - 180 * DAY_MS;
+      return this.all.filter((c) => c.fecha.getTime() >= desde).length;
+    },
+
     get rows() {
       const desde = this.now - this.rangeDays * DAY_MS;
       return this.all.filter((c) => c.fecha.getTime() >= desde);

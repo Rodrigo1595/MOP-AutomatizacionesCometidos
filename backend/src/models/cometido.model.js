@@ -103,16 +103,20 @@ async function cambiarEstado(tx, id, data) {
 // Aplica el resultado del RPA (una fila por cometido, en el orden de la planilla).
 // El nombre que trae el RPA es el oficial de RRHH: si cambio, se actualiza la
 // persona y queda en log_operaciones. Recibe el cliente de la transaccion (`tx`).
+// Devuelve cuantos cometidos quedaron en excepcion por no tener resultado (o por
+// traer el de otro RUT): la ejecucion no puede quedar `terminada` con esas filas.
 async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal) {
   const cometidos = await tx.cometido.findMany({
     where: { ejecucion_id: ejecucionId },
     select: { id: true, persona: { select: { id: true, rut: true, nombre: true } } },
     orderBy: { numero_fila: 'asc' },
   });
+  let sinResultado = 0;
   for (const [i, c] of cometidos.entries()) {
     const r = filas[i];
     // El resultado debe ser del mismo RUT; si no, no se le asignan numeros de otra fila.
     if (!r || r.rut !== c.persona.rut) {
+      sinResultado++;
       await cambiarEstado(tx, c.id, { estado: 'excepcion', excepcion: (errorGlobal || SIN_RESULTADO).slice(0, 300), min_total: minPorFila });
       continue;
     }
@@ -134,6 +138,7 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal)
       });
     }
   }
+  return sinResultado;
 }
 
 module.exports = { porNumero, ultimosDias, deEjecucion, porRut, crearDeCarga, excepcionEnCarga, aplicarResultado };
