@@ -117,6 +117,26 @@ async function clickYEsperarAlerta(locator, alertas, { timeout = 15000 } = {}) {
   return alertas[alertas.length - 1];
 }
 
+// Hace clic en el botón de entrar y exige que la página llegue a `destino`. Si
+// no llega, el sistema rechazó la entrada (clave mala, cuenta bloqueada o sin
+// acceso a ese perfil): el error dice dónde quedó y qué avisó, en vez de un
+// timeout más adelante en un botón que nunca aparece.
+async function entrar(page, boton, destino, alertas, que) {
+  const antes = alertas.length;
+  await boton.click();
+  const llego = await page.waitForURL(destino, { timeout: 15000 }).then(
+    () => true,
+    () => false
+  );
+  if (llego) return;
+  const avisos = alertas.slice(antes).join(" | ");
+  throw new Error(
+    `${que}: no se pudo entrar (quedó en ${page.url()})` +
+      (avisos ? `. El sitio avisó: "${avisos}"` : "") +
+      ". Revisar el usuario y la clave en n8n-workflows/.env."
+  );
+}
+
 async function abrirNavegador() {
   if (CDP_URL) {
     log(`Conectando por CDP a ${CDP_URL}`);
@@ -210,8 +230,9 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   await page.goto(RRHH_URL, { waitUntil: "domcontentloaded" });
   await page.locator("#iduser").fill(RRHH_USUARIO);
   await page.locator("#idpassword").fill(RRHH_CLAVE);
-  await page.locator('button[type="submit"]').click();
-  await page.waitForURL(/home|inicio/i, { timeout: 15000 }).catch(() => {});
+  // Tras entrar se llega a /Menu/Inicio. No basta /home/: el formulario de
+  // login envía a /Home/Index aunque la clave esté mala.
+  await entrar(page, page.locator('button[type="submit"]'), /\/Menu\/Inicio/i, alertas, "RRHH");
 
   paso(`RRHH: buscar funcionario (RUT ${fila.rut})`);
   await page.goto(`${RRHH_URL}/Viatico/FormCreaViatico`, { waitUntil: "domcontentloaded" });
@@ -306,12 +327,12 @@ async function crearDocumentoSsd(context, materia, paso) {
   await page.goto(SSD_URL, { waitUntil: "domcontentloaded" });
   await page.locator('input[name="txtUsuario"]').fill(SSD_USUARIO);
   await page.locator('input[name="txtPass"]').fill(SSD_CLAVE);
-  await page.locator('input[name="BtnEnviarRut"]').click();
+  // Con el login aceptado se llega a la elección de Grupo (inicio.asp). Si se
+  // rechaza, SSD manda a otro login (visto: "Oficiales de Partes" en ssd.mop.gob.cl).
+  await entrar(page, page.locator('input[name="BtnEnviarRut"]'), /inicio\.asp/i, alertas, "SSD");
 
   paso("SSD: confirmar el Grupo (se deja el que sale por defecto)");
-  await page.waitForURL(/inicio\.asp/i, { timeout: 15000 }).catch(() => {});
-  await page.locator('input[name="Aceptar"]').click();
-  await page.waitForURL(/frameset_sec\.asp/i, { timeout: 15000 }).catch(() => {});
+  await entrar(page, page.locator('input[name="Aceptar"]'), /frameset_sec\.asp/i, alertas, "SSD (elegir Grupo)");
 
   paso("SSD: abrir el formulario de Enviar Nuevos Documentos");
   const frame = page.frame({ name: "frmMain" });
@@ -433,8 +454,7 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
   await page.goto(FIRMADOR_URL, { waitUntil: "domcontentloaded" });
   await page.locator("#inp_usr").fill(FIRMADOR_USUARIO);
   await page.locator("#inp_pass").fill(FIRMADOR_CLAVE);
-  await page.locator("#btnLogin").click();
-  await page.waitForURL(/Base\/inicio/i, { timeout: 15000 }).catch(() => {});
+  await entrar(page, page.locator("#btnLogin"), /Base\/inicio/i, alertas, "Firmador");
 
   paso(`Firmador: buscar N° de Proceso (${numeroProceso}) en Enviar Documento a Flujo`);
   await page.goto(`${FIRMADOR_URL}/Flujo/Creacion_Flujo`, { waitUntil: "domcontentloaded" });
