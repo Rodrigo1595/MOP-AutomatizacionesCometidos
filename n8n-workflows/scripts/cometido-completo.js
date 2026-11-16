@@ -313,10 +313,15 @@ async function iniciarCometidoRrhh(context, fila, paso) {
 
 // --- 2. SSD: crear el documento y obtener el N° de Proceso -------------------
 //
-// SSD es un sitio de <frameset> clásico: el menú vive en el frame "frmMenu" y el
-// contenido en "frmMain". En vez de recorrer el menú (Salidas > Enviar Nuevos
-// Documentos) se navega directo a la página del formulario, cuyo nombre trae el
-// propio formulario en el campo oculto HTxtPagina.
+// SSD tiene dos perfiles con el mismo formulario de creación:
+//   - Oficina de Partes (ssd.mop.gob.cl, el de la cuenta de la automatización):
+//     el login lleva directo a frameset_op.asp; menú "Entrada > Crear Nuevos Documentos".
+//   - Secretarías (ssdsec.mop.gov.cl): el login pasa por la elección de Grupo
+//     (inicio.asp) antes de frameset_sec.asp; menú "Salidas > Enviar Nuevos Documentos".
+// Es un sitio de <frameset> clásico: el menú vive en el frame "frmMenu" y el
+// contenido en "frmMain". En vez de recorrer el menú (hecho con JavaScript al
+// pasar el mouse) se navega directo a la página del formulario, cuyo nombre
+// trae el propio formulario en el campo oculto HTxtPagina.
 
 async function crearDocumentoSsd(context, materia, paso) {
   const page = await context.newPage();
@@ -327,12 +332,20 @@ async function crearDocumentoSsd(context, materia, paso) {
   await page.goto(SSD_URL, { waitUntil: "domcontentloaded" });
   await page.locator('input[name="txtUsuario"]').fill(SSD_USUARIO);
   await page.locator('input[name="txtPass"]').fill(SSD_CLAVE);
-  // Con el login aceptado se llega a la elección de Grupo (inicio.asp). Si se
-  // rechaza, SSD manda a otro login (visto: "Oficiales de Partes" en ssd.mop.gob.cl).
-  await entrar(page, page.locator('input[name="BtnEnviarRut"]'), /inicio\.asp/i, alertas, "SSD");
+  // Con el login aceptado se llega al menú (Oficina de Partes) o a la elección
+  // de Grupo (Secretarías). Si se rechaza, SSD vuelve a un login.
+  await entrar(
+    page,
+    page.locator('input[name="BtnEnviarRut"]'),
+    /frameset_(op|sec)\.asp|inicio\.asp/i,
+    alertas,
+    "SSD"
+  );
 
-  paso("SSD: confirmar el Grupo (se deja el que sale por defecto)");
-  await entrar(page, page.locator('input[name="Aceptar"]'), /frameset_sec\.asp/i, alertas, "SSD (elegir Grupo)");
+  if (/inicio\.asp/i.test(page.url())) {
+    paso("SSD: confirmar el Grupo (se deja el que sale por defecto)");
+    await entrar(page, page.locator('input[name="Aceptar"]'), /frameset_sec\.asp/i, alertas, "SSD (elegir Grupo)");
+  }
 
   paso("SSD: abrir el formulario de Enviar Nuevos Documentos");
   const frame = page.frame({ name: "frmMain" });
