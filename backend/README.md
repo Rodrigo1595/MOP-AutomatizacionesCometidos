@@ -70,7 +70,13 @@ Puerto interno `3002` (**no está en `ports:` del compose**, solo alcanzable des
 Esquema en [`prisma/schema.prisma`](prisma/schema.prisma), cambios versionados en [`prisma/migrations/`](prisma/migrations/).
 Al arrancar, el backend aplica las migraciones pendientes (`prisma migrate deploy`, reintenta hasta que PostgreSQL
 responda), siembra el historial de ejemplo y crea el admin inicial si no hay usuarios:
-- `ejecuciones`: una por archivo subido (`estado`, `duracion_ms`, `error`).
+- `ejecuciones`: una por archivo subido (`estado`, `duracion_ms`, `error`). Es también la tabla `cargas` del MER
+  (se unificó para no duplicarla): `usuario_id`, `tamano_bytes`, `hash_sha256`, `total_filas`, opcionales porque
+  las ejecuciones anteriores no los tienen.
+- `estados_proceso`, `log_operaciones`, `alertas`, `reportes_diarios`: según el MER (historial de etapas, operaciones
+  del RPA por sistema, alertas de saldo TD5 / excepción técnica, reporte diario). Creadas, todavía sin código que las use.
+  `etapa` es texto hasta que exista el enum `estado_cometido`. Sus `id` son `bigint` (salvo `reportes_diarios`):
+  Prisma los entrega como `BigInt`, que `JSON.stringify` no serializa; convertirlos en el modelo antes de responder.
 - `cometidos`: uno por funcionario. `origen` es `'n8n'` (procesado por la automatización) o `'ejemplo'`
   (historial sembrado la primera vez para que el dashboard tenga contexto). Estados reales: `en_firma` y `excepcion`.
 - `roles`: `Administrador`, `Supervisor`, `Analista RRHH`, `Consulta` (sembrados con `ON CONFLICT DO NOTHING`).
