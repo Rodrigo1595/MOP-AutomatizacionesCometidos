@@ -43,6 +43,9 @@ module.exports = {
   // Tope de enlaces enviados por hora entre todos los administradores: frena la
   // creacion masiva de cuentas (p. ej. con una sesion de admin robada).
   MAX_ENLACES_POR_HORA: 20,
+  // "Olvide mi contraseña": el enlace vence a los 30 min; tras 3 codigos de la app
+  // equivocados solo acepta un codigo de recuperacion, y tras 6 fallos se anula.
+  RECUPERACION: { vigenciaMin: 30, intentosTotp: 3, intentosMax: 6 },
 
   // La carga llega como JSON de celdas (200 filas x 14 columnas caben de sobra).
   MAX_CARGA_BYTES: 512 * 1024,

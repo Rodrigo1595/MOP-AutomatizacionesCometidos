@@ -14,17 +14,38 @@ function stub(rel, exportsObj) {
 
 // Estado falso de la BD y del correo, reiniciado en cada prueba.
 let creados; let guardados; let enviados; let consumidos; let vigentes; let consumirResponde; let correoFalla;
+let cuentas; let mfaConsultas; let anulados;
 beforeEach(() => {
   creados = 0; guardados = []; enviados = []; consumidos = []; vigentes = new Map();
-  consumirResponde = true; correoFalla = false;
+  consumirResponde = true; correoFalla = false; cuentas = new Map(); mfaConsultas = []; anulados = [];
 });
 
-stub('models/usuario.model', {});
+// tokens.js firma el permiso de recuperacion con JWT_SECRET (lo lee al cargarse).
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'x'.repeat(40);
+
+// Cuentas por correo para "¿Olvidaste tu contraseña?".
+stub('models/usuario.model', { paraEnlace: async ({ email }) => cuentas.get(email) });
 stub('models/token-correo.model', {
   creadosDesde: async () => creados,
   reemplazar: async (datos) => { guardados.push(datos); },
   vigentePorHash: async (hash) => vigentes.get(hash) || null,
-  consumir: async (id, usuarioId, cambios) => { consumidos.push({ id, usuarioId, cambios }); return consumirResponde; },
+  consumir: async (id, usuarioId, cambios, opciones) => { consumidos.push({ id, usuarioId, cambios, opciones }); return consumirResponde; },
+  sumarIntento: async (id) => {
+    const t = [...vigentes.values()].find((v) => v.id === id);
+    t.intentos += 1;
+    return t.intentos;
+  },
+  anular: async (id) => { anulados.push(id); },
+});
+
+// MFA falso: '123456' es el codigo de la app y 'AAAAA-BBBBB' uno de recuperacion.
+stub('services/mfa.service', {
+  probarParaRecuperacion: async (id, codigo, { totp = true } = {}) => {
+    mfaConsultas.push({ id, codigo, totp });
+    if (totp && codigo === '123456') return { tipo: 'totp' };
+    if (codigo === 'AAAAA-BBBBB') return { tipo: 'recuperacion' };
+    return { tipo: null };
+  },
 });
 stub('services/correo.service', {
   configurado: () => true,
@@ -53,10 +74,10 @@ const req = () => ({ headers: { 'cf-connecting-ip': `10.0.0.${++ipN}` }, socket:
 const tokenDelCorreo = (c) => /#t=([A-Za-z0-9_-]+)/.exec(c.texto)[1];
 
 // Deja un enlace vigente en la "BD" y devuelve su token en claro.
-function enlaceVigente(tipo, usuario = {}) {
+function enlaceVigente(tipo, usuario = {}, enlace = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
-  const u = { id: 7, nombre: 'Ana Pérez', email: 'ana@ejemplo.cl', rut: '11111111-1', activo: true, ...usuario };
-  vigentes.set(enlaces.hashToken(token), { id: 99, tipo, email: 'ana@ejemplo.cl', usuario: u });
+  const u = { id: 7, nombre: 'Ana Pérez', email: 'ana@ejemplo.cl', rut: '11111111-1', activo: true, totp_activo_desde: null, ...usuario };
+  vigentes.set(enlaces.hashToken(token), { id: 99, tipo, email: 'ana@ejemplo.cl', intentos: 0, ...enlace, usuario: u });
   return token;
 }
 
@@ -159,4 +180,145 @@ test('10 enlaces invalidos desde una IP la bloquean (429), aunque luego traiga u
   const r = { headers: { 'cf-connecting-ip': '10.9.9.9' }, socket: {} };
   for (let i = 0; i < 10; i++) assert.equal((await enlaces.consultar(r, 'invalido')).status, 400);
   assert.equal((await enlaces.consultar(r, enlaceVigente('invitacion'))).status, 429);
+});
+
+// --- Recuperar contraseña -----------------------------------------------------
+
+const CON_MFA = { totp_activo_desde: new Date('2026-11-16') };
+let cuentaN = 0;
+// Cuenta nueva por prueba (la espera de 2 min por cuenta es memoria del proceso).
+function cuenta(datos = {}) {
+  const email = `persona${++cuentaN}@ejemplo.cl`;
+  const u = { id: 100 + cuentaN, nombre: 'Ana', email, activo: true, tiene_clave: true, verificado: true, ...datos };
+  cuentas.set(email, u);
+  return u;
+}
+
+test('recuperar: responde igual exista o no la cuenta, y solo envia a cuentas activas y verificadas', async () => {
+  const buena = cuenta();
+  const otras = [cuenta({ activo: false }), cuenta({ verificado: false }), cuenta({ tiene_clave: false })];
+  const respuestas = [];
+  for (const email of [buena.email, ...otras.map((u) => u.email), 'nadie@ejemplo.cl']) {
+    const r = await enlaces.solicitarRecuperacion(req(), `  ${email.toUpperCase()} `);
+    await r.envio;
+    respuestas.push({ status: r.status, body: r.body });
+  }
+  for (const r of respuestas) assert.deepEqual(r, { status: 200, body: { ok: true } });
+  assert.equal(enviados.length, 1);
+  assert.equal(enviados[0].para, buena.email);
+  assert.equal(guardados[0].tipo, 'recuperacion');
+  assert.equal(guardados[0].creado_por, null);
+  const minutos = (guardados[0].expira_en - Date.now()) / 60e3;
+  assert.ok(minutos > 29.9 && minutos <= 30, `vence en ${minutos} min`);
+  assert.match(enviados[0].texto, /vence en 30 minutos/);
+});
+
+test('recuperar: correo mal escrito -> 400; un correo cada 2 min por cuenta; 6 pedidos desde una IP -> 429', async () => {
+  assert.equal((await enlaces.solicitarRecuperacion(req(), 'sin-arroba')).status, 400);
+
+  const u = cuenta();
+  await (await enlaces.solicitarRecuperacion(req(), u.email)).envio;
+  const r2 = await enlaces.solicitarRecuperacion(req(), u.email);
+  assert.equal(r2.status, 200);
+  assert.equal(r2.envio, undefined);
+  assert.equal(enviados.length, 1);
+
+  const ip = req();
+  for (let i = 0; i < 5; i++) assert.equal((await enlaces.solicitarRecuperacion(ip, 'nadie@ejemplo.cl')).status, 200);
+  assert.equal((await enlaces.solicitarRecuperacion(ip, 'nadie@ejemplo.cl')).status, 429);
+});
+
+test('recuperar: si el correo falla la respuesta es la misma', async () => {
+  correoFalla = true;
+  const r = await enlaces.solicitarRecuperacion(req(), cuenta().email);
+  await r.envio;
+  assert.deepEqual(r.body, { ok: true });
+});
+
+test('consultar recuperacion: indica si pide MFA y si ya solo acepta codigo de recuperacion', async () => {
+  assert.deepEqual((await enlaces.consultar(req(), enlaceVigente('recuperacion', CON_MFA))).body,
+    { tipo: 'recuperacion', nombre: 'Ana Pérez', email: 'ana@ejemplo.cl', mfa: true, solo_recuperacion: false });
+  const r = await enlaces.consultar(req(), enlaceVigente('recuperacion', CON_MFA, { intentos: 3 }));
+  assert.equal(r.body.solo_recuperacion, true);
+  assert.equal((await enlaces.consultar(req(), enlaceVigente('recuperacion'))).body.mfa, false);
+});
+
+test('recuperacion con MFA: sin el permiso del segundo factor no se cambia la clave', async () => {
+  const token = enlaceVigente('recuperacion', CON_MFA);
+  for (const permiso of [undefined, 'basura', 'a.b.c']) {
+    assert.equal((await enlaces.usar(req(), token, CLAVE_BUENA, permiso)).status, 403);
+  }
+  assert.equal(consumidos.length, 0);
+});
+
+test('recuperacion con el codigo de la app: cambia la clave, cierra sesiones y conserva el MFA', async () => {
+  const token = enlaceVigente('recuperacion', CON_MFA);
+  const v = await enlaces.verificarFactor(req(), token, '123456');
+  assert.equal(v.status, 200);
+  assert.equal(v.body.factor, 'totp');
+  const r = await enlaces.usar(req(), token, CLAVE_BUENA, v.body.permiso);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { email: 'ana@ejemplo.cl', configurar_mfa: false });
+  const c = consumidos[0];
+  assert.equal(c.cambios.password_hash, `hash:${CLAVE_BUENA}`);
+  assert.ok(c.cambios.sesiones_desde instanceof Date);
+  assert.deepEqual(c.opciones, { quitarMfa: false });
+});
+
+test('recuperacion: 3 codigos de la app malos -> solo acepta uno de recuperacion, que borra el MFA', async () => {
+  const token = enlaceVigente('recuperacion', CON_MFA);
+  for (let i = 1; i <= 3; i++) {
+    const r = await enlaces.verificarFactor(req(), token, '000000');
+    assert.equal(r.status, 400);
+    assert.equal(r.body.solo_recuperacion, i >= 3);
+  }
+  // Ya no sirve ni el codigo correcto de la app.
+  assert.equal((await enlaces.verificarFactor(req(), token, '123456')).status, 400);
+  assert.equal(mfaConsultas.at(-1).totp, false);
+
+  const v = await enlaces.verificarFactor(req(), token, 'AAAAA-BBBBB');
+  assert.equal(v.status, 200);
+  assert.equal(v.body.factor, 'recuperacion');
+  const r = await enlaces.usar(req(), token, CLAVE_BUENA, v.body.permiso);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.configurar_mfa, true);
+  assert.deepEqual(consumidos[0].opciones, { quitarMfa: true });
+});
+
+test('recuperacion: "Perdí mi teléfono" -> el codigo de recuperacion sirve desde el primer intento', async () => {
+  const token = enlaceVigente('recuperacion', CON_MFA);
+  const v = await enlaces.verificarFactor(req(), token, 'AAAAA-BBBBB');
+  assert.equal(v.status, 200);
+  assert.equal(v.body.factor, 'recuperacion');
+  assert.equal(mfaConsultas[0].totp, true);
+  const r = await enlaces.usar(req(), token, CLAVE_BUENA, v.body.permiso);
+  assert.equal(r.body.configurar_mfa, true);
+});
+
+test('recuperacion: 6 codigos malos anulan el enlace', async () => {
+  const token = enlaceVigente('recuperacion', CON_MFA);
+  let r;
+  for (let i = 0; i < 6; i++) r = await enlaces.verificarFactor(req(), token, '000000');
+  assert.equal(r.body.anulado, true);
+  assert.deepEqual(anulados, [99]);
+});
+
+test('recuperacion: el permiso de otro enlace no sirve', async () => {
+  const otro = enlaceVigente('recuperacion', CON_MFA, { id: 55 });
+  const { permiso } = (await enlaces.verificarFactor(req(), otro, '123456')).body;
+  const token = enlaceVigente('recuperacion', CON_MFA, { id: 56 });
+  assert.equal((await enlaces.usar(req(), token, CLAVE_BUENA, permiso)).status, 403);
+});
+
+test('recuperacion sin MFA (aun no enrolado): basta el enlace y al entrar se configura', async () => {
+  const token = enlaceVigente('recuperacion');
+  assert.equal((await enlaces.verificarFactor(req(), token, '123456')).status, 400);
+  const r = await enlaces.usar(req(), token, CLAVE_BUENA);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.configurar_mfa, true);
+  assert.deepEqual(consumidos[0].opciones, { quitarMfa: false });
+});
+
+test('verificar: solo para enlaces de recuperacion', async () => {
+  assert.equal((await enlaces.verificarFactor(req(), enlaceVigente('clave', CON_MFA), '123456')).status, 400);
 });

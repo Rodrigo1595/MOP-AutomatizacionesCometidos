@@ -7,9 +7,11 @@
   <meta name="referrer" content="no-referrer" />
   <title>Activar cuenta - Simple Cometidos</title>
   <link rel="stylesheet" href="../../shared/css/base.css" />
+  <link rel="stylesheet" href="../../shared/css/mfa.css" />
   <link rel="stylesheet" href="login.css" />
   <script src="../../shared/js/auth.js" data-public-page></script>
   <script src="../../shared/js/clave.js" defer></script>
+  <script src="../../shared/js/mfa.js" defer></script>
   <script src="definir-clave.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
@@ -31,6 +33,30 @@
           <p class="form-error" x-text="error"></p>
           <a class="btn btn--ghost btn--block" href="../../index.html">Ir a iniciar sesión</a>
         </div>
+      </template>
+
+      <!-- Recuperar contraseña con MFA: primero el segundo factor -->
+      <template x-if="estado === 'factor'">
+        <form @submit.prevent="verificar()">
+          <p class="card__subtitle">
+            <span x-text="nombre"></span> · <strong x-text="email"></strong>
+          </p>
+          <p class="card__subtitle" x-show="!modoRecuperacion">Para confirmar que eres tú, abre tu app autenticadora y escribe el código de 6 dígitos de Simple Cometidos.</p>
+          <p class="mfa-aviso" x-show="modoRecuperacion" x-cloak>
+            Escribe uno de tus <strong>códigos de recuperación</strong>. Al usarlo, tu app autenticadora se desactiva
+            y tendrás que volver a configurarla cuando inicies sesión.
+          </p>
+          <div class="field">
+            <label for="codigo" x-text="modoRecuperacion ? 'Código de recuperación' : 'Código de 6 dígitos'"></label>
+            <input id="codigo" x-ref="codigo" class="mfa-codigo" x-model="codigo" @input="limpiarCodigo()"
+              :inputmode="modoRecuperacion ? 'text' : 'numeric'" :autocomplete="modoRecuperacion ? 'off' : 'one-time-code'"
+              :maxlength="modoRecuperacion ? 11 : 6" :placeholder="modoRecuperacion ? 'XXXXX-XXXXX' : '123456'" spellcheck="false" />
+          </div>
+          <p class="form-error" x-text="error"></p>
+          <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Verificando…' : 'Continuar'"></button>
+          <button type="button" class="mfa-enlace" x-show="!soloRecuperacion" @click="alternarRecuperacion()"
+            x-text="usarRecuperacion ? 'Usar el código de la app' : 'Perdí mi teléfono: usar un código de recuperación'"></button>
+        </form>
       </template>
 
       <template x-if="estado === 'formulario'">
@@ -74,6 +100,9 @@
       <template x-if="estado === 'listo'">
         <div>
           <p class="card__subtitle">Listo. Ya puedes iniciar sesión con tu correo<span x-show="pideClave"> y tu nueva contraseña</span>.</p>
+          <p class="mfa-aviso" x-show="configurarMfa" x-cloak>
+            Al iniciar sesión tendrás que <strong>configurar tu app autenticadora</strong> (escanear un código QR) y guardar códigos de recuperación nuevos.
+          </p>
           <a class="btn btn--primary btn--block" href="../../index.html">Ir a iniciar sesión</a>
         </div>
       </template>

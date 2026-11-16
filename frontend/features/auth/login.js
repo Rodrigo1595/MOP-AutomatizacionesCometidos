@@ -6,10 +6,12 @@
  *  2b. enrolar: POST /api/mfa/enrolar (QR) -> POST /api/mfa/activar con el primer
  *      código -> códigos de recuperación + sesión.
  * El desafío vive solo en memoria (no en storage). Si vence, se vuelve al paso 1.
+ * "¿Olvidaste tu contraseña?": POST /api/recuperar {email} -> enlace por correo a
+ * definir-clave.html, que pide el segundo factor antes de la clave nueva.
  */
 function loginForm() {
   return {
-    paso: "clave", // clave | codigo | enrolar | codigos | aviso
+    paso: "clave", // clave | codigo | enrolar | codigos | aviso | recuperar | recuperar-enviado
     usuario: "",
     clave: "",
     error: "",
@@ -64,6 +66,30 @@ function loginForm() {
 
     reiniciar(mensaje = "") {
       Object.assign(this, { paso: "clave", desafio: "", codigo: "", clave: "", qr: "", secreto: "", usarRecuperacion: false, error: mensaje });
+    },
+
+    // --- ¿Olvidaste tu contraseña? -------------------------------------------
+    // El backend responde lo mismo exista o no la cuenta. El mensaje muestra solo
+    // las 3 primeras letras de lo que se escribió (con un largo fijo de censura).
+    correoRecuperar: "",
+    correoCensurado: "",
+
+    irARecuperar() {
+      Object.assign(this, { paso: "recuperar", error: "", clave: "", correoRecuperar: this.usuario.trim() });
+      this.$nextTick(() => this.$refs.correo && this.$refs.correo.focus());
+    },
+
+    recuperar() {
+      const email = this.correoRecuperar.trim();
+      if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
+        this.error = "Escribe tu correo.";
+        return;
+      }
+      this.enviar(async () => {
+        await this.post("/api/recuperar", { email });
+        this.correoCensurado = `${email.slice(0, 3)}xxxxx`;
+        this.paso = "recuperar-enviado";
+      });
     },
 
     // --- Paso 1 -------------------------------------------------------------

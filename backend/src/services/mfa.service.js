@@ -51,19 +51,25 @@ async function deSesion(sesion) {
   return u ? { u } : { error: { status: 404, body: { error: 'Usuario no encontrado.' } } };
 }
 
-// Comprueba un codigo contra el MFA activo: TOTP de 6 digitos (no reutilizable) o,
-// si se permite, uno de recuperacion (de un solo uso). Devuelve 'totp',
-// 'recuperacion' o null (y registra el fallo).
-async function comprobarCodigo(req, u, entrada, { recuperacion = true } = {}) {
-  let tipo = null;
+// Prueba un codigo contra el MFA activo: TOTP de 6 digitos (no reutilizable) o
+// uno de recuperacion (de un solo uso), segun lo permitido. Devuelve 'totp',
+// 'recuperacion' o null. No registra el fallo: eso lo decide quien llama.
+async function probarCodigo(u, entrada, { totp: conTotp = true, recuperacion = true } = {}) {
   if (/^\s*\d{3}\s?\d{3}\s*$/.test(String(entrada ?? ''))) {
+    if (!conTotp) return null;
     const secreto = u.secreto && cripto.descifrar(u.secreto, u.id);
     if (u.secreto && !secreto) console.error(`MFA: no se pudo descifrar el secreto del usuario ${u.id} (¿cambio MFA_ENC_KEY?).`);
     const paso = secreto ? totp.verificar(secreto, entrada) : null;
-    if (paso !== null && (await mfaModel.marcarPaso(u.id, paso))) tipo = 'totp';
+    if (paso !== null && (await mfaModel.marcarPaso(u.id, paso))) return 'totp';
   } else if (recuperacion && cripto.pareceCodigoRecuperacion(entrada)) {
-    if (await mfaModel.usarCodigo(u.id, cripto.hashCodigo(entrada))) tipo = 'recuperacion';
+    if (await mfaModel.usarCodigo(u.id, cripto.hashCodigo(entrada))) return 'recuperacion';
   }
+  return null;
+}
+
+// Como probarCodigo, pero cada fallo cuenta para el bloqueo de la cuenta y de la IP.
+async function comprobarCodigo(req, u, entrada, { recuperacion = true } = {}) {
+  const tipo = await probarCodigo(u, entrada, { recuperacion });
   if (!tipo) {
     await auth.registrarFalloCodigo(req, u.id);
     console.warn(`MFA: codigo incorrecto para el usuario ${u.id} desde ${auth.ipDe(req)}`);
@@ -192,6 +198,19 @@ async function desactivarCuenta(req, sesion, codigo) {
 
 // --- Administrador -------------------------------------------------------------
 
+// --- Recuperar contraseña (enlaces.service) ---------------------------------------
+
+// Segundo factor en la pagina del enlace de recuperacion. Devuelve
+// { tipo: 'totp'|'recuperacion'|null } o { error } si el MFA no esta disponible.
+// Los fallos los cuenta el enlace (no bloquean la cuenta: la persona tiene que
+// poder pasar al codigo de recuperacion tras 3 fallos de la app).
+async function probarParaRecuperacion(usuarioId, codigo, opciones) {
+  if (!cripto.configurado()) return { error: NO_CONFIGURADO };
+  const u = await mfaModel.estado(usuarioId);
+  if (!u || !u.activo_desde) return { tipo: null };
+  return { tipo: await probarCodigo(u, codigo, opciones) };
+}
+
 async function restablecer(id) {
   await mfaModel.quitar(id, { cerrarSesiones: true });
   console.log(`MFA: restablecido para el usuario ${id} (se vuelve a enrolar al entrar).`);
@@ -199,4 +218,5 @@ async function restablecer(id) {
 
 module.exports = {
   verificar, enrolar, activar, estadoCuenta, enrolarCuenta, activarCuenta, regenerarCodigos, desactivarCuenta, restablecer,
+  probarParaRecuperacion,
 };
