@@ -5,7 +5,9 @@
  *
  * Se carga SIN defer en el <head> de cada página, para redirigir al login
  * antes de pintar nada si no hay sesión. La página de login lo carga con el
- * atributo data-login-page (no redirige, solo usa apiBase()).
+ * atributo data-login-page (no redirige, solo usa apiBase()). Las páginas públicas
+ * (el enlace del correo para definir la clave) usan data-public-page: nunca redirigen,
+ * aunque haya una sesión abierta.
  *
  * El token vive en sessionStorage: se borra al cerrar el navegador.
  */
@@ -13,6 +15,7 @@ const AUTH_TOKEN_KEY = "mop_token";
 const AUTH_USER_KEY = "mop_user";
 const AUTH_ROLE_KEY = "mop_rol";
 const AUTH_IS_LOGIN_PAGE = document.currentScript.hasAttribute("data-login-page");
+const AUTH_IS_PUBLIC_PAGE = document.currentScript.hasAttribute("data-public-page");
 // Las features viven todas en features/<feature>/, el login en la raíz.
 const AUTH_LOGIN_URL = AUTH_IS_LOGIN_PAGE ? "index.html" : "../../index.html";
 const AUTH_HOME_URL = "features/home/home.html";
@@ -83,7 +86,9 @@ async function authFetch(path, options = {}) {
   return res;
 }
 
-if (AUTH_IS_LOGIN_PAGE) {
+if (AUTH_IS_PUBLIC_PAGE) {
+  // Sin redirecciones.
+} else if (AUTH_IS_LOGIN_PAGE) {
   if (sessionToken()) location.replace(sessionHomeUrl());
 } else if (!sessionToken()) {
   endSession();

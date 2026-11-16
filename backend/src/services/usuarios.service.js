@@ -1,13 +1,17 @@
 // Reglas de negocio de usuarios (mantenedor, solo Administrador).
+// La clave ya no la escribe el administrador: la define cada persona con el
+// enlace que le llega al correo (ver enlaces.service).
 const roles = require('../models/rol.model');
-const { validarClave } = require('./password-policy');
 const { normalizarRut } = require('./rut');
-const auth = require('./auth.service');
 
 // Valida y normaliza los campos presentes en `data`. En creacion exige los obligatorios.
-// `actual` es el usuario guardado (al editar), para validar la clave contra su
-// nombre/correo/RUT aunque no vengan en el body. Devuelve { campos } o { error }.
+// `actual` es el usuario guardado (al editar). Devuelve { campos } o { error }.
+// Un correo nuevo queda sin verificar (email_verificado_en = null) hasta que la
+// persona use el enlace que se le envia a esa direccion.
 async function validarUsuario(data, creando, actual = {}) {
+  if (data.clave !== undefined && data.clave !== '') {
+    return { error: 'La contraseña ya no se define aquí: la persona la crea con el enlace que le llega al correo.' };
+  }
   const campos = {};
   if (creando || data.nombre !== undefined) {
     const nombre = String(data.nombre || '').trim();
@@ -18,6 +22,12 @@ async function validarUsuario(data, creando, actual = {}) {
     const email = String(data.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { error: 'El correo no tiene un formato válido.' };
     campos.email = email;
+    // Correo nuevo: sin verificar y con las sesiones abiertas cerradas (si no, al
+    // confirmar el correo volveria a servir el token que tenia antes del cambio).
+    if (email !== actual.email) {
+      campos.email_verificado_en = null;
+      if (!creando) campos.sesiones_desde = new Date();
+    }
   }
   // Obligatorio al crear; al editar no se puede borrar (solo el superusuario del
   // .env no tiene RUT). RUT y nombre se guardan en `persona`.
@@ -30,19 +40,15 @@ async function validarUsuario(data, creando, actual = {}) {
     return { error: 'Para registrar el RUT o el nombre de este usuario, indica ambos.' };
   }
   if (data.unidad !== undefined) campos.unidad = String(data.unidad || '').trim().slice(0, 100) || null;
-  if (data.activo !== undefined) campos.activo = Boolean(data.activo);
+  if (data.activo !== undefined) {
+    campos.activo = Boolean(data.activo);
+    // Al desactivar se cierran sus sesiones: si luego se reactiva, el token viejo no revive.
+    if (!campos.activo) campos.sesiones_desde = new Date();
+  }
   if (creando || data.rol !== undefined) {
     const rolId = await roles.idPorNombre(String(data.rol || ''));
     if (!rolId) return { error: 'El rol no existe.' };
     campos.rol_id = rolId;
-  }
-  if (creando || (data.clave !== undefined && data.clave !== '')) {
-    const clave = String(data.clave || '');
-    const errorClave = validarClave(clave, {
-      nombre: campos.nombre ?? actual.nombre, email: campos.email ?? actual.email, rut: campos.rut ?? actual.rut,
-    });
-    if (errorClave) return { error: errorClave };
-    campos.password_hash = await auth.hashClave(clave);
   }
   return { campos };
 }

@@ -24,6 +24,22 @@ module.exports = {
     'http://127.0.0.1:8080',
   ],
 
+  // Base de los enlaces que van en los correos (invitacion, nueva clave).
+  APP_URL: (process.env.APP_URL || 'https://app.simple-cometidos-mop.cl').replace(/\/+$/, ''),
+
+  // Correos via la API HTTP de Resend. Sin CORREO_API_KEY (desarrollo local) el
+  // correo se escribe en el log del backend en vez de enviarse.
+  CORREO: {
+    modo: process.env.CORREO_MODO || (process.env.CORREO_API_KEY ? 'api' : 'consola'),
+    apiKey: process.env.CORREO_API_KEY || '',
+    remitente: process.env.CORREO_REMITENTE || '',
+  },
+  // Un enlace sirve una sola vez y vence a las 48 h.
+  ENLACE_VIGENCIA_HORAS: 48,
+  // Tope de enlaces enviados por hora entre todos los administradores: frena la
+  // creacion masiva de cuentas (p. ej. con una sesion de admin robada).
+  MAX_ENLACES_POR_HORA: 20,
+
   // La carga llega como JSON de celdas (200 filas x 14 columnas caben de sobra).
   MAX_CARGA_BYTES: 512 * 1024,
   ROLES_CARGA: ['Administrador', 'Analista RRHH'],

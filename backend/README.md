@@ -90,11 +90,13 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   `origen`, `rut` y `solicitante` quedaron sin uso y se eliminan en la próxima migración.
 - `roles`: `Administrador`, `Supervisor`, `Analista RRHH`, `Consulta` (sembrados con `ON CONFLICT DO NOTHING`).
 - `usuarios`: según el MER (`persona_id` UK, `email` UK en minúsculas, `password_hash` bcrypt, `activo`,
-  `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`. El RUT y el nombre
+  `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`,
+  `email_verificado_en` y `sesiones_desde`. `password_hash` es NULL mientras la persona no use su invitación. El RUT y el nombre
   están en `persona`; la API los sigue entregando en el usuario. Solo el superusuario del `.env` no tiene persona (se
   muestra como "Administrador"). `rut` y `nombre` de esta tabla quedaron sin uso y se eliminan en la próxima migración.
   Cambiar el RUT de un usuario al de una persona que ya existe lo asocia a ella **sin renombrarla** (su nombre es el
   de RRHH y está en sus cometidos), salvo que en el mismo cambio se edite también el nombre.
+- `tokens_correo`: enlaces enviados por correo (solo el SHA-256 del token), ver "Invitación y verificación de correo".
 
 ### Migraciones (Prisma)
 Para cambiar tablas **nunca** se edita la BD a mano ni una migración ya commiteada (Prisma guarda su checksum):
@@ -131,10 +133,36 @@ La protección está en el backend (el frontend estático solo redirige y oculta
   o `node backend/scripts/hash-password.js` tras `npm install` en `backend/`). En el `.env` va entre comillas simples
   porque tiene `$`: `ADMIN_PASSWORD_HASH='$2a$10$...'`. Una vez creado, esas variables ya no se usan.
 - El token dura 8 h y va firmado con `JWT_SECRET`. En cada request se revisa en la BD que el usuario siga activo
-  y se toma su rol actual: desactivar a alguien o cambiarle el rol rige de inmediato.
+  y con el correo verificado, y se toma su rol actual: desactivar a alguien o cambiarle el rol rige de inmediato.
+- **Cierre de sesiones** (`usuarios.sesiones_desde`): cambiar la clave con un enlace, cambiar el correo o desactivar
+  la cuenta invalida todos los tokens emitidos hasta ese segundo. Sin esto, un token robado seguía sirviendo tras
+  cambiar la clave, y reactivar una cuenta revivía sus tokens viejos.
 - Bloqueos: 3 claves malas seguidas bloquean la **cuenta** 15 min (un admin puede desbloquearla); además, 10 fallos
   desde una **IP** en 15 min la bloquean (memoria del proceso, frena a quien prueba correos inexistentes).
 - **Falla cerrado**: si falta `JWT_SECRET` (o es corto), el login responde `503` y todo `/api/*` `401`.
+
+### Invitación y verificación de correo
+El administrador **no define claves**. Crear un usuario le envía al correo un enlace de un solo uso
+([`src/services/enlaces.service.js`](src/services/enlaces.service.js)); con él la persona define su clave, y eso
+prueba que el correo es suyo (`usuarios.email_verificado_en`). Sin correo verificado no se puede iniciar sesión.
+- Tipos de enlace según la cuenta: `invitacion` (sin clave aún), `verificacion` (el admin le cambió el correo: solo
+  lo confirma, la clave no cambia) y `clave` (cuenta verificada: "Nueva contraseña" en el mantenedor; la clave anterior
+  sirve hasta que use el enlace).
+- Token de 32 bytes al azar que viaja **solo en el correo**, en el fragmento del enlace (`definir-clave.html#t=...`,
+  no llega a Cloudflare ni a nginx). En `tokens_correo` se guarda su SHA-256, el correo de destino, quién lo pidió y
+  cuándo vence (**48 h**). Cada enlace nuevo anula los anteriores del usuario; usarlo anula el resto.
+- Rutas públicas: `POST /api/enlace/consultar {token}` y `POST /api/enlace/usar {token, clave}`, con el mismo límite
+  por IP que el login. Admin: `POST /api/usuarios/:id/enlace` (reenviar).
+- **Tope de 20 enlaces por hora** entre todos los admins (`MAX_ENLACES_POR_HORA`): frena la creación masiva de cuentas
+  con una sesión de admin robada. Crear un usuario con el tope alcanzado responde `429`.
+- Cambiar el correo de alguien lo deja sin verificar: su sesión se corta de inmediato y no entra hasta confirmar la
+  nueva dirección. Un admin no puede cambiar su propio correo (otro admin, o `psql`).
+- Si el correo no sale (Resend caído, sin configurar), el usuario igual se crea/guarda y la respuesta trae `aviso`;
+  se reintenta con "Reenviar invitación".
+- Envío: API HTTP de **Resend** con `fetch` ([`src/services/correo.service.js`](src/services/correo.service.js)),
+  variables `CORREO_API_KEY` y `CORREO_REMITENTE`. En local (`CORREO_MODO=consola`, lo pone el override) el correo
+  se escribe en `docker compose logs backend`.
+- Los usuarios que existían antes de esta función quedaron verificados en la migración `verificacion_correo`.
 
 ### Carga de cometidos (plantilla oficial)
 - La plantilla (`frontend/plantillas/plantilla-cometidos.xlsx`) y sus listas salen de [`data/catalogos.json`](data/catalogos.json): columnas, regiones, tipos de movilización, atribuciones, TD5 y valor diario por porcentaje. Al cambiar el catálogo, regenerar con `python scripts/plantilla/generar_plantilla.py` (la CI lo verifica).
@@ -142,8 +170,8 @@ La protección está en el backend (el frontend estático solo redirige y oculta
 - Pruebas: `npm test` (node:test, sin dependencias).
 
 ### Política de contraseñas (OWASP)
-Se valida en el backend ([`src/services/password-policy.js`](src/services/password-policy.js)), en `POST`/`PUT /api/usuarios` y en `scripts/hash-password.js`.
-El mantenedor solo repite el largo para avisar antes de enviar.
+Se valida en el backend ([`src/services/password-policy.js`](src/services/password-policy.js)), en `POST /api/enlace/usar` y en `scripts/hash-password.js`.
+La página del enlace ([`frontend/shared/js/clave.js`](../frontend/shared/js/clave.js)) solo repite el largo y los datos del usuario para avisar antes de enviar.
 - **12 a 64 caracteres**. Se acepta cualquier carácter imprimible (espacios, tildes, ñ). **No** se exigen mayúsculas/números/símbolos:
   una frase de varias palabras es más segura que `P@ssw0rd!`. Se normaliza a Unicode NFKC al guardar y al comparar.
 - bcrypt solo usa 72 **bytes**: una clave con muchos emoji que los supere se rechaza en vez de truncarse sin aviso.
@@ -158,7 +186,7 @@ El mantenedor solo repite el largo para avisar antes de enviar.
 
 ### Recuperar el acceso de administrador
 - Cuenta bloqueada: se libera sola a los 15 min, o otro Administrador usa "Desbloquear" en el mantenedor.
-- Clave olvidada con otro Administrador disponible: él la cambia en el mantenedor (Editar → Nueva contraseña).
+- Clave olvidada con otro Administrador disponible: él usa "Nueva contraseña" en el mantenedor y llega un enlace al correo.
 - Ningún Administrador puede entrar: cambiar `ADMIN_*` **no sirve** (la tabla ya tiene usuarios). En el servidor:
   ```bash
   cd ~/mop-cometidos
@@ -167,7 +195,7 @@ El mantenedor solo repite el largo para avisar antes de enviar.
   ```
   ```sql
   UPDATE usuarios SET password_hash = '$2a$10$...',
-    activo = true, intentos_fallidos = 0, bloqueado_hasta = NULL,
+    activo = true, intentos_fallidos = 0, bloqueado_hasta = NULL, email_verificado_en = now(),
     rol_id = (SELECT id FROM roles WHERE nombre = 'Administrador'), actualizado_en = now()
   WHERE email = 'correo@dominio.cl';
   ```
@@ -182,4 +210,6 @@ TOKEN=$(curl -s localhost:3000/api/login -H 'Content-Type: application/json' \
 curl -s "localhost:3000/api/kpis?days=90" -H "Authorization: Bearer $TOKEN" | head -c 300
 curl -s localhost:3000/api/usuarios -H "Authorization: Bearer $TOKEN"
 ```
+Invitación en local: crear un usuario en el mantenedor (`http://localhost:8080`) y copiar el enlace del log:
+`docker compose logs backend | grep -A6 "modo consola"`.
 Flujo completo (con n8n y el monitor): ver [`../docs/e2e.md`](../docs/e2e.md).

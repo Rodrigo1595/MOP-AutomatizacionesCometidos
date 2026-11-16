@@ -48,6 +48,7 @@
             <option value="">Todos los estados</option>
             <option value="activo">Activos</option>
             <option value="inactivo">Inactivos</option>
+            <option value="pendiente">Correo sin verificar</option>
           </select>
         </div>
 
@@ -81,11 +82,13 @@
                   <td>
                     <span class="badge" :class="u.activo ? 'badge--activo' : 'badge--inactivo'" x-text="u.activo ? 'Activo' : 'Inactivo'"></span>
                     <span class="badge badge--inactivo" x-show="u.bloqueado">Bloqueado</span>
+                    <span class="badge badge--pendiente" x-show="!u.verificado" title="No ha usado el enlace que se le envió al correo">Sin verificar</span>
                   </td>
                   <td>
                     <div class="row-actions">
                       <button type="button" class="icon-btn" @click="openEdit(u)">Editar</button>
                       <button type="button" class="icon-btn" @click="unlock(u)" x-show="u.bloqueado">Desbloquear</button>
+                      <button type="button" class="icon-btn" @click="sendLink(u)" x-show="u.activo" x-text="u.verificado ? 'Nueva contraseña' : 'Reenviar invitación'"></button>
                       <button type="button" class="icon-btn" :class="u.activo && 'icon-btn--danger'" @click="toggleActive(u)" x-text="u.activo ? 'Desactivar' : 'Activar'"></button>
                     </div>
                   </td>
@@ -142,20 +145,12 @@
                   <template x-for="un in unidades" :key="un"><option :value="un" x-text="un"></option></template>
                 </select>
               </div>
-              <div class="field modal__full">
-                <label for="f-clave" x-text="editingId === null ? 'Contraseña inicial' : 'Nueva contraseña (dejar vacío para no cambiarla)'"></label>
-                <input id="f-clave" type="password" x-model="form.clave" autocomplete="new-password" aria-describedby="f-clave-reglas" />
-                <p class="field__hint">Usa una frase de varias palabras. Al guardar se hacen verificaciones adicionales.</p>
-                <ul class="reglas-clave" id="f-clave-reglas" x-show="form.clave" x-cloak aria-live="polite">
-                  <template x-for="r in reglasClave" :key="r.texto">
-                    <li :class="r.ok ? 'reglas-clave__item--ok' : 'reglas-clave__item--pendiente'">
-                      <span aria-hidden="true" x-text="r.ok ? '✓' : '•'"></span>
-                      <span x-text="r.texto"></span>
-                      <span class="sr-only" x-text="r.ok ? '(cumple)' : '(pendiente)'"></span>
-                    </li>
-                  </template>
-                </ul>
-              </div>
+              <p class="field__hint modal__full" x-show="editingId === null">
+                Se enviará una invitación al correo: la persona define su propia contraseña con ese enlace (vence en 48 horas).
+              </p>
+              <p class="field__hint modal__full" x-show="cambiaCorreo" x-cloak>
+                Al cambiar el correo, la persona no podrá entrar hasta confirmar la nueva dirección con el enlace que se le enviará.
+              </p>
               <div class="field modal__full">
                 <label class="check"><input type="checkbox" x-model="form.activo" style="width:auto" /> Usuario activo</label>
               </div>
