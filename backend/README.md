@@ -15,7 +15,7 @@ backend/
 ├── test/                node --test (npm test)
 └── src/
     ├── config.js        variables de entorno y constantes
-    ├── db/              prisma.js (cliente único), seed.js (historial de ejemplo), iniciar.js (migraciones al arrancar)
+    ├── db/              prisma.js (cliente único), iniciar.js (migraciones y admin inicial al arrancar)
     ├── models/          SOLO acceso a datos (Prisma): usuario, rol, cometido, ejecucion
     ├── services/        reglas de negocio, sin req/res: auth, password-policy, rut,
     │                    validar-cometidos, usuarios, ejecuciones, cometidos (chatbot), n8n
@@ -54,10 +54,10 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `PUT /api/usuarios/:id` | **Administrador.** Body parcial con los mismos campos (`clave` cambia la contraseña; el RUT no se puede borrar) + `desbloquear: true`. No hay borrado: se desactiva. Un admin no puede desactivarse ni quitarse el rol. |
 | `GET /api/roles` | **Administrador.** Roles disponibles. Otro rol → `403` en estas cuatro rutas. |
 | `POST /api/cometidos/validar` | **Administrador / Analista RRHH.** JSON `{encabezados, filas}` (celdas de la hoja `Cometidos` de la plantilla) → `200 {ok, filas, errores, advertencias}`. Sin efectos. |
-| `POST /api/subir-cometidos?nombre=` | **Administrador / Analista RRHH.** Mismo JSON. `400` con `errores` si no valida, `409` si ya hay una ejecución en curso, `413` si pasa de 512 KB, `415` si no es JSON. Si valida: crea la ejecución, manda `{ejecucion, filas}` normalizado al webhook de n8n y responde `202 {ejecucionId, estado, filas, advertencias}`. Ver [Carga de cometidos](#carga-de-cometidos-plantilla-oficial). |
-| `GET /api/ejecuciones/:id` | **Administrador / Analista RRHH.** Estado de la ejecución y sus filas (`en_proceso`, `terminada`, `con_errores`, `error`). |
-| `GET /api/kpis?days=` | **Administrador / Supervisor / Analista RRHH.** Cometidos de los últimos `2×days` días (hasta 2000) y cuántos son reales. El frontend calcula los indicadores. |
-| `GET /api/mis-cometidos` | **Cualquier rol.** Cometidos procesados del RUT del usuario de la sesión → `200 {rut, cometidos: [{numero_cometido, numero_expediente, numero_proceso, solicitante, estado, fecha, monto}]}`. Sin RUT en el usuario → `{rut: null, cometidos: []}`. El texto de `excepcion` solo va para los roles de abajo. |
+| `POST /api/subir-cometidos?nombre=` | **Administrador / Analista RRHH.** Mismo JSON. `400` con `errores` si no valida, `409` si ya hay una ejecución en curso, `413` si pasa de 512 KB, `415` si no es JSON. Si valida: crea la ejecución y sus cometidos (`en_proceso`, con quién subió la carga), manda `{ejecucion, filas}` normalizado al webhook de n8n y responde `202 {ejecucionId, estado, filas, advertencias}`. Ver [Carga de cometidos](#carga-de-cometidos-plantilla-oficial). |
+| `GET /api/ejecuciones/:id` | **Administrador / Analista RRHH.** Estado de la ejecución (`en_proceso`, `terminada`, `con_errores`, `error`) y sus filas `{numero_fila, rut, nombre, numero_proceso_ssd, numero_cometido_rrhh, numero_expediente_firmador, estado, excepcion}`. |
+| `GET /api/kpis?days=` | **Administrador / Supervisor / Analista RRHH.** Cometidos de los últimos `2×days` días (hasta 2000). El frontend calcula los indicadores. |
+| `GET /api/mis-cometidos` | **Cualquier rol.** Cometidos procesados del RUT del usuario de la sesión → `200 {rut, cometidos: [{numero_cometido_rrhh, numero_expediente_firmador, numero_proceso_ssd, nombre, estado, creado_en, monto_clp}]}`. Sin RUT en el usuario → `{rut: null, cometidos: []}`. El texto de `excepcion` solo va para los roles de abajo. |
 | `GET /api/cometidos?rut=` | **Administrador / Supervisor / Analista RRHH.** Lo mismo para cualquier RUT (acepta puntos y guion), con `excepcion`. `400` si el RUT no es válido. |
 | `POST /api/chat` | **Administrador / Supervisor / Analista RRHH.** Proxy hacia el chatbot. |
 | Cualquier otra ruta | `404 {error}` (con sesión; sin sesión, `/api/*` responde `401`). Un método no soportado en `/api/usuarios` o `/api/roles` responde `405` al Administrador. |
@@ -69,19 +69,32 @@ Puerto interno `3002` (**no está en `ports:` del compose**, solo alcanzable des
 ## Base de datos
 Esquema en [`prisma/schema.prisma`](prisma/schema.prisma), cambios versionados en [`prisma/migrations/`](prisma/migrations/).
 Al arrancar, el backend aplica las migraciones pendientes (`prisma migrate deploy`, reintenta hasta que PostgreSQL
-responda), siembra el historial de ejemplo y crea el admin inicial si no hay usuarios:
+responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../docs/mer.md`](../docs/mer.md):
 - `ejecuciones`: una por archivo subido (`estado`, `duracion_ms`, `error`). Es también la tabla `cargas` del MER
   (se unificó para no duplicarla): `usuario_id`, `tamano_bytes`, `hash_sha256`, `total_filas`, opcionales porque
   las ejecuciones anteriores no los tienen.
 - `estados_proceso`, `log_operaciones`, `alertas`, `reportes_diarios`: según el MER (historial de etapas, operaciones
-  del RPA por sistema, alertas de saldo TD5 / excepción técnica, reporte diario). Creadas, todavía sin código que las use.
-  `etapa` es texto hasta que exista el enum `estado_cometido`. Sus `id` son `bigint` (salvo `reportes_diarios`):
+  del RPA por sistema, alertas de saldo TD5 / excepción técnica, reporte diario). `estados_proceso` guarda cada cambio
+  de estado de un cometido y `log_operaciones` el cambio de nombre que trae RRHH; `alertas` y `reportes_diarios`
+  todavía no se usan. Sus `id` son `bigint` (salvo `reportes_diarios`):
   Prisma los entrega como `BigInt`, que `JSON.stringify` no serializa; convertirlos en el modelo antes de responder.
-- `cometidos`: uno por funcionario. `origen` es `'n8n'` (procesado por la automatización) o `'ejemplo'`
-  (historial sembrado la primera vez para que el dashboard tenga contexto). Estados reales: `en_firma` y `excepcion`.
+- `persona`: `rut` (UK, `12345678-K`, obligatorio) y `nombre`. Es el funcionario de los cometidos, el usuario del
+  sistema o ambos. El nombre oficial es el de RRHH: la planilla trae solo el RUT, así que un funcionario nuevo queda con
+  `nombre` NULL hasta que el RPA lo lee de RRHH (se muestra su RUT mientras tanto). Los usuarios siempre lo tienen.
+- `cometidos`: uno por fila de la planilla (`ejecucion_id` + `numero_fila` UK), con su `persona_id`. Se crea al subir
+  (`en_proceso`, con los datos de la planilla) y el resultado de n8n lo completa: `numero_proceso_ssd` (UK),
+  `numero_cometido_rrhh`, `numero_expediente_firmador`, `en_firma` o `excepcion`. `estado` es el enum `estado_cometido`.
+  Una fila sin resultado (o con el de otro RUT) queda en `excepcion` y la ejecución pasa a `con_errores`, aunque n8n
+  haya informado bien las demás.
+  `monto_clp` y `saldo_td5_clp` son `bigint`: el modelo los convierte a número antes de responder.
+  `origen`, `rut` y `solicitante` quedaron sin uso y se eliminan en la próxima migración.
 - `roles`: `Administrador`, `Supervisor`, `Analista RRHH`, `Consulta` (sembrados con `ON CONFLICT DO NOTHING`).
-- `usuarios`: según el MER (`rut` UK normalizado `12345678-K`, `email` UK en minúsculas, `password_hash` bcrypt,
-  `activo`, `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`.
+- `usuarios`: según el MER (`persona_id` UK, `email` UK en minúsculas, `password_hash` bcrypt, `activo`,
+  `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`. El RUT y el nombre
+  están en `persona`; la API los sigue entregando en el usuario. Solo el superusuario del `.env` no tiene persona (se
+  muestra como "Administrador"). `rut` y `nombre` de esta tabla quedaron sin uso y se eliminan en la próxima migración.
+  Cambiar el RUT de un usuario al de una persona que ya existe lo asocia a ella **sin renombrarla** (su nombre es el
+  de RRHH y está en sus cometidos), salvo que en el mismo cambio se edite también el nombre.
 
 ### Migraciones (Prisma)
 Para cambiar tablas **nunca** se edita la BD a mano ni una migración ya commiteada (Prisma guarda su checksum):

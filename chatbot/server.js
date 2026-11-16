@@ -44,7 +44,7 @@ const QUE_PUEDO_HACER =
 const RESPUESTA_KPI =
   'Por el momento no puedo responder consultas de KPIs o estadísticas por este medio. ' +
   'Puede revisar los indicadores en la sección "Dashboard KPIs" del menú, ' +
-  'que combina datos de ejemplo con los cometidos procesados por la automatización.';
+  'que muestra los cometidos procesados por la automatización.';
 
 const RESPUESTA_TECNICA =
   'No es posible compartir detalles técnicos sobre la construcción del sistema. ' +

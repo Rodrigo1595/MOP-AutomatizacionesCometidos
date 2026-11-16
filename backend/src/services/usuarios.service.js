@@ -19,11 +19,15 @@ async function validarUsuario(data, creando, actual = {}) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { error: 'El correo no tiene un formato válido.' };
     campos.email = email;
   }
-  // Obligatorio al crear; al editar no se puede borrar (la columna admite NULL
-  // solo por el administrador inicial, que se crea desde el .env sin RUT).
+  // Obligatorio al crear; al editar no se puede borrar (solo el superusuario del
+  // .env no tiene RUT). RUT y nombre se guardan en `persona`.
   if (creando || data.rut !== undefined) {
     if (data.rut === null || data.rut === undefined || String(data.rut).trim() === '') return { error: 'El RUT es obligatorio.' };
     if (!(campos.rut = normalizarRut(data.rut))) return { error: 'El RUT no es válido (revisa el dígito verificador).' };
+  }
+  // El superusuario no tiene persona: para darle una hacen falta RUT y nombre juntos.
+  if (!creando && !actual.rut && (campos.rut !== undefined) !== (campos.nombre !== undefined)) {
+    return { error: 'Para registrar el RUT o el nombre de este usuario, indica ambos.' };
   }
   if (data.unidad !== undefined) campos.unidad = String(data.unidad || '').trim().slice(0, 100) || null;
   if (data.activo !== undefined) campos.activo = Boolean(data.activo);
@@ -44,11 +48,11 @@ async function validarUsuario(data, creando, actual = {}) {
 }
 
 // Mensaje para una violacion de unicidad (Prisma P2002), o null si el error es otro.
-// La restriccion violada es usuarios_rut_key o usuarios_email_key.
+// La restriccion violada es usuarios_persona_id_key (otro usuario con ese RUT) o usuarios_email_key.
 function mensajeDuplicado(err) {
   if (err.code !== 'P2002') return null;
   const restriccion = err.meta?.driverAdapterError?.cause?.constraint?.index ?? String(err.meta?.target ?? '');
-  return `Ya existe un usuario con ese ${/rut/.test(restriccion) ? 'RUT' : 'correo'}.`;
+  return `Ya existe un usuario con ese ${/persona/.test(restriccion) ? 'RUT' : 'correo'}.`;
 }
 
 module.exports = { validarUsuario, mensajeDuplicado };

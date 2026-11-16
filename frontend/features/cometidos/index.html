@@ -63,16 +63,16 @@
             <tbody>
               <template x-for="(c, i) in cometidos" :key="i">
                 <tr>
-                  <td class="strong" x-text="c.numero_cometido || 'Sin número aún'"></td>
-                  <td x-show="buscando" x-text="c.solicitante || '—'"></td>
-                  <td x-text="formatFecha(c.fecha)"></td>
+                  <td class="strong" x-text="c.numero_cometido_rrhh || 'Sin número aún'"></td>
+                  <td x-show="buscando" x-text="c.nombre || '—'"></td>
+                  <td x-text="formatFecha(c.creado_en)"></td>
                   <td>
                     <span class="badge" :class="'badge--' + estado(c).clase" x-text="estado(c).label"></span>
                     <div class="estado-ayuda" x-text="estado(c).ayuda"></div>
                     <div class="estado-detalle" x-show="c.excepcion" x-text="c.excepcion"></div>
                   </td>
-                  <td x-text="c.numero_expediente || '—'"></td>
-                  <td class="num" x-text="formatMonto(c.monto)"></td>
+                  <td x-text="c.numero_expediente_firmador || '—'"></td>
+                  <td class="num" x-text="formatMonto(c.monto_clp)"></td>
                 </tr>
               </template>
               <tr x-show="loading">

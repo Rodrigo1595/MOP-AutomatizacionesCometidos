@@ -21,7 +21,7 @@ erDiagram
     persona {
         int id PK
         varchar rut UK "12345678-K, obligatorio"
-        varchar nombre "obligatorio"
+        varchar nombre "NULL hasta que RRHH lo entrega"
         timestamptz creado_en
         timestamptz actualizado_en
     }
@@ -93,7 +93,7 @@ erDiagram
     estados_proceso {
         bigint id PK
         int cometido_id FK
-        estado_cometido etapa "texto hasta crear el enum"
+        estado_cometido etapa
         text detalle
         timestamptz creado_en
     }
@@ -142,20 +142,20 @@ erDiagram
 | `usuarios` | Se agrega `unidad`. | La usa el mantenedor de usuarios. |
 | `cometidos.carga_id` → `ejecucion_id` | Obligatorio. | Todo cometido viene de una carga: el historial de ejemplo se elimina (2026-11-15). |
 | `cometidos` | Se agregan `unidad`, `excepcion` y `min_rrhh`/`min_ssd`/`min_firma`/`min_total`. | Ya existen en la BD y los usan el dashboard de KPIs, el chatbot y el RPA. |
-| `persona` | Tabla nueva (`rut` UK y `nombre`, ambos obligatorios). `usuarios.persona_id` reemplaza a `usuarios.rut` y `usuarios.nombre`; `cometidos.persona_id` reemplaza a `rut_funcionario` y `nombre_funcionario`. | Una persona puede ser funcionario, usuario o ambas: el RUT y el nombre se guardan una sola vez. Decidido el 2026-11-03 y detallado el 2026-11-15 (ver abajo). |
+| `persona` | Tabla nueva (`rut` UK obligatorio y `nombre`, que lo pone RRHH). `usuarios.persona_id` reemplaza a `usuarios.rut` y `usuarios.nombre`; `cometidos.persona_id` reemplaza a `rut_funcionario` y `nombre_funcionario`. | Una persona puede ser funcionario, usuario o ambas: el RUT y el nombre se guardan una sola vez. Decidido el 2026-11-03 y detallado el 2026-11-15 (ver abajo). |
 | `cometidos.numero_*` | Tres columnas, una por sistema: `numero_cometido_rrhh`, `numero_proceso_ssd` (UK) y `numero_expediente_firmador`. Salen del MER `numero_proceso` y `numero_documento_ssd`. | Los nombres anteriores se confundían: en la BD `numero_proceso` guarda el N° de Proceso de SSD (el que devuelve SSD al grabar y RRHH pide como "N° Proceso SSD"), no el número de cometido, y `numero_documento_ssd` era ese mismo número. Decidido el 2026-11-15. |
 
 ## Estado en la base de datos
 
 - **Ya creadas** (PR #35): `roles`, `usuarios`, `ejecuciones`, `estados_proceso`, `log_operaciones`, `alertas` y `reportes_diarios`.
-- **`cometidos`**: la BD todavía tiene la versión anterior. Tiene `origen`, `rut`, `solicitante`, `monto`, `fecha` y `estado` como texto, y le faltan `numero_fila`, `destino`, `fecha_inicio`, `fecha_termino`, `dias_cometido`, `considerando`, `porcentaje_cometido`, `imputacion_td5`, `saldo_td5_clp`, `firmado_en`, `creado_en` y `actualizado_en`. Se ajusta en el punto 2 del TODO, con una propuesta antes de migrar y renombres con `RENAME COLUMN`.
-- **Números de cada sistema en `cometidos`**: hoy se llaman `numero_cometido` (RRHH), `numero_proceso` (SSD) y `numero_expediente` (Firmador). Se renombran con `RENAME COLUMN` a `numero_cometido_rrhh`, `numero_proceso_ssd` y `numero_expediente_firmador`. El cambio alcanza a `backend/src/models/cometido.model.js` (chatbot y detalle de la ejecución) y a la tabla de resultados de `frontend/features/xls-upload/index.html`; las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian. Antes del `UNIQUE` en `numero_proceso_ssd`, revisar que no haya valores repetidos en los cometidos existentes.
-- **Enum `estado_cometido`**: no existe todavía. `cometidos.estado` y `estados_proceso.etapa` son texto. Valores en uso: `en_proceso`, `en_revision`, `en_firma`, `firmado`, `rechazado` y `excepcion`.
+- **`persona` y `cometidos` según el MER** (migración `20261116120000_persona_y_cometidos_mer`, punto 2 del TODO): `persona` creada y poblada; `cometidos` con los renombres (`numero_cometido_rrhh`, `numero_proceso_ssd` UK, `numero_expediente_firmador`, `monto_clp`, `creado_en`) y las columnas nuevas; enum `estado_cometido` en `cometidos.estado` y `estados_proceso.etapa`. Las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian.
+- **Columnas antiguas sin uso**, que elimina la migración B: `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut` y `cometidos.solicitante`.
+- **Sin llenar todavía** (el RPA no entrega el dato): `saldo_td5_clp`, `firmado_en`, `min_rrhh`, `min_ssd` y `min_firma`. `min_total` es la duración de la ejecución dividida por sus filas.
 - **`hash_sha256` y `tamano_bytes`**: falta decidir cómo se calculan. El backend recibe el JSON que arma el navegador, no el `.xlsx`.
 
-## Tabla `persona` (decidida, sin migrar)
+## Tabla `persona`
 
-Decidida el 2026-11-03; las reglas de abajo, el 2026-11-15. Todavía no está en la BD. Se hace junto con el ajuste de `cometidos` (punto 2 del TODO).
+Decidida el 2026-11-03; las reglas de abajo, el 2026-11-15. Creada en la migración A (2026-11-16, punto 2 del TODO).
 
 Una persona puede ser funcionario, usuario del sistema o ambas cosas. Hoy su nombre y su RUT se repiten en `usuarios` (`rut`, `nombre`) y en cada cometido (`rut`, `solicitante`). Con `persona`:
 - `usuarios.persona_id` FK UK (una persona tiene como máximo un usuario). `email`, la clave, el rol y la unidad se quedan en `usuarios`.
@@ -164,16 +164,16 @@ Una persona puede ser funcionario, usuario del sistema o ambas cosas. Hoy su nom
 - La unidad no va en `persona`: la del cometido es la que tenía el funcionario en ese momento.
 
 Reglas:
-1. **`rut` y `nombre` obligatorios.** `rut` con dígito verificador válido.
+1. **`rut` obligatorio** con dígito verificador válido. **`nombre` puede ser NULL** mientras RRHH no lo entregue (cambio del 2026-11-16, ver punto 4).
 2. **Superusuario del servidor**: el Administrador que se crea desde el `.env` (`ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH`) no es una persona y queda con `persona_id` NULL. Es el único usuario sin persona: el mantenedor siempre crea usuarios con RUT y nombre. `GET /api/usuarios` lo muestra como "Administrador".
 3. **Historial de ejemplo**: se eliminan los cometidos con `origen = 'ejemplo'` (no tienen RUT). Con eso `cometidos.ejecucion_id` pasa a obligatorio y `origen` sobra, porque todos vienen de n8n. Efectos: el dashboard queda solo con cometidos reales (el desglose por etapa venía del historial de ejemplo) y `seed.js` deja de sembrarlo. El mock de 3 cometidos del chatbot no depende de esta tabla.
-4. **Nombre en la plantilla**: se agrega la columna "Nombre" a `plantilla-cometidos.xlsx` (generador `scripts/plantilla/generar_plantilla.py` y `validar-cometidos.js`, con la misma lista permitida de caracteres que el resto). Al subir: si el RUT existe se usa esa persona; si no, se crea con el RUT y el nombre de la plantilla. Así una fila que falla antes de llegar a RRHH igual queda asociada a una persona. Coordinar con Roberto (EP-01/EP-02).
-5. **Nombre distinto en RRHH**: el nombre oficial es el de RRHH. El RPA lo lee (`#txtNombre`). Si no coincide con el de la persona, se actualiza `persona.nombre` con el de RRHH y el cambio queda en `log_operaciones`.
+4. **Sin nombre en la plantilla** (cambio del 2026-11-16, reemplaza la columna "Nombre" decidida el 2026-11-15): en RRHH basta el RUT para que aparezca el nombre del funcionario, y el nombre escrito a mano se reemplazaba igual por el de RRHH minutos después. Al subir: si el RUT existe se usa esa persona; si no, se crea solo con el RUT (`nombre` NULL) y la fila igual queda asociada a ella. Las pantallas muestran el RUT mientras no haya nombre.
+5. **Nombre desde RRHH**: el nombre oficial es el de RRHH. El RPA lo lee (`#txtNombre`). Si la persona no tenía nombre o no coincide, se actualiza `persona.nombre` con el de RRHH y queda en `log_operaciones`. Hoy el RPA solo informa el nombre en las filas exitosas: una persona nueva cuya primera fila falla después de RRHH sigue sin nombre hasta su próximo cometido.
 6. **Nombre histórico**: el cometido no guarda copia del nombre y muestra siempre el vigente de `persona`, también en los cometidos antiguos. No se guarda la ruta de la resolución PDF.
 7. **API y frontend**: `GET /api/usuarios` sigue entregando `nombre` y `rut` (con un JOIN a `persona`), así el mantenedor no cambia. Igual para el chatbot y el dashboard.
 
 Migración en dos pasos:
-- **A**: borrar el historial de ejemplo, crear `persona`, poblarla desde `usuarios` (salvo el superusuario) y desde los cometidos de n8n agrupando por RUT, agregar y llenar `persona_id`, y marcar los `NOT NULL`. Las columnas antiguas siguen.
+- **A** (`20261116120000_persona_y_cometidos_mer`): borrar el historial de ejemplo y los cometidos procesados contra legacy-mocks (anteriores al 2026-11-14 14:01 -03), crear `persona`, poblarla desde los cometidos de n8n agrupando por RUT (nombre de RRHH, el más reciente) y desde `usuarios` (salvo el superusuario), agregar y llenar `persona_id`, y marcar los `NOT NULL`. Las columnas antiguas siguen. Empieza con verificaciones: si hay un usuario sin RUT (aparte del superusuario), un cometido sin RUT o sin ningún nombre para su RUT, N° de Proceso SSD repetidos o estados fuera del enum, se detiene sin cambiar nada.
 - **B** (otro PR, después de verificar en producción que ningún usuario ni cometido quedó sin persona): eliminar `usuarios.rut`, `usuarios.nombre`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.origen`.
 
 Hacer un backup antes de A: borrar el historial de ejemplo no se puede deshacer.

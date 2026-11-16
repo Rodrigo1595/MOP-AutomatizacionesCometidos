@@ -41,7 +41,7 @@ Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y 
 3. n8n ejecuta el flujo RRHH → SSD → RRHH → Firmador con Playwright; el avance se ve en vivo en el monitor (noVNC).
 4. El resultado queda en PostgreSQL y alimenta el dashboard de KPIs y el chatbot.
 
-El dashboard muestra los cometidos procesados junto a un historial de ejemplo, identificado como tal en pantalla. Fuera de eso no hay datos de respaldo inventados: si el backend no responde, el dashboard y el chatbot lo avisan en vez de mostrar cifras o estados ficticios.
+El dashboard muestra solo los cometidos procesados por la automatización; no hay datos de ejemplo ni de respaldo inventados: si el backend no responde, el dashboard y el chatbot lo avisan en vez de mostrar cifras o estados ficticios.
 
 Las páginas que emulaban RRHH, SSD y Firmador (`legacy-mocks`) se usaron hasta el 2026-11-14 y se eliminaron al pasar a los sistemas reales.
 
