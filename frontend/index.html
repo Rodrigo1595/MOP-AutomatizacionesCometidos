@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Iniciar sesión - Simple Cometidos</title>
   <link rel="stylesheet" href="shared/css/base.css" />
+  <link rel="stylesheet" href="shared/css/mfa.css" />
   <link rel="stylesheet" href="features/auth/login.css" />
   <script src="shared/js/auth.js" data-login-page></script>
+  <script src="shared/vendor/qrcode-generator.js" defer></script>
+  <script src="shared/js/mfa.js" defer></script>
   <script src="features/auth/login.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
@@ -19,21 +22,102 @@
 
   <div class="login-hero">
     <main class="card login-card" x-data="loginForm()">
-      <h1 class="card__title">Iniciar sesión</h1>
-      <p class="card__subtitle">Sistema de Automatización de Cometidos y Viáticos</p>
 
-      <form @submit.prevent="submit()">
-        <div class="field">
-          <label for="usuario">Correo</label>
-          <input id="usuario" type="email" x-model="usuario" autocomplete="username" placeholder="nombre@ejemplo.cl" />
+      <!-- Paso 1: correo y contraseña -->
+      <template x-if="paso === 'clave'">
+        <div>
+          <h1 class="card__title">Iniciar sesión</h1>
+          <p class="card__subtitle">Sistema de Automatización de Cometidos y Viáticos</p>
+          <form @submit.prevent="submit()">
+            <div class="field">
+              <label for="usuario">Correo</label>
+              <input id="usuario" type="email" x-model="usuario" autocomplete="username" placeholder="nombre@ejemplo.cl" />
+            </div>
+            <div class="field">
+              <label for="clave">Contraseña</label>
+              <input id="clave" type="password" x-model="clave" autocomplete="current-password" placeholder="••••••••" />
+            </div>
+            <p class="form-error" x-text="error"></p>
+            <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Ingresando…' : 'Ingresar'">Ingresar</button>
+          </form>
         </div>
-        <div class="field">
-          <label for="clave">Contraseña</label>
-          <input id="clave" type="password" x-model="clave" autocomplete="current-password" placeholder="••••••••" />
+      </template>
+
+      <!-- Paso 2a: código de la app (o de recuperación) -->
+      <template x-if="paso === 'codigo'">
+        <div>
+          <h1 class="card__title">Verificación en dos pasos</h1>
+          <p class="card__subtitle" x-text="usarRecuperacion ? 'Escribe uno de tus códigos de recuperación (cada uno sirve una sola vez).' : 'Abre tu app autenticadora y escribe el código de 6 dígitos de Simple Cometidos.'"></p>
+          <form @submit.prevent="verificar()">
+            <div class="field">
+              <label for="codigo" x-text="usarRecuperacion ? 'Código de recuperación' : 'Código de 6 dígitos'"></label>
+              <input id="codigo" x-ref="codigo" class="mfa-codigo" x-model="codigo" @input="limpiarCodigo()"
+                :inputmode="usarRecuperacion ? 'text' : 'numeric'" :autocomplete="usarRecuperacion ? 'off' : 'one-time-code'"
+                :maxlength="usarRecuperacion ? 11 : 6" :placeholder="usarRecuperacion ? 'XXXXX-XXXXX' : '123456'" spellcheck="false" />
+            </div>
+            <p class="form-error" x-text="error"></p>
+            <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Verificando…' : 'Verificar'"></button>
+          </form>
+          <button type="button" class="mfa-enlace" @click="alternarRecuperacion()"
+            x-text="usarRecuperacion ? 'Usar el código de la app' : '¿No tienes tu teléfono? Usa un código de recuperación'"></button>
+          <button type="button" class="mfa-enlace" @click="reiniciar()">Volver</button>
         </div>
-        <p class="form-error" x-text="error"></p>
-        <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Ingresando…' : 'Ingresar'">Ingresar</button>
-      </form>
+      </template>
+
+      <!-- Paso 2b: configurar la app autenticadora (primera vez) -->
+      <template x-if="paso === 'enrolar'">
+        <div>
+          <h1 class="card__title">Protege tu cuenta</h1>
+          <p class="card__subtitle">Además de tu contraseña, para entrar necesitarás un código de tu teléfono. Se configura una sola vez.</p>
+          <ol class="mfa-pasos">
+            <li>Instala en tu teléfono una app autenticadora gratuita: <span x-text="apps"></span>.</li>
+            <li>En la app, toca <strong>+</strong> y escanea este código QR.</li>
+            <li>Escribe abajo el código de 6 dígitos que aparece en la app.</li>
+          </ol>
+          <img class="mfa-qr" :src="qr" alt="Código QR para la app autenticadora" />
+          <p class="field__hint" style="text-align:center">¿No puedes escanear? Escribe esta clave en la app:</p>
+          <code class="mfa-clave" x-text="secreto"></code>
+          <form @submit.prevent="activar()">
+            <div class="field">
+              <label for="codigo-nuevo">Código de 6 dígitos</label>
+              <input id="codigo-nuevo" x-ref="codigo" class="mfa-codigo" x-model="codigo" @input="limpiarCodigo()"
+                inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+            </div>
+            <p class="form-error" x-text="error"></p>
+            <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Activando…' : 'Activar y continuar'"></button>
+          </form>
+          <button type="button" class="mfa-enlace" @click="reiniciar()">Volver</button>
+        </div>
+      </template>
+
+      <!-- Códigos de recuperación (solo se muestran una vez) -->
+      <template x-if="paso === 'codigos'">
+        <div>
+          <h1 class="card__title">Guarda tus códigos de recuperación</h1>
+          <p class="card__subtitle">Si pierdes tu teléfono, cada código te deja entrar <strong>una vez</strong>. No se vuelven a mostrar.</p>
+          <div class="mfa-codigos"><template x-for="c in codigos" :key="c"><span x-text="c"></span></template></div>
+          <div class="mfa-acciones">
+            <button type="button" class="btn btn--ghost" @click="descargar()">Descargar</button>
+            <button type="button" class="btn btn--ghost" @click="copiar()" x-text="copiado ? 'Copiados ✓' : 'Copiar'"></button>
+          </div>
+          <label class="check"><input type="checkbox" x-model="guardados" style="width:auto" /> Los guardé en un lugar seguro</label>
+          <p class="form-error" x-text="error"></p>
+          <button type="button" class="btn btn--primary btn--block" :disabled="!guardados" @click="continuar()">Continuar</button>
+        </div>
+      </template>
+
+      <!-- Entró con un código de recuperación -->
+      <template x-if="paso === 'aviso'">
+        <div>
+          <h1 class="card__title">Entraste con un código de recuperación</h1>
+          <p class="mfa-aviso">
+            Te quedan <strong x-text="restantes"></strong> código(s). Cuando recuperes tu teléfono (o tengas uno nuevo),
+            entra a <strong>Mi cuenta</strong> para configurarlo y generar códigos nuevos.
+          </p>
+          <button type="button" class="btn btn--primary btn--block" @click="continuar()">Continuar</button>
+        </div>
+      </template>
+
       <p class="login-disclaimer">Proyecto académico de título (Duoc UC). <strong>No es un sitio oficial del Ministerio de Obras Públicas</strong>; no ingreses aquí tu clave institucional.</p>
     </main>
   </div>

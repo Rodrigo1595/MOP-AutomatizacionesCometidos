@@ -53,31 +53,41 @@ model Rol {
 // se crea desde el .env. `rut` y `nombre` de aqui son de antes de `persona`: ya
 // no se leen ni se escriben y se eliminan en la proxima migracion.
 model Usuario {
-  id                  Int           @id @default(autoincrement())
-  rol_id              Int
-  persona_id          Int?          @unique
-  rut                 String?       @unique @db.VarChar(12)
-  nombre              String?       @db.VarChar(150)
-  email               String        @unique @db.VarChar(254)
-  unidad              String?       @db.VarChar(100)
+  id                     Int                  @id @default(autoincrement())
+  rol_id                 Int
+  persona_id             Int?                 @unique
+  rut                    String?              @unique @db.VarChar(12)
+  nombre                 String?              @db.VarChar(150)
+  email                  String               @unique @db.VarChar(254)
+  unidad                 String?              @db.VarChar(100)
   // NULL mientras la persona no defina su clave con el enlace de invitacion.
-  password_hash       String?       @db.VarChar(100)
-  activo              Boolean       @default(true)
-  intentos_fallidos   Int           @default(0) @db.SmallInt
-  bloqueado_hasta     DateTime?     @db.Timestamptz(6)
-  ultimo_acceso       DateTime?     @db.Timestamptz(6)
+  password_hash          String?              @db.VarChar(100)
+  activo                 Boolean              @default(true)
+  intentos_fallidos      Int                  @default(0) @db.SmallInt
+  bloqueado_hasta        DateTime?            @db.Timestamptz(6)
+  ultimo_acceso          DateTime?            @db.Timestamptz(6)
   // Cuando uso un enlace enviado a `email` (prueba que el correo es suyo). NULL = no puede iniciar sesion.
-  email_verificado_en DateTime?     @db.Timestamptz(6)
+  email_verificado_en    DateTime?            @db.Timestamptz(6)
   // Los tokens emitidos antes de esta fecha dejan de servir (cambio de clave o de
   // correo, desactivacion): cierra las sesiones abiertas aunque el JWT no haya vencido.
-  sesiones_desde      DateTime?     @db.Timestamptz(6)
-  creado_en           DateTime      @default(now()) @db.Timestamptz(6)
-  actualizado_en      DateTime      @default(now()) @db.Timestamptz(6)
-  rol                 Rol           @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  persona             Persona?      @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  ejecuciones         Ejecucion[]
-  alertas_atendidas   Alerta[]
-  tokens_correo       TokenCorreo[]
+  sesiones_desde         DateTime?            @db.Timestamptz(6)
+  // MFA TOTP (services/mfa.service.js). Los secretos van cifrados con AES-256-GCM
+  // (MFA_ENC_KEY): una copia de la BD sola no sirve para generar codigos.
+  // `totp_secreto_pendiente` es el de un enrolamiento o cambio de telefono sin
+  // confirmar: el activo sigue sirviendo hasta que se confirma el nuevo.
+  totp_secreto           String?              @db.VarChar(200)
+  totp_secreto_pendiente String?              @db.VarChar(200)
+  totp_activo_desde      DateTime?            @db.Timestamptz(6)
+  // Ultimo paso de 30 s aceptado: un codigo ya usado no vuelve a servir.
+  totp_ultimo_paso       BigInt?
+  creado_en              DateTime             @default(now()) @db.Timestamptz(6)
+  actualizado_en         DateTime             @default(now()) @db.Timestamptz(6)
+  rol                    Rol                  @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  persona                Persona?             @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ejecuciones            Ejecucion[]
+  alertas_atendidas      Alerta[]
+  tokens_correo          TokenCorreo[]
+  codigos_recuperacion   CodigoRecuperacion[]
 
   @@map("usuarios")
 }
@@ -105,6 +115,20 @@ model TokenCorreo {
 // Cada carga enviada a la automatizacion. Es la tabla `cargas` del MER: se
 // unifico aqui para no duplicarla (archivo = nombre_archivo, creada = creada_en).
 // Las columnas del MER quedan opcionales porque las ejecuciones previas no las tienen.
+// Codigos de recuperacion del MFA (10 por persona, de un solo uso). Se guarda el
+// HMAC-SHA256 del codigo con una clave derivada de MFA_ENC_KEY, no el codigo.
+model CodigoRecuperacion {
+  id         Int       @id @default(autoincrement())
+  usuario_id Int
+  hash       String    @db.Char(64)
+  creado_en  DateTime  @default(now()) @db.Timestamptz(6)
+  usado_en   DateTime? @db.Timestamptz(6)
+  usuario    Usuario   @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([usuario_id])
+  @@map("codigos_recuperacion")
+}
+
 model Ejecucion {
   id           Int        @id @default(autoincrement())
   archivo      String?

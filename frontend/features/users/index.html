@@ -83,12 +83,16 @@
                     <span class="badge" :class="u.activo ? 'badge--activo' : 'badge--inactivo'" x-text="u.activo ? 'Activo' : 'Inactivo'"></span>
                     <span class="badge badge--inactivo" x-show="u.bloqueado">Bloqueado</span>
                     <span class="badge badge--pendiente" x-show="!u.verificado" title="No ha usado el enlace que se le envió al correo">Sin verificar</span>
+                    <span class="badge" :class="u.mfa ? 'badge--activo' : 'badge--pendiente'" x-show="u.verificado"
+                      :title="u.mfa ? 'Entra con contraseña y código de su app autenticadora' : 'Configurará su app autenticadora en su próximo ingreso'"
+                      x-text="u.mfa ? 'MFA' : 'Sin MFA'"></span>
                   </td>
                   <td>
                     <div class="row-actions">
                       <button type="button" class="icon-btn" @click="openEdit(u)">Editar</button>
                       <button type="button" class="icon-btn" @click="unlock(u)" x-show="u.bloqueado">Desbloquear</button>
                       <button type="button" class="icon-btn" @click="sendLink(u)" x-show="u.activo" x-text="u.verificado ? 'Nueva contraseña' : 'Reenviar invitación'"></button>
+                      <button type="button" class="icon-btn" @click="resetMfa(u)" x-show="u.mfa">Restablecer MFA</button>
                       <button type="button" class="icon-btn" :class="u.activo && 'icon-btn--danger'" @click="toggleActive(u)" x-text="u.activo ? 'Desactivar' : 'Activar'"></button>
                     </div>
                   </td>

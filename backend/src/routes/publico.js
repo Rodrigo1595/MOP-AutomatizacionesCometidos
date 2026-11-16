@@ -1,6 +1,6 @@
 // Puerto publico (3000, expuesto como api.<dominio> via Cloudflare Tunnel).
-// Todo /api/* exige sesion salvo el login y los enlaces enviados por correo; el
-// rol se exige por ruta.
+// Todo /api/* exige sesion salvo el login, los pasos del MFA (con su desafio) y
+// los enlaces enviados por correo; el rol se exige por ruta.
 const { ROLES_CARGA, ROLES_BUSQUEDA } = require('../config');
 const { json, despachar } = require('../http/respuesta');
 const { setCors } = require('../middleware/cors');
@@ -12,6 +12,7 @@ const cometidosCtrl = require('../controllers/cometidos.controller');
 const enlacesCtrl = require('../controllers/enlaces.controller');
 const ejecucionesCtrl = require('../controllers/ejecuciones.controller');
 const kpisCtrl = require('../controllers/kpis.controller');
+const mfaCtrl = require('../controllers/mfa.controller');
 const usuariosCtrl = require('../controllers/usuarios.controller');
 
 const SIN_ROL_CARGA = 'Tu rol no permite subir cometidos.';
@@ -28,6 +29,10 @@ const RUTAS_ABIERTAS = [
   // El token del enlace hace de credencial (de un solo uso, limite por IP).
   { metodo: 'POST', ruta: /^\/api\/enlace\/consultar$/, handler: enlacesCtrl.consultar },
   { metodo: 'POST', ruta: /^\/api\/enlace\/usar$/, handler: enlacesCtrl.usar },
+  // Segundo paso del login: el desafio (token de 5 min, solo para esto) hace de credencial.
+  { metodo: 'POST', ruta: /^\/api\/mfa\/verificar$/, handler: mfaCtrl.verificar },
+  { metodo: 'POST', ruta: /^\/api\/mfa\/enrolar$/, handler: mfaCtrl.enrolar },
+  { metodo: 'POST', ruta: /^\/api\/mfa\/activar$/, handler: mfaCtrl.activar },
 ];
 
 // Rutas con sesion (ctx.sesion = { id, email, rol, rut }).
@@ -40,6 +45,12 @@ const RUTAS_CON_SESION = [
   { metodo: 'POST', ruta: /^\/api\/subir-cometidos$/, handler: soloCarga(cometidosCtrl.subir) },
   { metodo: 'POST', ruta: /^\/api\/cometidos\/validar$/, handler: soloCarga(cometidosCtrl.validar) },
   { metodo: 'GET', ruta: /^\/api\/mis-cometidos$/, handler: cometidosCtrl.mios },
+  // "Mi cuenta": cualquier rol, sobre su propio usuario.
+  { metodo: 'GET', ruta: /^\/api\/cuenta$/, handler: mfaCtrl.cuenta },
+  { metodo: 'POST', ruta: /^\/api\/cuenta\/mfa\/enrolar$/, handler: mfaCtrl.enrolarCuenta },
+  { metodo: 'POST', ruta: /^\/api\/cuenta\/mfa\/activar$/, handler: mfaCtrl.activarCuenta },
+  { metodo: 'POST', ruta: /^\/api\/cuenta\/mfa\/codigos$/, handler: mfaCtrl.regenerarCodigos },
+  { metodo: 'POST', ruta: /^\/api\/cuenta\/mfa\/desactivar$/, handler: mfaCtrl.desactivarCuenta },
   { metodo: 'GET', ruta: /^\/api\/cometidos$/, handler: soloBusqueda(cometidosCtrl.buscar) },
   { metodo: 'GET', ruta: /^\/api\/kpis$/, handler: soloBusqueda(kpisCtrl.obtener) },
   { metodo: 'GET', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: soloCarga(ejecucionesCtrl.obtener) },
@@ -48,8 +59,9 @@ const RUTAS_CON_SESION = [
   { metodo: 'POST', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.crear) },
   { metodo: 'PUT', ruta: /^\/api\/usuarios\/(\d+)$/, handler: soloAdmin(usuariosCtrl.actualizar) },
   { metodo: 'POST', ruta: /^\/api\/usuarios\/(\d+)\/enlace$/, handler: soloAdmin(usuariosCtrl.enviarEnlace) },
+  { metodo: 'POST', ruta: /^\/api\/usuarios\/(\d+)\/restablecer-mfa$/, handler: soloAdmin(mfaCtrl.restablecer) },
   // Cualquier otro metodo sobre usuarios/roles: 403 si no es admin, 405 si lo es.
-  { ruta: /^\/api\/(usuarios(\/\d+(\/enlace)?)?|roles)$/, handler: soloAdmin(metodoNoPermitido) },
+  { ruta: /^\/api\/(usuarios(\/\d+(\/(enlace|restablecer-mfa))?)?|roles)$/, handler: soloAdmin(metodoNoPermitido) },
 ];
 
 function metodoNoPermitido(req, res) {

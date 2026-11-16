@@ -216,6 +216,18 @@ function usersPage() {
       this.update(user, { desbloquear: true }, `${user.email} desbloqueado`);
     },
 
+    // Borra su segundo factor y cierra sus sesiones: en su próximo login vuelve a
+    // configurar la app autenticadora (p. ej. perdió el teléfono y los códigos).
+    async resetMfa(user) {
+      if (!confirm(`¿Restablecer el segundo factor de ${user.email}? Se cerrarán sus sesiones y deberá configurar su app autenticadora de nuevo al entrar.`)) return;
+      try {
+        this.replaceUser(await this.api(`/api/usuarios/${user.id}/restablecer-mfa`, { method: "POST" }));
+        this.notify(`Segundo factor de ${user.email} restablecido`);
+      } catch (err) {
+        this.notify(err.message, true);
+      }
+    },
+
     // Reenvía la invitación (cuenta pendiente) o un enlace para definir una
     // contraseña nueva (cuenta verificada). La clave actual sigue sirviendo hasta que lo use.
     async sendLink(user) {

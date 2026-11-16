@@ -19,8 +19,8 @@ const AUTH_IS_PUBLIC_PAGE = document.currentScript.hasAttribute("data-public-pag
 // Las features viven todas en features/<feature>/, el login en la raíz.
 const AUTH_LOGIN_URL = AUTH_IS_LOGIN_PAGE ? "index.html" : "../../index.html";
 const AUTH_HOME_URL = "features/home/home.html";
-// El rol Consulta solo tiene "Mis cometidos": entra ahí y cualquier otra página lo
-// devuelve ahí. Es comodidad de navegación; el backend igual le niega los datos.
+// El rol Consulta solo tiene "Mis cometidos" (y "Mi cuenta"): entra ahí y cualquier
+// otra página lo devuelve ahí. Es comodidad de navegación; el backend igual le niega los datos.
 const AUTH_CONSULTA_URL = "features/cometidos/index.html";
 
 // Local: backend en :3000. Producción: api.<dominio> (app.<dominio> -> api.<dominio>).
@@ -92,6 +92,6 @@ if (AUTH_IS_PUBLIC_PAGE) {
   if (sessionToken()) location.replace(sessionHomeUrl());
 } else if (!sessionToken()) {
   endSession();
-} else if (sessionRole() === "Consulta" && !location.pathname.includes("/features/cometidos/")) {
+} else if (sessionRole() === "Consulta" && !/\/features\/(cometidos|cuenta)\//.test(location.pathname)) {
   location.replace("../cometidos/index.html");
 }

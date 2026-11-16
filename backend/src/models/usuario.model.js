@@ -15,7 +15,7 @@ const nombreDe = (u) => (u.persona ? u.persona.nombre || u.persona.rut : NOMBRE_
 function publico(u) {
   return {
     id: u.id, rut: rutDe(u), nombre: nombreDe(u), email: u.email, rol: u.rol.nombre, unidad: u.unidad,
-    activo: u.activo, bloqueado: estaBloqueado(u), verificado: u.email_verificado_en !== null,
+    activo: u.activo, bloqueado: estaBloqueado(u), verificado: u.email_verificado_en !== null, mfa: u.totp_activo_desde !== null,
     ultimo_acceso: u.ultimo_acceso, creado_en: u.creado_en,
   };
 }
@@ -40,6 +40,7 @@ async function paraLogin(email) {
   return {
     id: u.id, nombre: nombreDe(u), email: u.email, password_hash: u.password_hash, activo: u.activo,
     bloqueado: estaBloqueado(u), verificado: u.email_verificado_en !== null, rol: u.rol.nombre,
+    mfa_activo: u.totp_activo_desde !== null,
   };
 }
 

@@ -21,6 +21,11 @@ stub('services/auth.service', {
 });
 stub('controllers/auth.controller', { login: ok('login') });
 stub('controllers/enlaces.controller', { consultar: ok('enlace-consultar'), usar: ok('enlace-usar') });
+stub('controllers/mfa.controller', {
+  verificar: ok('mfa-verificar'), enrolar: ok('mfa-enrolar'), activar: ok('mfa-activar'), cuenta: ok('cuenta'),
+  enrolarCuenta: ok('cuenta-enrolar'), activarCuenta: ok('cuenta-activar'), regenerarCodigos: ok('cuenta-codigos'),
+  desactivarCuenta: ok('cuenta-desactivar'), restablecer: ok('restablecer-mfa'),
+});
 stub('controllers/chat.controller', { proxyChat: ok('chat') });
 stub('controllers/cometidos.controller', { subir: ok('subir'), validar: ok('validar'), mios: ok('mios'), buscar: ok('buscar') });
 stub('controllers/ejecuciones.controller', { obtener: ok('ejecucion') });
@@ -91,4 +96,26 @@ test('enviar enlace a un usuario: solo Administrador, solo POST', async () => {
   assert.equal((await pedir('POST', '/api/usuarios/5/enlace', 'token-consulta')).status, 403);
   assert.equal(await (await pedir('POST', '/api/usuarios/5/enlace', 'token-admin')).text(), 'enviar-enlace');
   assert.equal((await pedir('GET', '/api/usuarios/5/enlace', 'token-admin')).status, 405);
+});
+
+test('pasos del MFA en el login: sin sesion (el desafio va en el body), solo POST', async () => {
+  for (const paso of ['verificar', 'enrolar', 'activar']) {
+    assert.equal(await (await pedir('POST', `/api/mfa/${paso}`)).text(), `mfa-${paso}`);
+    assert.equal((await pedir('GET', `/api/mfa/${paso}`)).status, 401);
+  }
+});
+
+test('Mi cuenta: exige sesion, sirve a cualquier rol', async () => {
+  assert.equal((await pedir('GET', '/api/cuenta')).status, 401);
+  assert.equal((await pedir('POST', '/api/cuenta/mfa/codigos')).status, 401);
+  assert.equal(await (await pedir('GET', '/api/cuenta', 'token-consulta')).text(), 'cuenta');
+  for (const [ruta, nombre] of [['enrolar', 'cuenta-enrolar'], ['activar', 'cuenta-activar'], ['codigos', 'cuenta-codigos'], ['desactivar', 'cuenta-desactivar']]) {
+    assert.equal(await (await pedir('POST', `/api/cuenta/mfa/${ruta}`, 'token-consulta')).text(), nombre);
+  }
+});
+
+test('restablecer el MFA de otro usuario: solo Administrador, solo POST', async () => {
+  assert.equal((await pedir('POST', '/api/usuarios/5/restablecer-mfa', 'token-consulta')).status, 403);
+  assert.equal(await (await pedir('POST', '/api/usuarios/5/restablecer-mfa', 'token-admin')).text(), 'restablecer-mfa');
+  assert.equal((await pedir('GET', '/api/usuarios/5/restablecer-mfa', 'token-admin')).status, 405);
 });
