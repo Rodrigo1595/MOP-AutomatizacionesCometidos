@@ -32,7 +32,7 @@ sequenceDiagram
    fechas, objetivo, considerando, lugar, movilización, región, Atribución, TD5 e Imputación Presupuestaria, y compara
    el monto que calcula RRHH con el de la planilla. Deja la pestaña abierta sin el N° de Proceso SSD.
 2. **SSD** (perfil Oficina de Partes; el de Secretarías, `ssdsec.mop.gov.cl`, ya no se usa): *Entrada → Crear Nuevos
-   Documentos*, "A Trámite", firmado por la Unidad de RRHH y Administración, destinatario
+   Documentos*, "A Trámite", firmado por la Unidad de RRHH y Administración, destinatario y "Enviado a" (obligatorio)
    Oficina de Partes, tipo "RESOLUCIÓN COMETIDO DE SERVICIO". Al grabar, SSD muestra el N° de Proceso en un alert.
 3. **RRHH**, en la misma pestaña: completa el N° de Proceso, marca los días del Considerando, graba (el N° de Cometido sale
    en el modal `#mensajeModal`) e imprime: la resolución se descarga como PDF en `/pdfs`.
