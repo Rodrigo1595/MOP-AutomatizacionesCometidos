@@ -192,6 +192,25 @@ opcional: se entra con `demo@local.test` sin teléfono y cada persona puede acti
   cambia `MFA_ENC_KEY`, ningún secreto se puede descifrar y todos deben restablecerse: respaldarla junto a `JWT_SECRET`.
 - Depende de la **hora del servidor**: `timedatectl` debe decir `System clock synchronized: yes`.
 
+### Recuperar contraseña ("¿Olvidaste tu contraseña?")
+Siempre exige **acceso al correo + segundo factor** (con solo el teléfono o solo el correo no se cambia la clave).
+- `POST /api/recuperar {email}` → siempre `200 {ok: true}`, exista o no la cuenta; el envío va en segundo plano para
+  que el tiempo de respuesta tampoco lo revele. El login muestra "Si `abc`xxxxx existe como correo electrónico, recibirás
+  un enlace…" (3 letras de lo escrito y censura de largo fijo). Solo envía a cuentas activas, verificadas y con clave
+  (una invitación pendiente se reenvía desde el mantenedor). Límites: 5 pedidos por IP cada 15 min (`429`), un correo
+  cada 2 min por cuenta (en silencio) y el tope global de 20 enlaces/hora.
+- El enlace (`tipo = 'recuperacion'` en `tokens_correo`) vence a los **30 min** y abre `definir-clave.html`, que con
+  `POST /api/enlace/consultar` sabe si la cuenta tiene MFA.
+- Con MFA: `POST /api/enlace/verificar {token, codigo}` → `{permiso, factor}`. La página pide el código de la app y
+  ofrece desde el inicio "Perdí mi teléfono" para usar un código de recuperación; **tras 3 fallos solo acepta uno de
+  recuperación** (`solo_recuperacion`), y **tras 6 el enlace se anula**. Los fallos se
+  cuentan en el enlace (`tokens_correo.intentos`) y en la IP, no en la cuenta: si no, el bloqueo de 3 intentos
+  impediría pasar al código de recuperación. El `permiso` (10 min, firmado con la clave derivada de los desafíos y
+  ligado a ese enlace) se manda a `POST /api/enlace/usar {token, clave, permiso}`; sin él responde `403`.
+- Al cambiar la clave se cierran todas las sesiones. Si se pasó con un **código de recuperación**, se borran la app y
+  los códigos (`configurar_mfa: true`) y en el próximo login se vuelve a enrolar. Con el código de la app el MFA se conserva.
+- Sin MFA (cuenta que aún no lo configura): basta el enlace y se enrola en el siguiente login.
+
 ### Carga de cometidos (plantilla oficial)
 - La plantilla (`frontend/plantillas/plantilla-cometidos.xlsx`) y sus listas salen de [`data/catalogos.json`](data/catalogos.json): columnas, regiones, tipos de movilización, atribuciones, TD5 y valor diario por porcentaje. Al cambiar el catálogo, regenerar con `python scripts/plantilla/generar_plantilla.py` (la CI lo verifica).
 - [`src/services/validar-cometidos.js`](src/services/validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.

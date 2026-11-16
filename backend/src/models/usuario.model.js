@@ -71,8 +71,10 @@ async function registrarAcceso(id) {
 }
 
 // Lo que necesita enlaces.service para elegir y enviar el enlace (sin el hash).
-async function paraEnlace(id) {
-  const u = await prisma.usuario.findUnique({ where: { id }, include: { persona: true } });
+// `donde` = { id } (mantenedor) o { email } (recuperar contraseña).
+async function paraEnlace(donde) {
+  const where = typeof donde === 'object' ? donde : { id: donde };
+  const u = await prisma.usuario.findUnique({ where, include: { persona: true } });
   if (!u) return undefined;
   return {
     id: u.id, nombre: nombreDe(u), email: u.email, activo: u.activo,

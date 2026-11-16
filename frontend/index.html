@@ -40,6 +40,35 @@
             <p class="form-error" x-text="error"></p>
             <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Ingresando…' : 'Ingresar'">Ingresar</button>
           </form>
+          <button type="button" class="mfa-enlace" @click="irARecuperar()">¿Olvidaste tu contraseña?</button>
+        </div>
+      </template>
+
+      <!-- Recuperar contraseña: se pide el correo; la respuesta es la misma exista o no -->
+      <template x-if="paso === 'recuperar'">
+        <div>
+          <h1 class="card__title">Recuperar contraseña</h1>
+          <p class="card__subtitle">Escribe el correo de tu cuenta. Te enviaremos un enlace para definir una nueva contraseña; para usarlo te pediremos el código de tu app autenticadora (o uno de recuperación).</p>
+          <form @submit.prevent="recuperar()">
+            <div class="field">
+              <label for="correo-recuperar">Correo</label>
+              <input id="correo-recuperar" x-ref="correo" type="email" x-model="correoRecuperar" autocomplete="username" placeholder="nombre@ejemplo.cl" />
+            </div>
+            <p class="form-error" x-text="error"></p>
+            <button type="submit" class="btn btn--primary btn--block" :disabled="sending" x-text="sending ? 'Enviando…' : 'Enviar enlace'"></button>
+          </form>
+          <button type="button" class="mfa-enlace" @click="reiniciar()">Volver</button>
+        </div>
+      </template>
+
+      <template x-if="paso === 'recuperar-enviado'">
+        <div>
+          <h1 class="card__title">Revisa tu correo</h1>
+          <p class="mfa-aviso">
+            Si <strong x-text="correoCensurado"></strong> existe como correo electrónico, recibirás un enlace de restablecimiento.
+            El enlace vence en 30 minutos.
+          </p>
+          <button type="button" class="btn btn--primary btn--block" @click="reiniciar()">Volver a iniciar sesión</button>
         </div>
       </template>
 

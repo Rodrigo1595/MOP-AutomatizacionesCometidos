@@ -1,6 +1,8 @@
 // Tokens firmados con JWT_SECRET (HS256, implementado con `crypto`, sin libreria):
 //  - sesion: 8 h, `Authorization: Bearer` en todo /api/*.
 //  - desafio del MFA: 5 min, solo para /api/mfa/* entre la clave y el codigo.
+//  - permiso de recuperacion: 10 min, prueba que en la pagina del enlace de
+//    "olvide mi contraseña" ya se paso el segundo factor (uso 'recuperacion').
 // Sin bcrypt ni base de datos: este modulo se prueba sin dependencias (la CI corre
 // `npm test` sin `npm install`).
 const crypto = require('crypto');
@@ -29,16 +31,18 @@ function firmarDesafio(datos) {
 
 const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 
-// Token corto que solo autoriza los pasos del MFA de este usuario.
-function emitirDesafio(usuario) {
+// Token corto que solo autoriza un paso concreto (`uso`) de este usuario: los pasos
+// del MFA en el login ('mfa') o definir la clave en la recuperacion ('recuperacion').
+// `extra` va en el payload (p. ej. el enlace y el factor usado).
+function emitirDesafio(usuario, { uso = 'mfa', ttl = DESAFIO_TTL_S, extra = {} } = {}) {
   const ahora = Math.floor(Date.now() / 1000);
   const header = b64({ alg: 'HS256', typ: 'JWT' });
-  const payload = b64({ sub: usuario.id, uso: 'mfa', iat: ahora, exp: ahora + DESAFIO_TTL_S });
+  const payload = b64({ ...extra, sub: usuario.id, uso, iat: ahora, exp: ahora + ttl });
   return `${header}.${payload}.${firmarDesafio(`${header}.${payload}`)}`;
 }
 
-// Devuelve { sub, iat } o null.
-function verificarDesafio(token) {
+// Devuelve el payload ({ sub, iat, ... }) si es un desafio vigente de ese `uso`, o null.
+function verificarDesafio(token, uso = 'mfa') {
   if (!configurado() || typeof token !== 'string' || token.length > 1000) return null;
   const [header, payload, firma, ...resto] = token.split('.');
   if (!header || !payload || !firma || resto.length) return null;
@@ -47,7 +51,7 @@ function verificarDesafio(token) {
   if (recibida.length !== esperada.length || !crypto.timingSafeEqual(recibida, esperada)) return null;
   try {
     const datos = JSON.parse(Buffer.from(payload, 'base64url'));
-    if (datos.uso !== 'mfa' || !Number.isInteger(datos.sub) || !Number.isInteger(datos.iat)) return null;
+    if (datos.uso !== uso || !Number.isInteger(datos.sub) || !Number.isInteger(datos.iat)) return null;
     if (!datos.exp || datos.exp * 1000 <= Date.now()) return null;
     return datos;
   } catch {

@@ -28,7 +28,10 @@ const RUTAS_ABIERTAS = [
   { metodo: 'POST', ruta: /^\/api\/login$/, handler: authCtrl.login },
   // El token del enlace hace de credencial (de un solo uso, limite por IP).
   { metodo: 'POST', ruta: /^\/api\/enlace\/consultar$/, handler: enlacesCtrl.consultar },
+  { metodo: 'POST', ruta: /^\/api\/enlace\/verificar$/, handler: enlacesCtrl.verificar },
   { metodo: 'POST', ruta: /^\/api\/enlace\/usar$/, handler: enlacesCtrl.usar },
+  // "¿Olvidaste tu contraseña?": responde igual exista o no el correo (limite por IP).
+  { metodo: 'POST', ruta: /^\/api\/recuperar$/, handler: enlacesCtrl.recuperar },
   // Segundo paso del login: el desafio (token de 5 min, solo para esto) hace de credencial.
   { metodo: 'POST', ruta: /^\/api\/mfa\/verificar$/, handler: mfaCtrl.verificar },
   { metodo: 'POST', ruta: /^\/api\/mfa\/enrolar$/, handler: mfaCtrl.enrolar },
