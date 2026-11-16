@@ -3,7 +3,7 @@
  * Automatización EP-02: crea un cometido de traslado en los sistemas reales del
  * MOP (vía VPN), en el orden en que lo hace el funcionario a mano:
  *   1. RRHH (personal.mop.gob.cl): llena el cometido y deja el N° de Proceso SSD en blanco.
- *   2. SSD (ssdsec.mop.gov.cl): crea el documento y obtiene ese N° de Proceso.
+ *   2. SSD (ssd.mop.gob.cl, perfil Oficina de Partes): crea el documento y obtiene ese N° de Proceso.
  *   3. RRHH, en la MISMA pestaña: completa el N° de Proceso, graba e imprime la resolución.
  *   4. Firmador (firmador.mop.gob.cl): sube la resolución y crea el flujo de firmas.
  *
@@ -313,10 +313,12 @@ async function iniciarCometidoRrhh(context, fila, paso) {
 
 // --- 2. SSD: crear el documento y obtener el N° de Proceso -------------------
 //
-// SSD es un sitio de <frameset> clásico: el menú vive en el frame "frmMenu" y el
-// contenido en "frmMain". En vez de recorrer el menú (Salidas > Enviar Nuevos
-// Documentos) se navega directo a la página del formulario, cuyo nombre trae el
-// propio formulario en el campo oculto HTxtPagina.
+// Se usa el perfil Oficina de Partes de SSD (ssd.mop.gob.cl): el login lleva
+// directo a frameset_op.asp y el documento se crea en "Entrada > Crear Nuevos
+// Documentos". Es un sitio de <frameset> clásico: el menú vive en el frame
+// "frmMenu" y el contenido en "frmMain". En vez de recorrer el menú (hecho con
+// JavaScript al pasar el mouse) se navega directo a la página del formulario,
+// cuyo nombre trae el propio formulario en el campo oculto HTxtPagina.
 
 async function crearDocumentoSsd(context, materia, paso) {
   const page = await context.newPage();
@@ -327,12 +329,8 @@ async function crearDocumentoSsd(context, materia, paso) {
   await page.goto(SSD_URL, { waitUntil: "domcontentloaded" });
   await page.locator('input[name="txtUsuario"]').fill(SSD_USUARIO);
   await page.locator('input[name="txtPass"]').fill(SSD_CLAVE);
-  // Con el login aceptado se llega a la elección de Grupo (inicio.asp). Si se
-  // rechaza, SSD manda a otro login (visto: "Oficiales de Partes" en ssd.mop.gob.cl).
-  await entrar(page, page.locator('input[name="BtnEnviarRut"]'), /inicio\.asp/i, alertas, "SSD");
-
-  paso("SSD: confirmar el Grupo (se deja el que sale por defecto)");
-  await entrar(page, page.locator('input[name="Aceptar"]'), /frameset_sec\.asp/i, alertas, "SSD (elegir Grupo)");
+  // Si SSD rechaza la entrada, vuelve a un login en vez de ir al menú.
+  await entrar(page, page.locator('input[name="BtnEnviarRut"]'), /frameset_op\.asp/i, alertas, "SSD");
 
   paso("SSD: abrir el formulario de Enviar Nuevos Documentos");
   const frame = page.frame({ name: "frmMain" });
