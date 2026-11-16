@@ -20,11 +20,12 @@ stub('services/auth.service', {
   tieneRol: (sesion, ...roles) => Boolean(sesion) && roles.includes(sesion.rol),
 });
 stub('controllers/auth.controller', { login: ok('login') });
+stub('controllers/enlaces.controller', { consultar: ok('enlace-consultar'), usar: ok('enlace-usar') });
 stub('controllers/chat.controller', { proxyChat: ok('chat') });
 stub('controllers/cometidos.controller', { subir: ok('subir'), validar: ok('validar'), mios: ok('mios'), buscar: ok('buscar') });
 stub('controllers/ejecuciones.controller', { obtener: ok('ejecucion') });
 stub('controllers/kpis.controller', { obtener: ok('kpis') });
-stub('controllers/usuarios.controller', { listarRoles: ok('roles'), listar: ok('usuarios'), crear: ok('crear'), actualizar: ok('actualizar') });
+stub('controllers/usuarios.controller', { listarRoles: ok('roles'), listar: ok('usuarios'), crear: ok('crear'), actualizar: ok('actualizar'), enviarEnlace: ok('enviar-enlace') });
 
 const { manejar } = require('../src/routes/publico');
 
@@ -77,4 +78,17 @@ test('metodo no permitido sobre usuarios/roles: 403 sin rol admin, 405 con admin
   assert.equal(r.status, 405);
   assert.deepEqual(await r.json(), { error: 'Método no permitido.' });
   assert.equal((await pedir('POST', '/api/roles', 'token-admin')).status, 405);
+});
+
+test('los enlaces del correo no piden sesion; solo POST', async () => {
+  assert.equal(await (await pedir('POST', '/api/enlace/consultar')).text(), 'enlace-consultar');
+  assert.equal(await (await pedir('POST', '/api/enlace/usar')).text(), 'enlace-usar');
+  assert.equal((await pedir('GET', '/api/enlace/usar')).status, 401);
+});
+
+test('enviar enlace a un usuario: solo Administrador, solo POST', async () => {
+  assert.equal((await pedir('POST', '/api/usuarios/5/enlace')).status, 401);
+  assert.equal((await pedir('POST', '/api/usuarios/5/enlace', 'token-consulta')).status, 403);
+  assert.equal(await (await pedir('POST', '/api/usuarios/5/enlace', 'token-admin')).text(), 'enviar-enlace');
+  assert.equal((await pedir('GET', '/api/usuarios/5/enlace', 'token-admin')).status, 405);
 });

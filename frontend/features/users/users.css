@@ -179,6 +179,7 @@
 .badge--rol-consulta { background-color: var(--color-neutral); color: var(--color-gray-a); }
 .badge--activo { background-color: #dff0e8; color: #1f6b4a; }
 .badge--inactivo { background-color: #fde3e3; color: #b03a3a; }
+.badge--pendiente { background-color: #fdf3d6; color: #8a6200; }
 
 .row-actions {
   display: flex;

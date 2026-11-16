@@ -91,12 +91,19 @@ function verificarToken(token) {
 }
 
 // Devuelve { id, email, rol } o null. Consulta la BD en cada request: desactivar
-// a un usuario o cambiarle el rol rige de inmediato, sin esperar que venza el token.
+// a un usuario, cambiarle el rol, el correo o la clave rige de inmediato, sin
+// esperar que venza el token (ver `sesiones_desde`).
 async function sesionDeRequest(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   const datos = m && verificarToken(m[1]);
   if (!datos) return null;
-  return usuarios.activoPorId(datos.sub);
+  const u = await usuarios.activoPorId(datos.sub);
+  if (!u) return null;
+  // Token emitido antes de un cambio de clave/correo o de una desactivacion: ya no sirve.
+  // `iat` va en segundos: se rechaza tambien el mismo segundo del cambio (mas vale
+  // pedir un login de nuevo que dejar viva una sesion anterior al cambio).
+  if (u.sesiones_desde && !(Number.isInteger(datos.iat) && datos.iat > Math.floor(u.sesiones_desde.getTime() / 1000))) return null;
+  return { id: u.id, email: u.email, rol: u.rol, rut: u.rut };
 }
 
 function tieneRol(sesion, ...roles) {
@@ -114,14 +121,14 @@ function ipDe(req) {
   return req.headers['cf-connecting-ip'] || req.socket.remoteAddress || 'desconocida';
 }
 
-function bloqueada(ip) {
+function ipBloqueada(ip) {
   const f = fallos.get(ip);
   if (!f) return false;
   if (Date.now() - f.desde > VENTANA_FALLOS_MS) { fallos.delete(ip); return false; }
   return f.n >= MAX_FALLOS_IP;
 }
 
-function registrarFallo(ip) {
+function registrarFalloIp(ip) {
   if (fallos.size > 10000) fallos.clear(); // tope de memoria ante muchas IPs
   const f = fallos.get(ip);
   if (!f || Date.now() - f.desde > VENTANA_FALLOS_MS) fallos.set(ip, { n: 1, desde: Date.now() });
@@ -136,21 +143,26 @@ async function iniciarSesion(req, usuario, clave) {
   if (!configurado()) return { status: 503, body: { error: 'El inicio de sesión no está configurado en el servidor.' } };
 
   const ip = ipDe(req);
-  if (bloqueada(ip)) return RESPUESTA_BLOQUEO;
+  if (ipBloqueada(ip)) return RESPUESTA_BLOQUEO;
 
   const email = String(usuario || '').trim().toLowerCase().slice(0, 254);
   const u = await usuarios.paraLogin(email);
   if (u && u.bloqueado) return RESPUESTA_BLOQUEO;
 
-  const ok = await bcrypt.compare(normalizar(clave), u ? u.password_hash : HASH_RELLENO);
-  if (!u || !ok) {
-    registrarFallo(ip);
+  // Sin clave definida (invitacion pendiente) tambien se compara contra el relleno:
+  // el tiempo de respuesta es el mismo y el resultado siempre es "incorrecto".
+  const ok = await bcrypt.compare(normalizar(clave), (u && u.password_hash) || HASH_RELLENO);
+  if (!u || !u.password_hash || !ok) {
+    registrarFalloIp(ip);
     if (u) await usuarios.registrarFallo(u.id, MAX_FALLOS_CUENTA, BLOQUEO_CUENTA);
     console.warn(`Login fallido para "${email.slice(0, 60)}" desde ${ip}`);
     return RESPUESTA_INVALIDA;
   }
   // La clave es correcta: recien aqui se puede decir que la cuenta esta desactivada.
   if (!u.activo) return { status: 403, body: { error: 'Tu usuario está desactivado. Contacta a un administrador.' } };
+  if (!u.verificado) {
+    return { status: 403, body: { error: 'Tu correo no está verificado. Usa el enlace que te enviamos o pide uno nuevo al administrador.' } };
+  }
 
   fallos.delete(ip);
   await usuarios.registrarAcceso(u.id);
@@ -159,4 +171,6 @@ async function iniciarSesion(req, usuario, clave) {
 
 module.exports = {
   configurado, estadoConfiguracion, crearAdminInicial, hashClave, iniciarSesion, sesionDeRequest, tieneRol,
+  // Limite por IP, compartido con las rutas publicas de enlaces (enlaces.service).
+  ipDe, ipBloqueada, registrarFalloIp, RESPUESTA_BLOQUEO,
 };

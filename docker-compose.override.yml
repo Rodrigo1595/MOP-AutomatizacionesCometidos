@@ -16,6 +16,10 @@ services:
       ADMIN_EMAIL: "${ADMIN_EMAIL:-demo@local.test}"
       ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-$$2a$$10$$9yp2kc5KUj1n7qT7MZFW8uCjqplT7I35BWY1JaDF4PeNHP5DJgdn.}"
       JWT_SECRET: "${JWT_SECRET:-solo-desarrollo-local-no-usar-en-produccion}"
+      # Sin Resend en local: el correo (con el enlace de invitacion) se escribe en
+      # `docker compose logs backend`. Los enlaces apuntan al frontend local.
+      CORREO_MODO: "${CORREO_MODO:-consola}"
+      APP_URL: "${APP_URL:-http://localhost:8080}"
 
   vpn-connector:
     environment:

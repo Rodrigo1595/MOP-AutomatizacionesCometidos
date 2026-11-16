@@ -1,5 +1,6 @@
 // Puerto publico (3000, expuesto como api.<dominio> via Cloudflare Tunnel).
-// Todo /api/* exige sesion salvo el login; el rol se exige por ruta.
+// Todo /api/* exige sesion salvo el login y los enlaces enviados por correo; el
+// rol se exige por ruta.
 const { ROLES_CARGA, ROLES_BUSQUEDA } = require('../config');
 const { json, despachar } = require('../http/respuesta');
 const { setCors } = require('../middleware/cors');
@@ -8,6 +9,7 @@ const auth = require('../services/auth.service');
 const authCtrl = require('../controllers/auth.controller');
 const chatCtrl = require('../controllers/chat.controller');
 const cometidosCtrl = require('../controllers/cometidos.controller');
+const enlacesCtrl = require('../controllers/enlaces.controller');
 const ejecucionesCtrl = require('../controllers/ejecuciones.controller');
 const kpisCtrl = require('../controllers/kpis.controller');
 const usuariosCtrl = require('../controllers/usuarios.controller');
@@ -23,6 +25,9 @@ const soloBusqueda = (h) => soloRoles(ROLES_BUSQUEDA, SIN_ROL_BUSQUEDA, h);
 const RUTAS_ABIERTAS = [
   { ruta: /^\/health$/, handler: (req, res) => json(res, 200, { status: 'ok' }) },
   { metodo: 'POST', ruta: /^\/api\/login$/, handler: authCtrl.login },
+  // El token del enlace hace de credencial (de un solo uso, limite por IP).
+  { metodo: 'POST', ruta: /^\/api\/enlace\/consultar$/, handler: enlacesCtrl.consultar },
+  { metodo: 'POST', ruta: /^\/api\/enlace\/usar$/, handler: enlacesCtrl.usar },
 ];
 
 // Rutas con sesion (ctx.sesion = { id, email, rol, rut }).
@@ -42,8 +47,9 @@ const RUTAS_CON_SESION = [
   { metodo: 'GET', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.listar) },
   { metodo: 'POST', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.crear) },
   { metodo: 'PUT', ruta: /^\/api\/usuarios\/(\d+)$/, handler: soloAdmin(usuariosCtrl.actualizar) },
+  { metodo: 'POST', ruta: /^\/api\/usuarios\/(\d+)\/enlace$/, handler: soloAdmin(usuariosCtrl.enviarEnlace) },
   // Cualquier otro metodo sobre usuarios/roles: 403 si no es admin, 405 si lo es.
-  { ruta: /^\/api\/(usuarios(\/\d+)?|roles)$/, handler: soloAdmin(metodoNoPermitido) },
+  { ruta: /^\/api\/(usuarios(\/\d+(\/enlace)?)?|roles)$/, handler: soloAdmin(metodoNoPermitido) },
 ];
 
 function metodoNoPermitido(req, res) {

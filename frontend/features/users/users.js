@@ -3,42 +3,12 @@
  * GET/POST /api/usuarios, PUT /api/usuarios/:id y GET /api/roles
  * (solo rol Administrador; el backend responde 403 a los demás).
  * No hay borrado: un usuario se desactiva y deja de poder entrar.
+ * El administrador no define claves: al crear un usuario (o cambiarle el correo)
+ * el backend le envía un enlace al correo; POST /api/usuarios/:id/enlace lo reenvía.
  */
 const UNIDADES = ["Gabinete Ministro", "Dirección de Vialidad", "Dirección de Obras Hidráulicas", "Dirección de Arquitectura", "Recursos Humanos", "Finanzas"];
 
-// Mismas reglas que backend/src/services/rut.js y backend/src/services/password-policy.js
-// (largo, datos del usuario, repetición). El backend vuelve a validar todo; esto
-// solo avisa mientras se escribe. La lista de contraseñas filtradas y las palabras
-// del sistema se revisan SOLO en el servidor: no se publican en este archivo.
-const CLAVE_MIN = 12;
-const CLAVE_MAX = 64;
-const CLAVE_MIN_DISTINTOS = 5;
-
-// Minúsculas, sin tildes y solo letras/dígitos (igual que password-policy.js).
-function simplificar(texto) {
-  return String(texto ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-}
-
-// Partes del nombre, correo y RUT que la contraseña no puede contener.
-function palabrasDelUsuario({ nombre, email, rut }) {
-  const local = String(email || "").split("@")[0];
-  const partes = [...String(nombre || "").split(/\s+/), ...local.split(/[._+-]/), local];
-  const rutCuerpo = String(rut || "").replace(/[^\dkK]/g, "").slice(0, -1);
-  return [...partes.map(simplificar).filter((p) => p.length >= 4), ...(rutCuerpo.length >= 7 ? [rutCuerpo] : [])];
-}
-
-// Requisitos que se muestran mientras se escribe (textos genéricos a propósito).
-function reglasDeClave(clave, usuario) {
-  const c = String(clave).normalize("NFKC");
-  const largo = [...c].length;
-  const simple = simplificar(c);
-  return [
-    { texto: `Entre ${CLAVE_MIN} y ${CLAVE_MAX} caracteres`, ok: largo >= CLAVE_MIN && largo <= CLAVE_MAX },
-    { texto: "No es repetitiva", ok: new Set(c.toLowerCase()).size >= CLAVE_MIN_DISTINTOS },
-    { texto: "No incluye datos del usuario", ok: !palabrasDelUsuario(usuario).some((p) => simple.includes(p)) },
-  ];
-}
-
+// Misma regla que backend/src/services/rut.js; el backend vuelve a validar.
 // Devuelve el RUT como "12345678-K" si el dígito verificador es correcto, o null.
 function normalizarRut(valor) {
   const limpio = String(valor).replace(/[.\s-]/g, "").toUpperCase();
@@ -70,6 +40,7 @@ function usersPage() {
     modalOpen: false,
     editingId: null,
     form: {},
+    emailOriginal: "",
     formError: "",
     saving: false,
 
@@ -105,7 +76,7 @@ function usersPage() {
       }
     },
 
-    replaceUser(user) {
+    replaceUser({ aviso, ...user }) {
       const i = this.users.findIndex((u) => u.id === user.id);
       if (i === -1) this.users.unshift(user);
       else this.users.splice(i, 1, user);
@@ -118,6 +89,7 @@ function usersPage() {
         if (this.filterRol && u.rol !== this.filterRol) return false;
         if (this.filterEstado === "activo" && !u.activo) return false;
         if (this.filterEstado === "inactivo" && u.activo) return false;
+        if (this.filterEstado === "pendiente" && u.verificado) return false;
         if (!q) return true;
         return [u.nombre, u.email, u.rut, u.unidad].some((v) => (v || "").toLowerCase().includes(q));
       });
@@ -157,14 +129,15 @@ function usersPage() {
     // --- crear / editar ---------------------------------------------------
     openCreate() {
       this.editingId = null;
-      this.form = { nombre: "", rut: "", email: "", rol: "Consulta", unidad: UNIDADES[0], activo: true, clave: "" };
+      this.form = { nombre: "", rut: "", email: "", rol: "Consulta", unidad: UNIDADES[0], activo: true };
       this.formError = "";
       this.modalOpen = true;
     },
 
     openEdit(user) {
       this.editingId = user.id;
-      this.form = { nombre: user.nombre, rut: user.rut || "", email: user.email, rol: user.rol, unidad: user.unidad || "", activo: user.activo, clave: "" };
+      this.form = { nombre: user.nombre, rut: user.rut || "", email: user.email, rol: user.rol, unidad: user.unidad || "", activo: user.activo };
+      this.emailOriginal = user.email;
       this.formError = "";
       this.modalOpen = true;
     },
@@ -181,19 +154,11 @@ function usersPage() {
       const rut = normalizarRut(f.rut);
       if (!rut) return "El RUT no es válido (revisa el dígito verificador).";
       f.rut = rut;
-      if ((this.editingId === null || f.clave) && !this.claveCumple) {
-        return "La contraseña no cumple los requisitos.";
-      }
       return "";
     },
 
-    // Checklist en vivo bajo el campo de contraseña.
-    get reglasClave() {
-      return reglasDeClave(this.form.clave || "", this.form);
-    },
-
-    get claveCumple() {
-      return this.reglasClave.every((r) => r.ok);
+    get cambiaCorreo() {
+      return this.editingId !== null && String(this.form.email || "").trim().toLowerCase() !== this.emailOriginal;
     },
 
     async save() {
@@ -201,7 +166,7 @@ function usersPage() {
       if (this.formError || this.saving) return;
 
       const data = { ...this.form };
-      if (!data.clave) delete data.clave;
+      const cambiaCorreo = this.cambiaCorreo;
       this.saving = true;
       try {
         const creando = this.editingId === null;
@@ -210,7 +175,9 @@ function usersPage() {
           body: JSON.stringify(data),
         });
         this.replaceUser(user);
-        this.notify(creando ? "Usuario creado" : "Usuario actualizado");
+        if (user.aviso) this.notify(`Guardado, pero ${user.aviso}`, true);
+        else if (creando) this.notify(`Usuario creado: se envió la invitación a ${user.email}`);
+        else this.notify(cambiaCorreo ? `Usuario actualizado: se envió un enlace para confirmar ${user.email}` : "Usuario actualizado");
         this.modalOpen = false;
       } catch (err) {
         this.formError = err.message;
@@ -226,7 +193,9 @@ function usersPage() {
     },
 
     get rutInvalido() {
-      return this.form.rut.trim() !== "" && !normalizarRut(this.form.rut);
+      // El modal existe (oculto) desde que carga la página, con `form` vacío.
+      const rut = String(this.form.rut || "");
+      return rut.trim() !== "" && !normalizarRut(rut);
     },
 
     // --- activar / desactivar / desbloquear -------------------------------
@@ -247,10 +216,23 @@ function usersPage() {
       this.update(user, { desbloquear: true }, `${user.email} desbloqueado`);
     },
 
-    notify(message) {
+    // Reenvía la invitación (cuenta pendiente) o un enlace para definir una
+    // contraseña nueva (cuenta verificada). La clave actual sigue sirviendo hasta que lo use.
+    async sendLink(user) {
+      const accion = user.verificado ? "un enlace para definir una nueva contraseña" : "la invitación";
+      if (!confirm(`¿Enviar ${accion} a ${user.email}?`)) return;
+      try {
+        await this.api(`/api/usuarios/${user.id}/enlace`, { method: "POST" });
+        this.notify(`Enlace enviado a ${user.email}`);
+      } catch (err) {
+        this.notify(err.message, true);
+      }
+    },
+
+    notify(message, largo = false) {
       this.toast = message;
       clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => { this.toast = ""; }, 2800);
+      this.toastTimer = setTimeout(() => { this.toast = ""; }, largo ? 6000 : 2800);
     },
   };
 }

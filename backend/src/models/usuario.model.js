@@ -15,7 +15,8 @@ const nombreDe = (u) => (u.persona ? u.persona.nombre || u.persona.rut : NOMBRE_
 function publico(u) {
   return {
     id: u.id, rut: rutDe(u), nombre: nombreDe(u), email: u.email, rol: u.rol.nombre, unidad: u.unidad,
-    activo: u.activo, bloqueado: estaBloqueado(u), ultimo_acceso: u.ultimo_acceso, creado_en: u.creado_en,
+    activo: u.activo, bloqueado: estaBloqueado(u), verificado: u.email_verificado_en !== null,
+    ultimo_acceso: u.ultimo_acceso, creado_en: u.creado_en,
   };
 }
 
@@ -27,7 +28,8 @@ async function contar() {
 
 async function crearAdministrador(email, hash) {
   await prisma.usuario.create({
-    data: { email, password_hash: hash, rol: { connect: { nombre: 'Administrador' } } },
+    // Superusuario del .env (sin persona): su correo se da por verificado.
+    data: { email, password_hash: hash, email_verificado_en: new Date(), rol: { connect: { nombre: 'Administrador' } } },
   });
 }
 
@@ -37,14 +39,17 @@ async function paraLogin(email) {
   if (!u) return undefined;
   return {
     id: u.id, nombre: nombreDe(u), email: u.email, password_hash: u.password_hash, activo: u.activo,
-    bloqueado: estaBloqueado(u), rol: u.rol.nombre,
+    bloqueado: estaBloqueado(u), verificado: u.email_verificado_en !== null, rol: u.rol.nombre,
   };
 }
 
-// Usuario activo de una sesion, con su rol actual y su RUT (para "Mis cometidos").
+// Usuario activo y con el correo verificado de una sesion, con su rol actual y su
+// RUT (para "Mis cometidos").
 async function activoPorId(id) {
-  const u = await prisma.usuario.findFirst({ where: { id, activo: true }, include: CON_RELACIONES });
-  return u ? { id: u.id, email: u.email, rol: u.rol.nombre, rut: rutDe(u) } : null;
+  const u = await prisma.usuario.findFirst({
+    where: { id, activo: true, email_verificado_en: { not: null } }, include: CON_RELACIONES,
+  });
+  return u ? { id: u.id, email: u.email, rol: u.rol.nombre, rut: rutDe(u), sesiones_desde: u.sesiones_desde } : null;
 }
 
 // Al llegar al maximo se bloquea la cuenta y el contador parte de cero. Va en
@@ -62,6 +67,16 @@ async function registrarAcceso(id) {
     where: { id },
     data: { intentos_fallidos: 0, bloqueado_hasta: null, ultimo_acceso: new Date() },
   });
+}
+
+// Lo que necesita enlaces.service para elegir y enviar el enlace (sin el hash).
+async function paraEnlace(id) {
+  const u = await prisma.usuario.findUnique({ where: { id }, include: { persona: true } });
+  if (!u) return undefined;
+  return {
+    id: u.id, nombre: nombreDe(u), email: u.email, activo: u.activo,
+    tiene_clave: u.password_hash !== null, verificado: u.email_verificado_en !== null,
+  };
 }
 
 async function obtener(id) {
@@ -127,7 +142,12 @@ async function actualizar(id, { rut, nombre, ...campos }) {
   });
 }
 
+// Nombre y RUT de un usuario leido con su persona (para el correo y la politica
+// de claves de enlaces.service).
+const identidad = (u) => ({ nombre: nombreDe(u), rut: rutDe(u) });
+
 module.exports = {
+  identidad,
   contar, crearAdministrador, paraLogin, activoPorId, registrarFallo, registrarAcceso,
-  obtener, listar, crear, actualizar,
+  paraEnlace, obtener, listar, crear, actualizar,
 };

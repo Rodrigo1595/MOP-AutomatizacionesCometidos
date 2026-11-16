@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- El enlace del correo es una credencial: no se manda en el Referer a ningún sitio. -->
+  <meta name="referrer" content="no-referrer" />
+  <title>Activar cuenta - Simple Cometidos</title>
+  <link rel="stylesheet" href="../../shared/css/base.css" />
+  <link rel="stylesheet" href="login.css" />
+  <script src="../../shared/js/auth.js" data-public-page></script>
+  <script src="../../shared/js/clave.js" defer></script>
+  <script src="definir-clave.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
+</head>
+<body class="has-shell">
+  <header class="site-header">
+    <div class="site-logo">
+      <span class="site-logo__wordmark">Simple Cometidos<small>Proyecto académico · Duoc UC</small></span>
+    </div>
+  </header>
+
+  <div class="login-hero">
+    <main class="card login-card" x-data="definirClave()">
+      <h1 class="card__title" x-text="titulo">Simple Cometidos</h1>
+
+      <p class="card__subtitle" x-show="estado === 'cargando'">Revisando el enlace…</p>
+
+      <template x-if="estado === 'invalido'">
+        <div>
+          <p class="form-error" x-text="error"></p>
+          <a class="btn btn--ghost btn--block" href="../../index.html">Ir a iniciar sesión</a>
+        </div>
+      </template>
+
+      <template x-if="estado === 'formulario'">
+        <form @submit.prevent="submit()">
+          <p class="card__subtitle">
+            <span x-text="nombre"></span> · <strong x-text="email"></strong>
+          </p>
+          <!-- Para que el gestor de contraseñas asocie la clave nueva al correo. -->
+          <input type="email" :value="email" autocomplete="username" hidden readonly />
+
+          <template x-if="pideClave">
+            <div>
+              <div class="field">
+                <label for="clave">Nueva contraseña</label>
+                <input id="clave" type="password" x-model="clave" autocomplete="new-password" aria-describedby="reglas" />
+                <p class="field__hint">Usa una frase de varias palabras. Al guardar se hacen verificaciones adicionales.</p>
+                <ul class="reglas-clave" id="reglas" x-show="clave" x-cloak aria-live="polite">
+                  <template x-for="r in reglas" :key="r.texto">
+                    <li :class="r.ok ? 'reglas-clave__item--ok' : 'reglas-clave__item--pendiente'">
+                      <span aria-hidden="true" x-text="r.ok ? '✓' : '•'"></span>
+                      <span x-text="r.texto"></span>
+                      <span class="sr-only" x-text="r.ok ? '(cumple)' : '(pendiente)'"></span>
+                    </li>
+                  </template>
+                </ul>
+              </div>
+              <div class="field">
+                <label for="confirmacion">Repite la contraseña</label>
+                <input id="confirmacion" type="password" x-model="confirmacion" autocomplete="new-password" />
+              </div>
+            </div>
+          </template>
+          <p class="card__subtitle" x-show="!pideClave">Confirma que este es tu correo para seguir usando tu cuenta.</p>
+
+          <p class="form-error" x-text="error"></p>
+          <button type="submit" class="btn btn--primary btn--block" :disabled="sending"
+            x-text="sending ? 'Guardando…' : (pideClave ? 'Guardar contraseña' : 'Confirmar correo')"></button>
+        </form>
+      </template>
+
+      <template x-if="estado === 'listo'">
+        <div>
+          <p class="card__subtitle">Listo. Ya puedes iniciar sesión con tu correo<span x-show="pideClave"> y tu nueva contraseña</span>.</p>
+          <a class="btn btn--primary btn--block" href="../../index.html">Ir a iniciar sesión</a>
+        </div>
+      </template>
+
+      <p class="login-disclaimer">Proyecto académico de título (Duoc UC). <strong>No es un sitio oficial del Ministerio de Obras Públicas</strong>; no ingreses aquí tu clave institucional.</p>
+    </main>
+  </div>
+</body>
+</html>
