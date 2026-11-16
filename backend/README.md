@@ -78,8 +78,9 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   de estado de un cometido y `log_operaciones` el cambio de nombre que trae RRHH; `alertas` y `reportes_diarios`
   todavía no se usan. Sus `id` son `bigint` (salvo `reportes_diarios`):
   Prisma los entrega como `BigInt`, que `JSON.stringify` no serializa; convertirlos en el modelo antes de responder.
-- `persona`: `rut` (UK, `12345678-K`) y `nombre`, ambos obligatorios. Es el funcionario de los cometidos, el usuario
-  del sistema o ambos. El nombre oficial es el de RRHH: el RPA lo actualiza al procesar un cometido.
+- `persona`: `rut` (UK, `12345678-K`, obligatorio) y `nombre`. Es el funcionario de los cometidos, el usuario del
+  sistema o ambos. El nombre oficial es el de RRHH: la planilla trae solo el RUT, así que un funcionario nuevo queda con
+  `nombre` NULL hasta que el RPA lo lee de RRHH (se muestra su RUT mientras tanto). Los usuarios siempre lo tienen.
 - `cometidos`: uno por fila de la planilla (`ejecucion_id` + `numero_fila` UK), con su `persona_id`. Se crea al subir
   (`en_proceso`, con los datos de la planilla) y el resultado de n8n lo completa: `numero_proceso_ssd` (UK),
   `numero_cometido_rrhh`, `numero_expediente_firmador`, `en_firma` o `excepcion`. `estado` es el enum `estado_cometido`.
@@ -137,7 +138,7 @@ La protección está en el backend (el frontend estático solo redirige y oculta
 
 ### Carga de cometidos (plantilla oficial)
 - La plantilla (`frontend/plantillas/plantilla-cometidos.xlsx`) y sus listas salen de [`data/catalogos.json`](data/catalogos.json): columnas, regiones, tipos de movilización, atribuciones, TD5 y valor diario por porcentaje. Al cambiar el catálogo, regenerar con `python scripts/plantilla/generar_plantilla.py` (la CI lo verifica).
-- [`src/services/validar-cometidos.js`](src/services/validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; Nombre funcionario obligatorio (máximo 150); texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.
+- [`src/services/validar-cometidos.js`](src/services/validar-cometidos.js) es la validación que manda; el frontend solo lee las celdas. Reglas: encabezados exactos; 1–200 filas; texto con lista permitida de caracteres y sin `= + - @` al inicio, `;` ni saltos de línea; RUT con DV; fechas `dd-mm-aaaa` con término ≥ inicio; Considerando `sigla_DIA n persona, …_razones DS[_razón aparte]` con días dentro del rango; Días = cantidad de días del Considerando; Monto = Días × valor diario del %; origen/región/movilización/atribución/TD5 del catálogo; un RUT no puede tener cometidos que se traslapen.
 - Pruebas: `npm test` (node:test, sin dependencias).
 
 ### Política de contraseñas (OWASP)

@@ -8,7 +8,8 @@ const CON_RELACIONES = { rol: true, persona: true };
 const NOMBRE_SUPERUSUARIO = 'Administrador';
 
 const rutDe = (u) => (u.persona ? u.persona.rut : null);
-const nombreDe = (u) => (u.persona ? u.persona.nombre : NOMBRE_SUPERUSUARIO);
+// Una persona creada por una carga puede no tener nombre aun (lo entrega RRHH): se muestra su RUT.
+const nombreDe = (u) => (u.persona ? u.persona.nombre || u.persona.rut : NOMBRE_SUPERUSUARIO);
 
 // Forma publica de un usuario (sin el hash), en el orden que entrega la API.
 function publico(u) {
@@ -114,6 +115,10 @@ async function actualizar(id, { rut, nombre, ...campos }) {
           select: { id: true },
         });
         campos.persona_id = persona.id;
+        // Persona creada por una carga y aun sin nombre de RRHH: toma el del usuario.
+        if (nombre !== undefined) {
+          await tx.persona.updateMany({ where: { id: persona.id, nombre: null }, data: { nombre, actualizado_en: new Date() } });
+        }
       } else if (nombre !== undefined) {
         await tx.persona.update({ where: { id: actual.persona_id }, data: { nombre, actualizado_en: new Date() } });
       }

@@ -17,10 +17,6 @@
       "titulo": "RUT"
     },
     {
-      "clave": "nombre",
-      "titulo": "Nombre funcionario"
-    },
-    {
       "clave": "fechaInicio",
       "titulo": "Fecha Inicio"
     },
@@ -1063,7 +1059,6 @@
   "origenesExtra": [],
   "limites": {
     "filas": 200,
-    "nombre": 150,
     "destino": 240,
     "considerando": 240,
     "motivo": 150,

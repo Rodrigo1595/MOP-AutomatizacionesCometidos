@@ -12,11 +12,13 @@ datasource db {
 }
 
 // Una persona: funcionario (en cometidos), usuario del sistema o ambas cosas.
-// El nombre oficial es el de RRHH: el RPA lo actualiza al procesar un cometido.
+// El nombre oficial es el de RRHH: el RPA lo lee al procesar un cometido. La
+// planilla trae solo el RUT, asi que un funcionario nuevo queda con `nombre` NULL
+// hasta que RRHH lo entrega (los usuarios siempre lo tienen: lo pide el mantenedor).
 model Persona {
   id             Int        @id @default(autoincrement())
   rut            String     @unique @db.VarChar(12)
-  nombre         String     @db.VarChar(150)
+  nombre         String?    @db.VarChar(150)
   creado_en      DateTime   @default(now()) @db.Timestamptz(6)
   actualizado_en DateTime   @default(now()) @db.Timestamptz(6)
   usuario        Usuario?
@@ -51,22 +53,22 @@ model Rol {
 // se crea desde el .env. `rut` y `nombre` de aqui son de antes de `persona`: ya
 // no se leen ni se escriben y se eliminan en la proxima migracion.
 model Usuario {
-  id                Int       @id @default(autoincrement())
+  id                Int         @id @default(autoincrement())
   rol_id            Int
-  persona_id        Int?      @unique
-  rut               String?   @unique @db.VarChar(12)
-  nombre            String?   @db.VarChar(150)
-  email             String    @unique @db.VarChar(254)
-  unidad            String?   @db.VarChar(100)
-  password_hash     String    @db.VarChar(100)
-  activo            Boolean   @default(true)
-  intentos_fallidos Int       @default(0) @db.SmallInt
-  bloqueado_hasta   DateTime? @db.Timestamptz(6)
-  ultimo_acceso     DateTime? @db.Timestamptz(6)
-  creado_en         DateTime  @default(now()) @db.Timestamptz(6)
-  actualizado_en    DateTime  @default(now()) @db.Timestamptz(6)
-  rol               Rol       @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  persona           Persona?  @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  persona_id        Int?        @unique
+  rut               String?     @unique @db.VarChar(12)
+  nombre            String?     @db.VarChar(150)
+  email             String      @unique @db.VarChar(254)
+  unidad            String?     @db.VarChar(100)
+  password_hash     String      @db.VarChar(100)
+  activo            Boolean     @default(true)
+  intentos_fallidos Int         @default(0) @db.SmallInt
+  bloqueado_hasta   DateTime?   @db.Timestamptz(6)
+  ultimo_acceso     DateTime?   @db.Timestamptz(6)
+  creado_en         DateTime    @default(now()) @db.Timestamptz(6)
+  actualizado_en    DateTime    @default(now()) @db.Timestamptz(6)
+  rol               Rol         @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  persona           Persona?    @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   ejecuciones       Ejecucion[]
   alertas_atendidas Alerta[]
 
@@ -99,7 +101,7 @@ model Ejecucion {
 // `origen`, `rut` y `solicitante` son de antes de `persona`: ya no se leen ni se
 // escriben y se eliminan en la proxima migracion.
 model Cometido {
-  id                         Int            @id @default(autoincrement())
+  id                         Int             @id @default(autoincrement())
   ejecucion_id               Int
   numero_fila                Int
   persona_id                 Int
@@ -107,29 +109,29 @@ model Cometido {
   rut                        String?
   solicitante                String?
   unidad                     String?
-  destino                    String?        @db.VarChar(240)
-  fecha_inicio               DateTime?      @db.Date
-  fecha_termino              DateTime?      @db.Date
+  destino                    String?         @db.VarChar(240)
+  fecha_inicio               DateTime?       @db.Date
+  fecha_termino              DateTime?       @db.Date
   dias_cometido              Int?
   considerando               String?
   monto_clp                  BigInt?
-  porcentaje_cometido        Decimal?       @db.Decimal(5, 2)
-  imputacion_td5             String?        @db.VarChar(20)
+  porcentaje_cometido        Decimal?        @db.Decimal(5, 2)
+  imputacion_td5             String?         @db.VarChar(20)
   saldo_td5_clp              BigInt?
   numero_cometido_rrhh       String?
-  numero_proceso_ssd         String?        @unique
+  numero_proceso_ssd         String?         @unique
   numero_expediente_firmador String?
   estado                     EstadoCometido
   excepcion                  String?
-  min_rrhh                   Float?         @db.Real
-  min_ssd                    Float?         @db.Real
-  min_firma                  Float?         @db.Real
-  min_total                  Float?         @db.Real
-  firmado_en                 DateTime?      @db.Timestamptz(6)
-  creado_en                  DateTime       @default(now()) @db.Timestamptz(6)
-  actualizado_en             DateTime       @default(now()) @db.Timestamptz(6)
-  ejecucion                  Ejecucion      @relation(fields: [ejecucion_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  persona                    Persona        @relation(fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  min_rrhh                   Float?          @db.Real
+  min_ssd                    Float?          @db.Real
+  min_firma                  Float?          @db.Real
+  min_total                  Float?          @db.Real
+  firmado_en                 DateTime?       @db.Timestamptz(6)
+  creado_en                  DateTime        @default(now()) @db.Timestamptz(6)
+  actualizado_en             DateTime        @default(now()) @db.Timestamptz(6)
+  ejecucion                  Ejecucion       @relation(fields: [ejecucion_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  persona                    Persona         @relation(fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   estados_proceso            EstadoProceso[]
   log_operaciones            LogOperacion[]
   alertas                    Alerta[]

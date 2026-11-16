@@ -66,7 +66,8 @@ DROP TABLE cometidos_borrar;
 CREATE TABLE "persona" (
     "id" SERIAL NOT NULL,
     "rut" VARCHAR(12) NOT NULL,
-    "nombre" VARCHAR(150) NOT NULL,
+    -- NULL hasta que RRHH entrega el nombre: la planilla trae solo el RUT.
+    "nombre" VARCHAR(150),
     "creado_en" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "actualizado_en" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

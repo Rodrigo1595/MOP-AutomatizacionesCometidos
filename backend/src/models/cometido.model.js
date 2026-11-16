@@ -68,12 +68,13 @@ async function porRut(rut) {
 }
 
 // Crea los cometidos de una carga recien validada (filas de validar-cometidos.js).
-// Si el RUT ya tiene persona se usa esa (con su nombre guardado); si no, se crea
-// con el nombre de la planilla. Recibe el cliente de la transaccion (`tx`).
+// Si el RUT ya tiene persona se usa esa; si no, se crea solo con el RUT (la
+// planilla no trae el nombre: lo entrega RRHH al procesar). Recibe el cliente de
+// la transaccion (`tx`).
 async function crearDeCarga(tx, ejecucionId, filas) {
   for (const f of filas) {
     const persona = await tx.persona.upsert({
-      where: { rut: f.rut }, create: { rut: f.rut, nombre: f.nombre }, update: {}, select: { id: true },
+      where: { rut: f.rut }, create: { rut: f.rut }, update: {}, select: { id: true },
     });
     await tx.cometido.create({
       data: {
@@ -127,13 +128,17 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal)
       numero_proceso_ssd: texto(r.numeroProceso), numero_cometido_rrhh: texto(r.numeroCometido),
       numero_expediente_firmador: texto(r.numeroExpediente), min_total: minPorFila,
     });
-    const nombreRrhh = r.ok && r.nombre ? String(r.nombre).trim().slice(0, 150) : '';
+    // RRHH lee el nombre apenas se ingresa el RUT: sirve aunque la fila falle despues
+    // (si el RPA lo informa). Una persona nueva lo recibe aqui por primera vez.
+    const nombreRrhh = r.nombre ? String(r.nombre).trim().slice(0, 150) : '';
     if (nombreRrhh && nombreRrhh !== c.persona.nombre) {
       await tx.persona.update({ where: { id: c.persona.id }, data: { nombre: nombreRrhh, actualizado_en: new Date() } });
       await tx.logOperacion.create({
         data: {
           cometido_id: c.id, sistema: 'RRHH', resultado: 'EXITOSO', intento: 1,
-          detalle: `Nombre actualizado con el oficial de RRHH (antes: ${c.persona.nombre}).`,
+          detalle: c.persona.nombre
+            ? `Nombre actualizado con el oficial de RRHH (antes: ${c.persona.nombre}).`
+            : 'Nombre tomado de RRHH (la persona no tenía nombre registrado).',
         },
       });
     }

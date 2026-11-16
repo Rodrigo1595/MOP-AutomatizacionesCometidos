@@ -6,7 +6,7 @@ const { validarCarga, COLUMNAS } = require('../src/services/validar-cometidos');
 
 const ENCABEZADOS = COLUMNAS.map((c) => c.titulo);
 const VALIDA = {
-  rut: '11111111-1', nombre: 'Juan Pérez Soto', fechaInicio: '06-11-2030', fechaTermino: '07-11-2030', dias: '2',
+  rut: '11111111-1', fechaInicio: '06-11-2030', fechaTermino: '07-11-2030', dias: '2',
   origen: 'Valparaíso', destino: 'PETORCA/SAN FELIPE-LOS ANDES', region: 'Valparaíso', motivo: 'Traslado de personal',
   considerando: 'SIGLA AB 1234_DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS_POR RAZONES DE SERVICIO',
   monto: '$133.502', porcentaje: '100', movilizacion: 'Fiscal',
@@ -24,7 +24,6 @@ test('fila valida: normaliza y resuelve los dias del Considerando', () => {
   assert.equal(r.ok, true, r.errores.join('\n'));
   assert.deepEqual(r.filas[0].diasActividad, ['06-11-2030', '07-11-2030']);
   assert.equal(r.filas[0].monto, 133502);
-  assert.equal(r.filas[0].nombre, 'Juan Pérez Soto');
   assert.equal(r.filas[0].origen.rrhhPrincipal, 'DE VALPARAISO');
   assert.equal(r.filas[0].movilizacion.rrhh, 'FISCAL');
 });
@@ -48,9 +47,6 @@ const rechazos = {
   'separador de linea unicode': { motivo: `a${String.fromCharCode(0x2028)}b` },
   'HTML': { motivo: '<script>alert(1)</script>' },
   'RUT con DV malo': { rut: '11111111-K' },
-  'nombre vacio': { nombre: '' },
-  'nombre con formula': { nombre: '=HYPERLINK("x")' },
-  'nombre de mas de 150 caracteres': { nombre: 'A'.repeat(151) },
   'fecha inexistente': { fechaInicio: '31-02-2030' },
   'fechas invertidas': { fechaTermino: '01-11-2030' },
   'dia del Considerando fuera del rango': { considerando: 'S_DIA 9 J.PEREZ_R', dias: '1', monto: '66751' },

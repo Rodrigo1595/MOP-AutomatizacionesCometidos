@@ -21,7 +21,7 @@ erDiagram
     persona {
         int id PK
         varchar rut UK "12345678-K, obligatorio"
-        varchar nombre "obligatorio"
+        varchar nombre "NULL hasta que RRHH lo entrega"
         timestamptz creado_en
         timestamptz actualizado_en
     }
@@ -142,7 +142,7 @@ erDiagram
 | `usuarios` | Se agrega `unidad`. | La usa el mantenedor de usuarios. |
 | `cometidos.carga_id` → `ejecucion_id` | Obligatorio. | Todo cometido viene de una carga: el historial de ejemplo se elimina (2026-11-15). |
 | `cometidos` | Se agregan `unidad`, `excepcion` y `min_rrhh`/`min_ssd`/`min_firma`/`min_total`. | Ya existen en la BD y los usan el dashboard de KPIs, el chatbot y el RPA. |
-| `persona` | Tabla nueva (`rut` UK y `nombre`, ambos obligatorios). `usuarios.persona_id` reemplaza a `usuarios.rut` y `usuarios.nombre`; `cometidos.persona_id` reemplaza a `rut_funcionario` y `nombre_funcionario`. | Una persona puede ser funcionario, usuario o ambas: el RUT y el nombre se guardan una sola vez. Decidido el 2026-11-03 y detallado el 2026-11-15 (ver abajo). |
+| `persona` | Tabla nueva (`rut` UK obligatorio y `nombre`, que lo pone RRHH). `usuarios.persona_id` reemplaza a `usuarios.rut` y `usuarios.nombre`; `cometidos.persona_id` reemplaza a `rut_funcionario` y `nombre_funcionario`. | Una persona puede ser funcionario, usuario o ambas: el RUT y el nombre se guardan una sola vez. Decidido el 2026-11-03 y detallado el 2026-11-15 (ver abajo). |
 | `cometidos.numero_*` | Tres columnas, una por sistema: `numero_cometido_rrhh`, `numero_proceso_ssd` (UK) y `numero_expediente_firmador`. Salen del MER `numero_proceso` y `numero_documento_ssd`. | Los nombres anteriores se confundían: en la BD `numero_proceso` guarda el N° de Proceso de SSD (el que devuelve SSD al grabar y RRHH pide como "N° Proceso SSD"), no el número de cometido, y `numero_documento_ssd` era ese mismo número. Decidido el 2026-11-15. |
 
 ## Estado en la base de datos
@@ -164,11 +164,11 @@ Una persona puede ser funcionario, usuario del sistema o ambas cosas. Hoy su nom
 - La unidad no va en `persona`: la del cometido es la que tenía el funcionario en ese momento.
 
 Reglas:
-1. **`rut` y `nombre` obligatorios.** `rut` con dígito verificador válido.
+1. **`rut` obligatorio** con dígito verificador válido. **`nombre` puede ser NULL** mientras RRHH no lo entregue (cambio del 2026-11-16, ver punto 4).
 2. **Superusuario del servidor**: el Administrador que se crea desde el `.env` (`ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH`) no es una persona y queda con `persona_id` NULL. Es el único usuario sin persona: el mantenedor siempre crea usuarios con RUT y nombre. `GET /api/usuarios` lo muestra como "Administrador".
 3. **Historial de ejemplo**: se eliminan los cometidos con `origen = 'ejemplo'` (no tienen RUT). Con eso `cometidos.ejecucion_id` pasa a obligatorio y `origen` sobra, porque todos vienen de n8n. Efectos: el dashboard queda solo con cometidos reales (el desglose por etapa venía del historial de ejemplo) y `seed.js` deja de sembrarlo. El mock de 3 cometidos del chatbot no depende de esta tabla.
-4. **Nombre en la plantilla**: se agrega la columna "Nombre" a `plantilla-cometidos.xlsx` (generador `scripts/plantilla/generar_plantilla.py` y `validar-cometidos.js`, con la misma lista permitida de caracteres que el resto). Al subir: si el RUT existe se usa esa persona; si no, se crea con el RUT y el nombre de la plantilla. Así una fila que falla antes de llegar a RRHH igual queda asociada a una persona. Coordinar con Roberto (EP-01/EP-02).
-5. **Nombre distinto en RRHH**: el nombre oficial es el de RRHH. El RPA lo lee (`#txtNombre`). Si no coincide con el de la persona, se actualiza `persona.nombre` con el de RRHH y el cambio queda en `log_operaciones`.
+4. **Sin nombre en la plantilla** (cambio del 2026-11-16, reemplaza la columna "Nombre" decidida el 2026-11-15): en RRHH basta el RUT para que aparezca el nombre del funcionario, y el nombre escrito a mano se reemplazaba igual por el de RRHH minutos después. Al subir: si el RUT existe se usa esa persona; si no, se crea solo con el RUT (`nombre` NULL) y la fila igual queda asociada a ella. Las pantallas muestran el RUT mientras no haya nombre.
+5. **Nombre desde RRHH**: el nombre oficial es el de RRHH. El RPA lo lee (`#txtNombre`). Si la persona no tenía nombre o no coincide, se actualiza `persona.nombre` con el de RRHH y queda en `log_operaciones`. Hoy el RPA solo informa el nombre en las filas exitosas: una persona nueva cuya primera fila falla después de RRHH sigue sin nombre hasta su próximo cometido.
 6. **Nombre histórico**: el cometido no guarda copia del nombre y muestra siempre el vigente de `persona`, también en los cometidos antiguos. No se guarda la ruta de la resolución PDF.
 7. **API y frontend**: `GET /api/usuarios` sigue entregando `nombre` y `rut` (con un JOIN a `persona`), así el mantenedor no cambia. Igual para el chatbot y el dashboard.
 

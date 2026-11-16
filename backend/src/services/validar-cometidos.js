@@ -157,7 +157,6 @@ function validarFila(celdas, nFila, hoy, advertencias) {
     if (!r) throw new ErrorCampo(`"${x}" no es un RUT válido (revisa el dígito verificador)`);
     return r;
   });
-  const nombre = campo('nombre', (x) => texto(x, { max: LIM.nombre }));
   const inicio = campo('fechaInicio', fecha);
   const termino = campo('fechaTermino', (x) => {
     const f = fecha(x);
@@ -210,7 +209,7 @@ function validarFila(celdas, nFila, hoy, advertencias) {
   if (errores.length) return { errores };
   return {
     fila: {
-      fila: nFila, rut, nombre,
+      fila: nFila, rut,
       fechaInicio: formatoFecha(inicio), fechaTermino: formatoFecha(termino),
       dias, diasActividad, origen, destino, region, motivo, considerando, monto, porcentaje,
       movilizacion, atribucion, td5,
