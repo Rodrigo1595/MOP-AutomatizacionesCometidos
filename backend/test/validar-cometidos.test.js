@@ -9,7 +9,7 @@ const VALIDA = {
   rut: '11111111-1', fechaInicio: '06-11-2030', fechaTermino: '07-11-2030', dias: '2',
   origen: 'Valparaíso', destino: 'PETORCA/SAN FELIPE-LOS ANDES', region: 'Valparaíso', motivo: 'Traslado de personal',
   considerando: 'SIGLA AB 1234_DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS_POR RAZONES DE SERVICIO',
-  monto: '$133.502', porcentaje: '100', movilizacion: 'Fiscal',
+  fecha1: '06-11-2030', porc1: '100', fecha2: '07-11-2030', porc2: '40%', movilizacion: 'Fiscal',
   // Texto completo real (catalogos.json): el numero de decreto solo no es clave
   // unica (se repite entre resoluciones distintas), por eso se valida por
   // descripcion completa, no por "2947" a secas.
@@ -18,12 +18,15 @@ const VALIDA = {
 };
 const fila = (cambios = {}) => COLUMNAS.map((c) => ({ ...VALIDA, ...cambios })[c.clave]);
 const cargar = (...filas) => validarCarga({ encabezados: ENCABEZADOS, filas });
+// Cometido de 1 dia: solo Porc. Cometido 1, Fecha Inicio = Fecha Termino.
+const UN_DIA = { fechaInicio: '10-11-2030', fechaTermino: '10-11-2030', considerando: 'S_DIA 10 J.PEREZ_R', dias: '1', fecha1: '', porc1: '70', fecha2: '', porc2: '' };
 
-test('fila valida: normaliza y resuelve los dias del Considerando', () => {
+test('fila valida: un porcentaje por dia, sin monto', () => {
   const r = cargar(fila());
   assert.equal(r.ok, true, r.errores.join('\n'));
   assert.deepEqual(r.filas[0].diasActividad, ['06-11-2030', '07-11-2030']);
-  assert.equal(r.filas[0].monto, 133502);
+  assert.deepEqual(r.filas[0].porDia, [{ fecha: '06-11-2030', porcentaje: 100 }, { fecha: '07-11-2030', porcentaje: 40 }]);
+  assert.equal('monto' in r.filas[0], false);
   assert.equal(r.filas[0].origen.rrhhPrincipal, 'DE VALPARAISO');
   assert.equal(r.filas[0].movilizacion.rrhh, 'FISCAL');
 });
@@ -31,10 +34,29 @@ test('fila valida: normaliza y resuelve los dias del Considerando', () => {
 test('rango que cruza de mes y catalogos sin tildes ni mayusculas', () => {
   const r = cargar(fila({
     fechaInicio: '30-11-2030', fechaTermino: '02-12-2030', considerando: 'SIGLA X_DIA 30 J.PEREZ, 1 M.SOTO_RAZON',
+    fecha1: '30-11-2030', fecha2: '01-12-2030',
     origen: 'valparaiso', region: 'BIOBIO', movilizacion: 'fiscal',
   }));
   assert.equal(r.ok, true, r.errores.join('\n'));
   assert.deepEqual(r.filas[0].diasActividad, ['30-11-2030', '01-12-2030']);
+});
+
+test('fechas elegidas en desorden: se ordenan con su porcentaje', () => {
+  const r = cargar(fila({ fecha1: '07-11-2030', porc1: '40', fecha2: '06-11-2030', porc2: '100' }));
+  assert.equal(r.ok, true, r.errores.join('\n'));
+  assert.deepEqual(r.filas[0].porDia, [{ fecha: '06-11-2030', porcentaje: 100 }, { fecha: '07-11-2030', porcentaje: 40 }]);
+});
+
+test('1 dia: solo porcentaje, la fecha es Fecha Inicio; acepta el encabezado sin numero', () => {
+  const encabezados = ENCABEZADOS.map((t) => (t === 'Porc. Cometido 1' ? 'Porc. Cometido' : t));
+  const r = validarCarga({ encabezados, filas: [fila(UN_DIA)] });
+  assert.equal(r.ok, true, r.errores.join('\n'));
+  assert.deepEqual(r.filas[0].porDia, [{ fecha: '10-11-2030', porcentaje: 70 }]);
+});
+
+test('el Considerando ya no se cruza con los dias (mandan las columnas)', () => {
+  const r = cargar(fila({ considerando: 'S_DIA 20 J.PEREZ_R' }));
+  assert.equal(r.ok, true, r.errores.join('\n'));
 });
 
 const rechazos = {
@@ -49,12 +71,17 @@ const rechazos = {
   'RUT con DV malo': { rut: '11111111-K' },
   'fecha inexistente': { fechaInicio: '31-02-2030' },
   'fechas invertidas': { fechaTermino: '01-11-2030' },
-  'dia del Considerando fuera del rango': { considerando: 'S_DIA 9 J.PEREZ_R', dias: '1', monto: '66751' },
-  'dia repetido en el Considerando': { considerando: 'S_DIA 6 J.PEREZ, 6 M.SOTO_R', dias: '1', monto: '66751' },
   'Considerando sin 3 partes': { considerando: 'SIGLA_DIA 6 J.PEREZ' },
-  'Dias que no calzan': { dias: '3' },
-  'Monto distinto de dias x valor': { monto: '100000' },
-  'porcentaje fuera de la lista': { porcentaje: '45' },
+  'Considerando sin DIA': { considerando: 'S_6 J.PEREZ_R' },
+  'mas dias que los del rango': { dias: '3', fecha3: '08-11-2030', porc3: '100' },
+  'falta un par': { dias: '3' },
+  'par de mas lleno': { fecha3: '08-11-2030', porc3: '100' },
+  'fecha fuera del rango': { fecha2: '09-11-2030' },
+  'fecha repetida': { fecha2: '06-11-2030' },
+  'falta el porcentaje de un dia': { porc2: '' },
+  'porcentaje fuera de la lista': { porc1: '45' },
+  '1 dia con Fecha Inicio distinta de Fecha Termino': { ...UN_DIA, fechaTermino: '11-11-2030' },
+  '1 dia con Fecha Cometido 1 llena': { ...UN_DIA, fecha1: '10-11-2030' },
   // "Avión" solo ya no sirve de ejemplo invalido: el catalogo real (2026-11-02)
   // SI tiene una opcion "AVION" entre las 78 reales.
   'movilizacion fuera de la lista': { movilizacion: 'Teletransporte' },
@@ -72,7 +99,7 @@ for (const [nombre, cambios] of Object.entries(rechazos)) {
 
 test('rechaza RUT repetido con fechas que se traslapan, acepta si no se traslapan', () => {
   assert.equal(cargar(fila(), fila()).ok, false);
-  const otra = fila({ fechaInicio: '10-11-2030', fechaTermino: '10-11-2030', considerando: 'S_DIA 10 J.PEREZ_R', dias: '1', monto: '66751' });
+  const otra = fila(UN_DIA);
   assert.equal(cargar(fila(), otra).ok, true);
 });
 

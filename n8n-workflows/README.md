@@ -90,7 +90,7 @@ El workflow `Subir cometidos` ([`workflows/subir-cometidos.json`](workflows/subi
 
 | Script | Qué hace |
 |---|---|
-| `scripts/cometido-completo.js` | Corre RRHH, SSD, RRHH y Firmador reales por cada fila, con verificación del monto contra RRHH. Imprime una línea JSON con el resultado de todas las filas |
+| `scripts/cometido-completo.js` | Corre RRHH, SSD, RRHH y Firmador reales por cada fila, con un porcentaje por día en la línea presupuestaria y el monto que calcula RRHH. Imprime una línea JSON con el resultado de todas las filas |
 | `scripts/scan-rrhh-selects.js` | Lee de RRHH todas las opciones de los combos y buscadores (Atribución, TD5, movilización, regiones) para actualizar `backend/data/catalogos.json` |
 
 Los dos corren contra los sistemas reales y necesitan la VPN arriba. Credenciales, personas que firman y trabas (`CONFIRMAR_RRHH_SSD`, `CONFIRMAR_FIRMADOR`) van en `n8n-workflows/.env`; el detalle está en [docs/e2e.md](../docs/e2e.md#variables-del-servidor).

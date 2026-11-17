@@ -80,9 +80,11 @@ async function crearDeCarga(tx, ejecucionId, filas) {
       data: {
         ejecucion_id: ejecucionId, numero_fila: f.fila, persona_id: persona.id, unidad: UNIDAD,
         destino: f.destino, fecha_inicio: aFecha(f.fechaInicio), fecha_termino: aFecha(f.fechaTermino),
-        dias_cometido: f.dias, considerando: f.considerando, monto_clp: f.monto, porcentaje_cometido: f.porcentaje,
+        // Sin monto: lo calcula RRHH y llega con el resultado del RPA.
+        dias_cometido: f.dias, considerando: f.considerando,
         imputacion_td5: String(f.td5.numero), estado: 'en_proceso',
         estados_proceso: { create: { etapa: 'en_proceso' } },
+        por_dia: { create: f.porDia.map((d) => ({ fecha: aFecha(d.fecha), porcentaje: d.porcentaje })) },
       },
     });
   }
@@ -122,7 +124,11 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal)
       continue;
     }
     const texto = (v) => (v ? String(v) : null);
+    // Monto que calculo RRHH (la planilla ya no lo trae). Se guarda aunque la
+    // fila falle despues, si el RPA alcanzo a leerlo.
+    const monto = Number.isSafeInteger(r.monto) && r.monto >= 0 ? { monto_clp: r.monto } : {};
     await cambiarEstado(tx, c.id, {
+      ...monto,
       estado: r.ok ? 'en_firma' : 'excepcion',
       excepcion: r.ok ? null : (r.error || 'Error no especificado').slice(0, 300),
       numero_proceso_ssd: texto(r.numeroProceso), numero_cometido_rrhh: texto(r.numeroCometido),

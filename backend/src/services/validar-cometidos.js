@@ -12,7 +12,14 @@
 // - La sigla de la camioneta (segmento 1) va siempre, tambien con Particular y Bus.
 // - Segmento 2: numero (dia del mes) y luego persona(s); '/' une personas del
 //   mismo dia y ',' separa un dia del siguiente. Ej. "DIA 6 J.PEREZ, 7 M.SOTO/A.ROJAS".
-// - "Dias cometido" = cantidad de dias listados en el segmento 2.
+//
+// Cambio 2026-11-17: sin columna Monto (lo calcula RRHH). Tras Considerando va un
+// par "Fecha Cometido N" / "Porc. Cometido N" por dia (bloque `porDia` del
+// catalogo, siempre los diasMaximo pares: la macro de la plantilla solo oculta
+// los que sobran). Mandan esas columnas: el Considerando ya no se cruza con los
+// dias, solo se revisa su formato. Con 1 dia no hay fecha: Fecha Inicio debe ser
+// igual a Fecha Termino y solo va el porcentaje (la macro titula la columna
+// "Porc. Cometido", sin numero).
 const catalogo = require('../../data/catalogos.json');
 const { normalizarRut } = require('./rut');
 
@@ -25,7 +32,16 @@ function simplificar(texto) {
   return String(texto ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-const COLUMNAS = catalogo.columnas.map((c) => ({ ...c, simple: simplificar(c.titulo) }));
+// Columnas de la hoja en orden, con el bloque por dia expandido a fecha1, porc1, fecha2...
+const PARES = LIM.diasMaximo;
+const COLUMNAS = catalogo.columnas.flatMap((c) => {
+  if (c.clave !== 'porDia') return [{ clave: c.clave, titulo: c.titulo }];
+  return Array.from({ length: PARES }, (_, i) => [
+    { clave: `fecha${i + 1}`, titulo: `${c.tituloFecha} ${i + 1}` },
+    // Con 1 dia la macro deja el encabezado sin numero: se aceptan ambos.
+    { clave: `porc${i + 1}`, titulo: `${c.tituloPorcentaje} ${i + 1}`, ...(i === 0 && { alternativo: simplificar(c.tituloPorcentaje) }) },
+  ]).flat();
+}).map((c) => ({ ...c, simple: simplificar(c.titulo) }));
 const indice = (lista, campo = 'nombre') => new Map(lista.map((x) => [simplificar(x[campo]), x]));
 const MOVILIZACION = indice(catalogo.tiposMovilizacion);
 const REGIONES = indice(catalogo.regiones);
@@ -35,7 +51,7 @@ const ORIGENES = indice([...catalogo.regiones, ...catalogo.origenesExtra]);
 // que no sirve como clave unica. La descripcion completa si es unica.
 const ATRIBUCIONES = indice(catalogo.atribuciones, 'descripcion');
 const TD5 = indice(catalogo.td5, 'numero');
-const VALOR_DIARIO = catalogo.valorDiarioPorPorcentaje;
+const PORCENTAJES = new Set(catalogo.porcentajes);
 
 // Letras (con tildes/ñ), digitos, espacio y puntuacion basica. '_' solo en Considerando.
 const PERMITIDOS = /^[\p{L}\p{N} .,\-\/()°º#:]*$/u;
@@ -100,8 +116,8 @@ function deCatalogo(valor, mapa, nombre) {
 }
 
 // Considerando: "sigla_DIA n persona[/persona], n persona..._razones DS[_razon aparte]".
-// Devuelve las fechas de actividad resueltas dentro del rango del cometido.
-function diasDelConsiderando(considerando, inicio, termino) {
+// Solo el formato: los dias del cometido los dan las columnas Fecha Cometido N.
+function formatoConsiderando(considerando) {
   const segmentos = considerando.split('_').map((x) => x.trim());
   if (segmentos.length === 4 && !segmentos[3]) segmentos.pop();
   if (segmentos.length < 3 || segmentos.length > 4 || segmentos.slice(0, 3).some((x) => !x)) {
@@ -109,32 +125,25 @@ function diasDelConsiderando(considerando, inicio, termino) {
   }
   const m = /^D[IÍ]AS?\s+(.+)$/iu.exec(segmentos[1]);
   if (!m) throw new ErrorCampo("la 2ª parte debe empezar con 'DIA', ej. 'DIA 6 J.PEREZ, 7 M.SOTO'");
-
-  // Dia del mes -> fechas del rango con ese numero (si hay dos, el dia es ambiguo).
-  const porDia = new Map();
-  for (let t = inicio.getTime(); t <= termino.getTime(); t += DIA_MS) {
-    const f = new Date(t);
-    porDia.set(f.getUTCDate(), [...(porDia.get(f.getUTCDate()) || []), f]);
-  }
-
-  const vistos = new Set();
-  const fechas = [];
-  for (const item of m[1].split(',').map((x) => x.trim()).filter(Boolean)) {
+  const items = m[1].split(',').map((x) => x.trim()).filter(Boolean);
+  if (items.length === 0) throw new ErrorCampo('no indica ningún día en la 2ª parte');
+  for (const item of items) {
     const p = /^(\d{1,2})\s+(.+)$/.exec(item);
     if (!p) throw new ErrorCampo(`"${item}" debe ser 'día persona', ej. '6 J.PEREZ'`);
-    const dia = Number(p[1]);
     if (p[2].split('/').some((persona) => !/^\p{L}[\p{L}. ]*$/u.test(persona.trim()))) {
       throw new ErrorCampo(`personas no válidas en "${item}" (solo letras y puntos; '/' entre personas del mismo día)`);
     }
-    if (vistos.has(dia)) throw new ErrorCampo(`el día ${dia} aparece más de una vez`);
-    vistos.add(dia);
-    const candidatas = porDia.get(dia) || [];
-    if (candidatas.length === 0) throw new ErrorCampo(`el día ${dia} no está entre Fecha Inicio y Fecha Término`);
-    if (candidatas.length > 1) throw new ErrorCampo(`el día ${dia} es ambiguo: el rango incluye más de un mes con ese día`);
-    fechas.push(candidatas[0]);
   }
-  if (fechas.length === 0) throw new ErrorCampo('no indica ningún día en la 2ª parte');
-  return fechas.sort((a, b) => a - b).map(formatoFecha);
+}
+
+function vacia(valor) {
+  return String(valor ?? '').trim() === '';
+}
+
+function porcentajeValido(x) {
+  const n = entero(x, { quitar: /[\s%]/g });
+  if (!PORCENTAJES.has(n)) throw new ErrorCampo(`${n} no es un porcentaje permitido (${[...PORCENTAJES].join(', ')})`);
+  return n;
 }
 
 function validarFila(celdas, nFila, hoy, advertencias) {
@@ -168,34 +177,54 @@ function validarFila(celdas, nFila, hoy, advertencias) {
   const destino = campo('destino', (x) => texto(x, { max: LIM.destino }));
   const region = campo('region', (x) => deCatalogo(x, REGIONES, 'regiones'));
   const motivo = campo('motivo', (x) => texto(x, { max: LIM.motivo }));
-  const considerando = campo('considerando', (x) =>
-    texto(x, { max: LIM.considerando, permitidos: PERMITIDOS_CONSIDERANDO }));
-  const diasActividad = considerando && inicio && termino
-    ? campo('considerando', () => diasDelConsiderando(considerando, inicio, termino))
-    : undefined;
+  const considerando = campo('considerando', (x) => {
+    const s = texto(x, { max: LIM.considerando, permitidos: PERMITIDOS_CONSIDERANDO });
+    formatoConsiderando(s);
+    return s;
+  });
   const dias = campo('dias', (x) => {
     const n = entero(x);
     if (n < 1 || n > LIM.diasMaximo) throw new ErrorCampo(`debe estar entre 1 y ${LIM.diasMaximo}`);
-    if (diasActividad && n !== diasActividad.length) {
-      throw new ErrorCampo(`dice ${n} pero el Considerando lista ${diasActividad.length} día(s)`);
+    if (inicio && termino) {
+      const enRango = (termino - inicio) / DIA_MS + 1;
+      if (n === 1 && enRango > 1) throw new ErrorCampo('es 1, así que Fecha Inicio y Fecha Término deben ser el mismo día');
+      if (n > enRango) throw new ErrorCampo(`dice ${n} pero entre Fecha Inicio y Fecha Término hay ${enRango} día(s)`);
     }
     return n;
   });
-  const porcentaje = campo('porcentaje', (x) => {
-    const n = entero(x, { quitar: /[\s%]/g });
-    if (!VALOR_DIARIO[n]) throw new ErrorCampo(`${n} no es un porcentaje permitido (${Object.keys(VALOR_DIARIO).join(', ')})`);
-    return n;
-  });
-  const monto = campo('monto', (x) => {
-    const n = entero(x, { quitar: /[\s$.,]/g });
-    if (dias && porcentaje) {
-      const esperado = dias * VALOR_DIARIO[porcentaje];
-      if (n !== esperado) {
-        throw new ErrorCampo(`${n} no coincide con Días × valor diario al ${porcentaje}% (${dias} × ${VALOR_DIARIO[porcentaje]} = ${esperado})`);
-      }
+
+  // Pares Fecha/Porc. Cometido: los primeros `dias` van llenos (con 1 dia, solo
+  // el porcentaje) y el resto vacios.
+  const porDia = [];
+  const fechasVistas = new Set();
+  for (let k = 1; k <= PARES; k++) {
+    const usaFecha = dias > 1 && k <= dias;
+    const usaPorc = dias >= 1 && k <= dias;
+    if (dias && !usaFecha) {
+      campo(`fecha${k}`, (x) => {
+        if (!vacia(x)) throw new ErrorCampo(dias === 1 ? 'debe ir vacía: con 1 día la fecha es Fecha Inicio' : `debe ir vacía: Días cometido es ${dias}`);
+      });
     }
-    return n;
-  });
+    if (dias && !usaPorc) {
+      campo(`porc${k}`, (x) => {
+        if (!vacia(x)) throw new ErrorCampo(`debe ir vacío: Días cometido es ${dias}`);
+      });
+    }
+    if (!usaPorc) continue;
+    const f = usaFecha
+      ? campo(`fecha${k}`, (x) => {
+        const d = fecha(x);
+        if (inicio && termino && (d < inicio || d > termino)) throw new ErrorCampo('debe estar entre Fecha Inicio y Fecha Término');
+        const s = formatoFecha(d);
+        if (fechasVistas.has(s)) throw new ErrorCampo(`${s} ya se eligió en otra Fecha Cometido`);
+        fechasVistas.add(s);
+        return s;
+      })
+      : inicio && formatoFecha(inicio);
+    const p = campo(`porc${k}`, porcentajeValido);
+    if (f && p) porDia.push({ fecha: f, porcentaje: p });
+  }
+  porDia.sort((a, b) => fecha(a.fecha) - fecha(b.fecha));
   const movilizacion = campo('movilizacion', (x) => deCatalogo(x, MOVILIZACION, 'tipos de movilización'));
   const atribucion = campo('atribucion', (x) => deCatalogo(x, ATRIBUCIONES, 'atribuciones'));
   const td5 = campo('td5', (x) => deCatalogo(x, TD5, 'TD5'));
@@ -211,7 +240,7 @@ function validarFila(celdas, nFila, hoy, advertencias) {
     fila: {
       fila: nFila, rut,
       fechaInicio: formatoFecha(inicio), fechaTermino: formatoFecha(termino),
-      dias, diasActividad, origen, destino, region, motivo, considerando, monto, porcentaje,
+      dias, diasActividad: porDia.map((d) => d.fecha), porDia, origen, destino, region, motivo, considerando,
       movilizacion, atribucion, td5,
     },
     errores,
@@ -239,8 +268,9 @@ function validarCarga(data) {
   // Encabezados: exactamente las columnas de la plantilla, en su orden (se ignoran vacios al final).
   const encabezados = data.encabezados.map((e) => (typeof e === 'string' || typeof e === 'number' ? simplificar(e) : '?'));
   while (encabezados.length && encabezados[encabezados.length - 1] === '') encabezados.pop();
-  if (encabezados.length !== COLUMNAS.length || COLUMNAS.some((c, i) => c.simple !== encabezados[i])) {
-    errores.push(`Los encabezados no coinciden con la plantilla oficial (${COLUMNAS.map((c) => c.titulo).join(', ')}). Descarga la plantilla y no cambies la fila 1.`);
+  if (encabezados.length !== COLUMNAS.length || COLUMNAS.some((c, i) => c.simple !== encabezados[i] && c.alternativo !== encabezados[i])) {
+    const resumen = catalogo.columnas.map((c) => (c.clave === 'porDia' ? `${c.tituloFecha} 1…${PARES} / ${c.tituloPorcentaje} 1…${PARES}` : c.titulo));
+    errores.push(`Los encabezados no coinciden con la plantilla oficial (${resumen.join(', ')}). Descarga la plantilla y no cambies la fila 1.`);
     return resultado();
   }
 

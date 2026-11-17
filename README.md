@@ -21,7 +21,7 @@ Proyecto APT (Portafolio de Título, Duoc UC) para la Dirección de Vialidad del
 
 ## Visión
 
-Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y completa el trámite en RRHH, SSD y Firmador de forma desatendida, de la carga de datos al cometido firmado. Lo que no calza (por ejemplo, un monto distinto al que calcula RRHH) queda como excepción para revisarlo a mano. La orquestación usa n8n y Playwright sobre el protocolo CDP, en contenedores Docker, con software libre y autoalojado en vez de soluciones licenciadas.
+Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y completa el trámite en RRHH, SSD y Firmador de forma desatendida, de la carga de datos al cometido firmado. Lo que no calza (por ejemplo, una línea presupuestaria que RRHH rechaza) queda como excepción para revisarlo a mano. La orquestación usa n8n y Playwright sobre el protocolo CDP, en contenedores Docker, con software libre y autoalojado en vez de soluciones licenciadas.
 
 | | |
 |---|---|
@@ -37,7 +37,7 @@ Un analista de RRHH sube una planilla con los cometidos; el sistema la valida y 
 **En producción**, contra los sistemas reales del MOP (RRHH, SSD y Firmador) a través de la VPN institucional:
 
 1. Login con usuarios y roles en la base de datos (Administrador, Supervisor, Analista RRHH, Consulta).
-2. Carga de la planilla oficial `.xlsx`: el navegador la lee y el backend valida cada fila (RUT, catálogos, monto = días × valor diario).
+2. Carga de la planilla oficial `.xlsm` (sus macros muestran las columnas de fecha y porcentaje según los días): el navegador lee las celdas y el backend valida cada fila (RUT, catálogos, un porcentaje por día).
 3. n8n ejecuta el flujo RRHH → SSD → RRHH → Firmador con Playwright; el avance se ve en vivo en el monitor (noVNC).
 4. El resultado queda en PostgreSQL y alimenta el dashboard de KPIs y el chatbot.
 
@@ -47,7 +47,7 @@ Las páginas que emulaban RRHH, SSD y Firmador (`legacy-mocks`) se usaron hasta 
 
 **Pendiente:**
 - Primera prueba completa contra los sistemas reales (falta confirmar qué muestra Firmador al crear el flujo, para leer el N° de Expediente).
-- Cometidos de varios días: RRHH reparte los días entre porcentajes y la planilla usa uno solo, así que hoy esas filas quedan como excepción.
+- Cometidos con varios porcentajes: la planilla ya trae uno por día y el RPA los reparte en RRHH, pero ese caso aún no se prueba en vivo.
 - Endurecer el monitor de `vpn-connector` (acceso, usuario no-root, credenciales fuera del escritorio) antes de dejar la VPN real abierta todo el día.
 - Tablas restantes del modelo de datos (cargas, estados, log de operaciones, alertas, reportes diarios).
 - Segundo factor de autenticación (MFA), mantenedor de parámetros e historial de conversación en el chatbot.

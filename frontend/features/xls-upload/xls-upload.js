@@ -7,7 +7,7 @@ const MAX_FILAS_LEIDAS = 202; // encabezado + 200 filas + 1 para detectar que so
 // SheetJS 0.20.3 servido desde el propio sitio (ver shared/vendor/README.md):
 // las versiones de cdnjs/npm (<= 0.18.5) tienen CVE-2023-30533 y CVE-2024-22363.
 const SHEETJS_URL = "../../shared/vendor/xlsx.full.min.js";
-const PLANTILLA_URL = "/plantillas/plantilla-cometidos.xlsx";
+const PLANTILLA_URL = "/plantillas/plantilla-cometidos.xlsm";
 
 // Enlaces para observar la automatización: monitor noVNC y ejecuciones de n8n.
 function observeLinks() {
@@ -43,18 +43,20 @@ async function esZip(file) {
 }
 
 // Devuelve { encabezados, filas } de la hoja "Cometidos", o lanza Error con el motivo de rechazo.
-// Partes del paquete que la plantilla nunca trae: macros VBA y Excel 4.0, controles
+// Partes del paquete que la plantilla nunca trae: macros Excel 4.0, controles
 // ActiveX, objetos incrustados y vínculos externos (no customXml: Office lo agrega
-// solo, p. ej. con etiquetas de confidencialidad). Los nombres
-// de las entradas de un zip van sin comprimir, así que basta buscarlos en los bytes
-// (SheetJS no marca `vbaraw` si el .xlsm renombrado no declara su content type).
-const PARTES_PROHIBIDAS = /vbaProject\.bin|xl\/macrosheets\/|xl\/dialogsheets\/|xl\/activeX\/|xl\/embeddings\/|xl\/externalLinks\//i;
+// solo, p. ej. con etiquetas de confidencialidad). Los nombres de las entradas de
+// un zip van sin comprimir, así que basta buscarlos en los bytes.
+// Las macros VBA (xl/vbaProject.bin) sí vienen desde 2026-11-17, porque la
+// plantilla .xlsm las trae: aquí nunca se ejecutan (SheetJS solo lee celdas) y el
+// archivo no sale del navegador, al backend solo llegan las celdas en JSON.
+const PARTES_PROHIBIDAS = /xl\/macrosheets\/|xl\/dialogsheets\/|xl\/activeX\/|xl\/embeddings\/|xl\/externalLinks\//i;
 
 async function leerPlantilla(file) {
   await cargarSheetJs();
   const datos = await file.arrayBuffer();
   if (PARTES_PROHIBIDAS.test(new TextDecoder("latin1").decode(datos))) {
-    throw new Error("el archivo contiene macros, objetos incrustados o vínculos externos. Usa la plantilla oficial (.xlsx).");
+    throw new Error("el archivo contiene macros Excel 4.0, objetos incrustados o vínculos externos. Usa la plantilla oficial (.xlsm).");
   }
   // sheetStubs: sin él, SheetJS omite las celdas con fórmula que no tienen valor calculado.
   const wb = window.XLSX.read(datos, {
@@ -120,8 +122,9 @@ function xlsUploader() {
       this.success = false;
       this.carga = null;
 
-      if (!/\.xlsx$/i.test(this.file.name)) {
-        this.errors.push("Solo se acepta la plantilla oficial en formato .xlsx.");
+      // .xlsx también: una plantilla con macros guardada como libro normal pierde las macros, no los datos.
+      if (!/\.xls[xm]$/i.test(this.file.name)) {
+        this.errors.push("Solo se acepta la plantilla oficial (.xlsm o .xlsx).");
       }
       if (this.file.size > MAX_FILE_BYTES) {
         this.errors.push("Archivo excede el tamaño máximo soportado (10MB).");
@@ -130,7 +133,7 @@ function xlsUploader() {
 
       this.validating = true;
       try {
-        if (!(await esZip(this.file))) throw new Error("no es un archivo .xlsx válido.");
+        if (!(await esZip(this.file))) throw new Error("no es un archivo de Excel (.xlsm/.xlsx) válido.");
         const carga = await leerPlantilla(this.file);
         const res = await authFetch("/api/cometidos/validar", {
           method: "POST",
@@ -242,7 +245,7 @@ function xlsUploader() {
     downloadTemplate() {
       const link = document.createElement("a");
       link.href = PLANTILLA_URL;
-      link.download = "plantilla-cometidos.xlsx";
+      link.download = "plantilla-cometidos.xlsm";
       document.body.appendChild(link);
       link.click();
       link.remove();

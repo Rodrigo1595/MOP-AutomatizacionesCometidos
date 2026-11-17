@@ -25,8 +25,9 @@
 
         <div class="uploader__actions">
           <button type="button" class="btn btn--ghost" @click="downloadTemplate()">
-            <span aria-hidden="true">⬇</span> Descargar plantilla oficial (.xlsx)
+            <span aria-hidden="true">⬇</span> Descargar plantilla oficial (.xlsm)
           </button>
+          <p class="uploader__subtitle">La plantilla trae macros que muestran las columnas de fecha y porcentaje según los días del cometido. Si Excel las bloquea: cierra el archivo, clic derecho &gt; Propiedades &gt; marca <strong>Desbloquear</strong> &gt; Aceptar, y ábrelo de nuevo con <strong>Habilitar contenido</strong>.</p>
         </div>
 
         <div
@@ -41,7 +42,7 @@
             type="file"
             class="dropzone__input"
             x-ref="fileInput"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsm,.xlsx,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             @change="handleSelect($event)"
             hidden
           />
@@ -50,7 +51,7 @@
             <div class="dropzone__empty">
               <span class="dropzone__icon" aria-hidden="true">📄</span>
               <p class="dropzone__text"><strong>Arrastra tu archivo XLS aquí</strong> o haz clic para seleccionarlo</p>
-              <p class="dropzone__hint">Solo la plantilla oficial .xlsx, sin fórmulas ni macros — tamaño máximo 10MB</p>
+              <p class="dropzone__hint">Solo la plantilla oficial (.xlsm), sin fórmulas — tamaño máximo 10MB</p>
             </div>
           </template>
 
