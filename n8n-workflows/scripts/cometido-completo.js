@@ -218,9 +218,10 @@ function idRegionCometido(nombreRegion) {
 // --- 1. RRHH: llenar el cometido (sin el N° de Proceso SSD) ------------------
 //
 // Así trabaja el funcionario: primero llena el cometido en RRHH y recién después
-// va a SSD a sacar el N° de Proceso. Por eso son dos funciones: `iniciarCometidoRrhh`
-// llena todo menos ese número y deja la pestaña abierta (sin navegar, para no
-// perder lo tipeado); `terminarCometidoRrhh` la retoma cuando ya existe el número.
+// va a SSD a sacar el N° de Proceso. Por eso `iniciarCometidoRrhh` y
+// `marcarDiasRrhh` llenan todo menos ese número y dejan la pestaña abierta (sin
+// navegar, para no perder lo tipeado); `terminarCometidoRrhh` la retoma cuando
+// ya existe el número.
 
 async function iniciarCometidoRrhh(context, fila, paso) {
   const page = await context.newPage();
@@ -308,7 +309,6 @@ async function iniciarCometidoRrhh(context, fila, paso) {
     throw new Error(`El monto que calcula RRHH (${montoRrhh}) no coincide con el del archivo (${fila.monto})`);
   }
 
-  paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
   return { page, alertas, nombreFuncionario };
 }
 
@@ -420,12 +420,13 @@ async function guardarDescarga(page, descarga, destino) {
   fs.writeFileSync(destino, contenido);
 }
 
-async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso, avance) {
-  paso(`RRHH: de vuelta en la pestaña abierta, completar N° Proceso SSD (${numeroProceso})`);
-  await page.locator("#txtNumeroProceso").fill(numeroProceso);
-
+// Se hace ANTES de ir a SSD: al agregar los días RRHH revisa si la persona ya
+// tiene un cometido en esa fecha ("Ya existe un cometido N° ... para esa fecha
+// seleccionada"). Si eso pasara después de SSD, quedaría grabado un documento
+// en SSD para un cometido que nunca se crea (visto el 2026-11-16, ejecución 18).
+async function marcarDiasRrhh(page, diasActividad, paso) {
   paso(`RRHH: marcar los días con actividad (${diasActividad.join(", ")})`);
-  await page.locator("#btnCalendarioViatico").click();
+  await page.locator("#btnCalendarioViatico:visible").first().click();
   await page.locator("#modal_calendario.show").waitFor();
   const filasDias = page.locator("#resultado_calendario tr");
   await filasDias.first().waitFor({ timeout: 10000 });
@@ -442,7 +443,29 @@ async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso, av
     throw new Error(`RRHH no permite marcar ${faltantes.join(", ")} (¿fin de semana?) -- revisar el Considerando`);
   }
   await page.locator("#btnGrabaCalendario").click();
+
+  // Un rechazo aparece como otro modal sobre el de los días (el aviso de
+  // "Ya existe un cometido..."); sin revisarlo, el script seguía y fallaba más
+  // adelante con un timeout porque el modal tapaba los botones.
+  const aviso = page.locator(".modal.show:not(#modal_calendario) .modal-body").first();
+  const hayAviso = await aviso.waitFor({ timeout: 3000 }).then(
+    () => true,
+    () => false
+  );
+  if (hayAviso) {
+    const texto = (await aviso.innerText()).replace(/\s+/g, " ").trim();
+    if (/no puede|ya existe|error|no es posible/i.test(texto)) {
+      throw new Error(`RRHH rechazó los días: "${texto}"`);
+    }
+    log(`RRHH: aviso al agregar los días: "${texto}"`);
+    await page.locator(".modal.show:not(#modal_calendario) .modal-footer button").first().click().catch(() => {});
+  }
   await page.locator("#modal_calendario.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+}
+
+async function terminarCometidoRrhh(page, numeroProceso, paso, avance) {
+  paso(`RRHH: de vuelta en la pestaña abierta, completar N° Proceso SSD (${numeroProceso})`);
+  await page.locator("#txtNumeroProceso").fill(numeroProceso);
 
   if (!CONFIRMAR_RRHH_SSD) {
     await page.close();
@@ -576,16 +599,12 @@ async function procesarCometido(context, fila, avance) {
 
   const { page: paginaRrhh, nombreFuncionario } = await iniciarCometidoRrhh(context, fila, paso);
   avance.nombre = nombreFuncionario;
+  await marcarDiasRrhh(paginaRrhh, fila.diasActividad, paso);
+  paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
   avance.numeroProceso = numeroProceso;
   paso(`SSD: documento grabado, N° de Proceso ${numeroProceso}`);
-  const { numeroCometido, pdfPath } = await terminarCometidoRrhh(
-    paginaRrhh,
-    numeroProceso,
-    fila.diasActividad,
-    paso,
-    avance
-  );
+  const { numeroCometido, pdfPath } = await terminarCometidoRrhh(paginaRrhh, numeroProceso, paso, avance);
   const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
 
   return {
