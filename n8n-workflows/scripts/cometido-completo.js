@@ -569,8 +569,19 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
 
   paso("Firmador: subir el PDF de la resolución");
   // Widget "Fine Uploader": el id del input cambia en cada carga, el name no.
-  await page.locator('input[type="file"][name="qqfile"]').setInputFiles(pdfPath);
-  await page.waitForTimeout(1000);
+  // Hay dos cargadores: "Seleccione Documento a Firmar" (el primero) y
+  // "Adjuntar Documentación" (más abajo, para anexos). La resolución va en el primero.
+  await page.locator('input[type="file"][name="qqfile"]').first().setInputFiles(pdfPath);
+  const nombrePdf = path.basename(pdfPath);
+  const adjuntado = await page
+    .getByText(nombrePdf)
+    .first()
+    .waitFor({ timeout: 15000 })
+    .then(
+      () => true,
+      () => false
+    );
+  if (!adjuntado) throw new Error(`Firmador no muestra el PDF adjuntado (${nombrePdf})`);
 
   for (const { responsable, rol } of FIRMADOR_PERSONAS) {
     paso(`Firmador: agregar responsable de paso ("${responsable}", ${rol})`);
