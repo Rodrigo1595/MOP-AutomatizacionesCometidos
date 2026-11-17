@@ -420,13 +420,16 @@ async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso) {
     throw new Error("RRHH: formulario llenado pero no grabado (CONFIRMAR_RRHH_SSD no está en true).");
   }
 
+  // A esta altura RRHH tiene el mismo id repetido en varios botones (visto: 3
+  // "#btnGrabarViatico", los demás ocultos); se usa siempre el visible.
   // El aviso de éxito no es un alert() nativo: es el modal de la página
   // #mensajeModal ("Se ha creado el Cometido N°6242836 con éxito").
   paso("RRHH: grabar cometido y capturar N° de Cometido");
-  await page.locator("#btnGrabarViatico").click();
-  await page.locator("#mensajeModal.show").waitFor({ timeout: 15000 });
-  const mensajeGrabar = (await page.locator("#mensajeModal .modal-body").innerText()).trim();
-  await page.locator("#mensajeModal .modal-footer button").click();
+  await page.locator("#btnGrabarViatico:visible").first().click();
+  const modalExito = page.locator("#mensajeModal.show").first();
+  await modalExito.waitFor({ timeout: 15000 });
+  const mensajeGrabar = (await modalExito.locator(".modal-body").innerText()).trim();
+  await modalExito.locator(".modal-footer button").first().click();
 
   const matchCometido = /N°\s*(\d+)/.exec(mensajeGrabar);
   if (!matchCometido) throw new Error(`No se pudo leer el N° de Cometido del mensaje: "${mensajeGrabar}"`);
@@ -436,7 +439,10 @@ async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso) {
   paso("RRHH: imprimir cometido y guardar el PDF de la resolución");
   fs.mkdirSync(PDF_DIR, { recursive: true });
   const pdfPath = path.join(PDF_DIR, `resolucion_cometido_${numeroCometido}.pdf`);
-  const [descarga] = await Promise.all([page.waitForEvent("download"), page.locator("#btnImprimirViatico").click()]);
+  const [descarga] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#btnImprimirViatico:visible").first().click(),
+  ]);
   await descarga.saveAs(pdfPath);
 
   await page.close();
