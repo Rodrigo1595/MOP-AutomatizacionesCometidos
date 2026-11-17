@@ -18,7 +18,6 @@
 .kpi:nth-child(2) { border-top-color: var(--color-green); }
 .kpi:nth-child(3) { border-top-color: var(--color-orange); }
 .kpi:nth-child(4) { border-top-color: var(--color-secondary); }
-.kpi:nth-child(5) { border-top-color: var(--color-purple); }
 
 .kpi__label {
   color: var(--color-parrafos);

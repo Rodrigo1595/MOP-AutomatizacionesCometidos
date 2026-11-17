@@ -20,7 +20,6 @@ const REFRESH_MS = 10000;
 
 const fmtInt = (n) => Math.round(n).toLocaleString("es-CL");
 const fmtDate = (d) => d.toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit" });
-const MINUTOS_MANUALES_POR_COMETIDO = 45; // supuesto de la maqueta, a validar con el cliente
 
 function dashboardPage() {
   return {
@@ -98,7 +97,6 @@ function dashboardPage() {
         exito: terminados.length ? (firmados / terminados.length) * 100 : 0,
         excepciones: conExc,
         tiempo: mins,
-        horasAhorradas: (total * (MINUTOS_MANUALES_POR_COMETIDO - mins)) / 60,
       };
     },
 
@@ -115,7 +113,6 @@ function dashboardPage() {
         { label: "Tasa de éxito automático", value: cur.exito.toFixed(1) + "%", delta: delta(cur.exito, prev.exito) },
         { label: "Tiempo promedio de proceso", value: cur.tiempo.toFixed(1) + " min", delta: delta(cur.tiempo, prev.tiempo, true) },
         { label: "Excepciones detectadas", value: fmtInt(cur.excepciones), delta: delta(cur.excepciones, prev.excepciones, true) },
-        { label: "Horas ahorradas (est.)", value: fmtInt(cur.horasAhorradas) + " h", delta: delta(cur.horasAhorradas, prev.horasAhorradas) },
       ];
     },
 
@@ -165,7 +162,7 @@ function dashboardPage() {
     get donut() {
       let acc = 0;
       const stops = this.porEstado.filter((e) => e.count > 0).map((e) => {
-        const from = acc;
+        const from = acc; 
         acc += e.pct;
         return `${e.color} ${from}% ${acc}%`;
       });
