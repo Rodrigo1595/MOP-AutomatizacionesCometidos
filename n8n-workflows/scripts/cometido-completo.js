@@ -619,11 +619,18 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
 
   for (const { responsable, rol } of FIRMADOR_PERSONAS) {
     paso(`Firmador: agregar responsable de paso ("${responsable}", ${rol})`);
-    // "Responsable de paso" es un buscador (librería selectize): se escribe en
-    // el input visible y se elige la sugerencia.
-    await page.locator('input[placeholder="Seleccione Responsable..."]').fill(responsable);
-    const sugerencia = page.locator(".selectize-dropdown-content .option").first();
-    await sugerencia.waitFor({ timeout: 10000 });
+    // "Responsable de paso" es un buscador (librería selectize). selectize busca
+    // con las teclas, no con el evento input: con fill() no aparecía ninguna
+    // sugerencia (visto el 2026-11-17). Se hace clic en el control y se teclea.
+    const buscador = page.locator('input[placeholder="Seleccione Responsable..."]');
+    await buscador.click();
+    await buscador.pressSequentially(responsable, { delay: 80 });
+    const sugerencia = page.locator(".selectize-dropdown-content .option:visible").first();
+    const hay = await sugerencia.waitFor({ timeout: 15000 }).then(() => true, () => false);
+    if (!hay) {
+      const menu = await page.locator(".selectize-dropdown-content:visible").first().innerText().catch(() => "(sin lista visible)");
+      throw new Error(`Firmador: el buscador de responsables no sugirió a "${responsable}" (lista: "${menu.replace(/\s+/g, " ").trim().slice(0, 200)}")`);
+    }
     await sugerencia.click();
     await page.selectOption("#ddl_Rol", { label: rol });
     await page.locator("#btnAgregarPersona").click();
