@@ -314,13 +314,25 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   if (!encabezados.includes(porcentaje) || !COLUMNAS_PORCENTAJE.includes(porcentaje)) {
     throw new Error(`RRHH no tiene columna para el ${porcentaje}% (hay: ${COLUMNAS_PORCENTAJE.join(", ")})`);
   }
-  for (const columna of COLUMNAS_PORCENTAJE) {
-    const indice = encabezados.indexOf(columna);
-    if (indice < 0) continue;
-    const casilla = filaLinea.locator("td").nth(indice).locator("input");
-    await casilla.fill(columna === porcentaje ? String(fila.dias) : "");
+  // RRHH revisa la suma de días al salir de cada casilla: si se escribe primero
+  // la columna nueva, por un momento suma más días que el cometido y avisa "La
+  // cantidad de días al 100 supera el total de días del Cometido" (visto el
+  // 2026-11-16). Por eso primero se vacían las demás y al final va la del porcentaje.
+  const casillaDe = (columna) => filaLinea.locator("td").nth(encabezados.indexOf(columna)).locator("input");
+  const escribir = async (columna, valor) => {
+    const casilla = casillaDe(columna);
+    await casilla.fill(valor);
     await casilla.press("Tab"); // RRHH recalcula el monto al salir de la casilla
+    const aviso = page.locator(".modal.show .modal-body").first();
+    if (await aviso.isVisible().catch(() => false)) {
+      const texto = (await aviso.innerText()).replace(/\s+/g, " ").trim();
+      throw new Error(`RRHH rechazó la línea presupuestaria: "${texto}"`);
+    }
+  };
+  for (const columna of COLUMNAS_PORCENTAJE) {
+    if (columna !== porcentaje && encabezados.includes(columna)) await escribir(columna, "");
   }
+  await escribir(porcentaje, String(fila.dias));
   await page.waitForTimeout(1000);
 
   paso("RRHH: verificar el monto calculado");
