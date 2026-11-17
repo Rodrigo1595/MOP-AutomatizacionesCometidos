@@ -11,7 +11,7 @@ Scripts operativos que no pertenecen a un contenedor: preparar el servidor Oracl
 | `cloudflared-config.example.yml` | Plantilla del `config.yml` del Tunnel, con los 4 hostnames. | Al configurar el Tunnel |
 | `backup-postgres.sh` | `pg_dump` del contenedor `postgres`, comprimido y subido a R2 con `rclone`. | Cron diario a las 03:00 ([backups.md](../docs/backups.md)) |
 | `restore-postgres.sh` | Restaura un dump de R2 (o uno local) en el contenedor `postgres`. **Sobrescribe la base actual.** | Pruebas de restauración o emergencias |
-| `plantilla/` | Genera y verifica la plantilla `.xlsx` de carga de cometidos desde `backend/data/catalogos.json`. | Cuando cambia el catálogo; la CI lo comprueba |
+| `plantilla/` | Genera y verifica la plantilla `.xlsm` de carga de cometidos desde `backend/data/catalogos.json`; `compilar_macros.ps1` compila sus macros (`macros/*.vba`, necesita Excel). | Cuando cambia el catálogo; la CI lo comprueba |
 
 El hash de la contraseña del administrador inicial se genera con [`backend/scripts/hash-password.js`](../backend/scripts/hash-password.js), no con esta carpeta.
 

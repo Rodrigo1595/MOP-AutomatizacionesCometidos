@@ -37,7 +37,7 @@ frontend/
 ├── index.html            login
 ├── nginx.conf            sirve los archivos con Cache-Control: no-cache (ver CLAUDE.md)
 ├── Dockerfile
-├── plantillas/           plantilla-cometidos.xlsx, generada desde backend/data/catalogos.json
+├── plantillas/           plantilla-cometidos.xlsm (con macros), generada desde backend/data/catalogos.json
 ├── shared/
 │   ├── css/              base.css y shell.css
 │   ├── js/               auth.js y shell.js
@@ -52,4 +52,4 @@ frontend/
     └── users/            mantenedor de usuarios
 ```
 
-No edites `plantillas/plantilla-cometidos.xlsx` a mano: se regenera con `scripts/plantilla/generar_plantilla.py` (ver [scripts/README.md](../scripts/README.md)).
+No edites `plantillas/plantilla-cometidos.xlsm` a mano: se regenera con `scripts/plantilla/generar_plantilla.py` (ver [scripts/README.md](../scripts/README.md)).

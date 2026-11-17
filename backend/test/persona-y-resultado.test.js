@@ -148,7 +148,7 @@ test('si n8n ya informo errores, se conserva su estado y su mensaje', async () =
 // --- Nombre desde RRHH -------------------------------------------------------
 
 const FILA = { rut: '44444444-4', fila: 2, destino: 'X', fechaInicio: '06-11-2030', fechaTermino: '06-11-2030', dias: 1,
-  considerando: 'S_DIA 6 A_R', monto: 1000, porcentaje: 100, td5: { numero: 1 } };
+  considerando: 'S_DIA 6 A_R', porDia: [{ fecha: '06-11-2030', porcentaje: 100 }], td5: { numero: 1 } };
 
 test('la carga crea la persona nueva solo con el RUT (sin nombre)', async () => {
   // El upsert falso crea con `create` tal cual: sin `nombre`.
@@ -157,6 +157,23 @@ test('la carga crea la persona nueva solo con el RUT (sin nombre)', async () => 
   assert.ok(p);
   assert.equal(p.nombre, undefined);
   assert.equal(cometidos[0].persona_id, p.id);
+});
+
+test('la carga guarda un porcentaje por dia y no inventa monto', async () => {
+  await cometidoModel.crearDeCarga(tx, 5, [FILA]);
+  assert.equal(cometidos[0].monto_clp, undefined);
+  assert.deepEqual(cometidos[0].por_dia.create, [{ fecha: new Date(Date.UTC(2030, 10, 6)), porcentaje: 100 }]);
+});
+
+test('el resultado guarda el monto que calculo RRHH; un monto raro se ignora', async () => {
+  personas.push({ id: 3, rut: '44444444-4', nombre: 'X' }, { id: 4, rut: '55555555-5', nombre: 'Y' });
+  cometidos = [{ id: 1, ejecucion_id: 5, persona_id: 3, estado: 'en_proceso' }, { id: 2, ejecucion_id: 5, persona_id: 4, estado: 'en_proceso' }];
+  await ejecucionModel.guardarResultado(5, {
+    filas: [{ ...ok('44444444-4'), monto: 106777 }, { ...ok('55555555-5'), monto: '9e99' }],
+    minPorFila: 1, estado: 'terminada', duracionMs: 1, error: null, errorGeneral: null,
+  });
+  assert.equal(cometidos[0].monto_clp, 106777);
+  assert.equal(cometidos[1].monto_clp, undefined);
 });
 
 test('el resultado le pone el nombre de RRHH y lo registra en log_operaciones', async () => {

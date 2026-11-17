@@ -13,7 +13,7 @@ sequenceDiagram
   participant C as Chromium del monitor
   participant M as RRHH, SSD y Firmador (VPN)
   participant P as PostgreSQL
-  U->>U: lee la plantilla .xlsx (rechaza macros y fórmulas)
+  U->>U: lee la plantilla .xlsm (solo celdas; rechaza fórmulas)
   U->>B: POST /api/cometidos/validar (errores por fila)
   U->>B: POST /api/subir-cometidos (JSON de celdas)
   B->>P: crea la ejecución
@@ -29,12 +29,13 @@ sequenceDiagram
 ## Qué hace la automatización en cada sistema
 `n8n-workflows/scripts/cometido-completo.js`, una vez por fila:
 1. **RRHH**: busca al funcionario por RUT (sin dígito verificador) en *Viáticos → Crear Cometido Individual*, llena
-   fechas, objetivo, considerando, lugar, movilización, región, Atribución, TD5 e Imputación Presupuestaria, y compara
-   el monto que calcula RRHH con el de la planilla. Deja la pestaña abierta sin el N° de Proceso SSD.
+   fechas, objetivo, considerando, lugar, movilización, región, Atribución, TD5 e Imputación Presupuestaria, escribe en
+   la línea presupuestaria cuántos días van a cada porcentaje (Fecha/Porc. Cometido de la planilla) y lee el monto que
+   calcula RRHH (la planilla ya no lo trae). Deja la pestaña abierta sin el N° de Proceso SSD.
 2. **SSD** (perfil Oficina de Partes; el de Secretarías, `ssdsec.mop.gov.cl`, ya no se usa): *Entrada → Crear Nuevos
    Documentos*, "A Trámite", firmado por la Unidad de RRHH y Administración, destinatario y "Enviado a" (obligatorio)
    Oficina de Partes, tipo "RESOLUCIÓN COMETIDO DE SERVICIO". Al grabar, SSD muestra el N° de Proceso en un alert.
-3. **RRHH**, en la misma pestaña: completa el N° de Proceso, marca los días del Considerando, graba (el N° de Cometido sale
+3. **RRHH**, en la misma pestaña: completa el N° de Proceso, marca los días del cometido (Fecha Cometido N), graba (el N° de Cometido sale
    en el modal `#mensajeModal`) e imprime: la resolución se descarga como PDF en `/pdfs`.
 4. **Firmador**: *Flujo → Enviar Documento a Flujo*, tipo "RESOLUCIÓN DE COMETIDO (OPV)", busca el documento por el
    N° de Proceso (trae la Materia), sube el PDF, agrega a las personas de `FIRMADOR_PERSONAS` y crea el flujo con
@@ -44,7 +45,7 @@ Todavía no se confirmó qué muestra Firmador al crear el flujo: el script regi
 sacar de ahí el N° de Expediente (si no lo encuentra queda `null`, pero el flujo igual se creó).
 
 ## Piezas
-- **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsx` (solo celdas; rechaza macros,
+- **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsm` (solo celdas: el VBA nunca se ejecuta; rechaza macros Excel 4.0,
   fórmulas y archivos renombrados) y muestra los errores por fila que devuelve el backend. Sigue la ejecución con enlaces
   al monitor y a n8n. Las reglas viven en `backend/src/services/validar-cometidos.js` (ver [backend/README.md](../backend/README.md#carga-de-cometidos-plantilla-oficial)).
 - **Backend**: ver [`backend/README.md`](../backend/README.md).
@@ -98,11 +99,11 @@ curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada
 |---|---|
 | Guardar muestra un error | `docker logs backend --tail 30`; que el workflow esté activo en n8n. |
 | La ejecución queda `en_proceso` | La ejecución en n8n (en qué nodo quedó) y `docker logs n8n --tail 50`. |
-| `con_errores` | El campo `error` de `GET /api/ejecuciones/:id` dice qué fila falló y por qué (p. ej. monto que no calza con RRHH o un día del Considerando en fin de semana). |
+| `con_errores` | El campo `error` de `GET /api/ejecuciones/:id` dice qué fila falló y por qué (p. ej. RRHH rechaza la línea presupuestaria o un día del cometido en fin de semana). |
 | `Faltan variables de entorno: ...` | Completar `n8n-workflows/.env` y recrear `n8n`. |
 | `...no grabado (CONFIRMAR_RRHH_SSD no está en true)` | Es la traba: se llenaron los formularios sin grabar. Poner `true` cuando corresponda. |
 | `RRHH no reconoció el RUT` | El RUT no existe en RRHH o la sesión no entró (revisar usuario y clave). |
-| Montos que no calzan en cometidos de varios días | RRHH reparte los días entre porcentajes (ej. 1 día al 100% y otro al 40%) y la planilla usa un solo porcentaje: la fila queda como excepción para revisarla a mano. |
+| Cometido con varios porcentajes | La planilla trae un porcentaje por día y el RPA escribe cuántos días van a cada columna de la línea presupuestaria. Con un solo porcentaje es lo ya probado en vivo; con varios aún no se prueba: si RRHH rechaza la línea, la fila queda como excepción con su mensaje. |
 | Subir responde `409` | Hay otra ejecución `en_proceso` (de menos de 20 min). Esperar o revisar en n8n si quedó colgada. |
 | `ECONNREFUSED ...:9222` o el monitor no se mueve | Puerto 9222 (comando de arriba); si `vpn-connector` se recreó, recrear también `n8n` (comparte su red). |
 | Dashboard dice "Sin conexión con el backend" | El backend está caído o falla la BD. |

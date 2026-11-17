@@ -2,3 +2,6 @@
 # Prisma guarda el checksum de cada migracion: con CRLF (autocrlf en Windows) una
 # imagen construida en local no coincidiria con la de produccion.
 backend/prisma/migrations/** text eol=lf
+# Plantilla con macros (EP-01): binarios, git no debe tocar sus fines de linea.
+*.xlsm binary
+scripts/plantilla/macros/vbaProject.bin binary

@@ -15,6 +15,7 @@ erDiagram
     cometidos ||--o{ log_operaciones : genera
     reportes_diarios |o--o{ log_operaciones : incluye
     cometidos ||--o{ alertas : origina
+    cometidos ||--o{ cometido_dias : "un porcentaje por dia"
     log_operaciones |o--o{ alertas : dispara
     usuarios |o--o{ alertas : atiende
 
@@ -72,8 +73,8 @@ erDiagram
         date fecha_termino
         int dias_cometido
         text considerando
-        bigint monto_clp
-        numeric porcentaje_cometido
+        bigint monto_clp "lo calcula RRHH"
+        numeric porcentaje_cometido "sin uso desde 2026-11-17"
         varchar imputacion_td5
         bigint saldo_td5_clp "puede ser negativo"
         varchar numero_cometido_rrhh "N° de Cometido de RRHH"
@@ -88,6 +89,13 @@ erDiagram
         timestamptz firmado_en
         timestamptz creado_en
         timestamptz actualizado_en
+    }
+
+    cometido_dias {
+        int id PK
+        int cometido_id FK
+        date fecha "UK con cometido_id"
+        numeric porcentaje
     }
 
     estados_proceso {
@@ -149,7 +157,8 @@ erDiagram
 
 - **Ya creadas** (PR #35): `roles`, `usuarios`, `ejecuciones`, `estados_proceso`, `log_operaciones`, `alertas` y `reportes_diarios`.
 - **`persona` y `cometidos` según el MER** (migración `20261116120000_persona_y_cometidos_mer`, punto 2 del TODO): `persona` creada y poblada; `cometidos` con los renombres (`numero_cometido_rrhh`, `numero_proceso_ssd` UK, `numero_expediente_firmador`, `monto_clp`, `creado_en`) y las columnas nuevas; enum `estado_cometido` en `cometidos.estado` y `estados_proceso.etapa`. Las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian.
-- **Columnas antiguas sin uso**, que elimina la migración B: `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut` y `cometidos.solicitante`.
+- **`cometido_dias`** (migración `20261117120000_cometido_dias`, 2026-11-17): cada día del cometido con su porcentaje de viático (columnas Fecha Cometido N / Porc. Cometido N de la plantilla). `monto_clp` ya no viene de la planilla: lo calcula RRHH y llega con el resultado del RPA.
+- **Columnas antiguas sin uso**, que elimina la migración B: `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.porcentaje_cometido` (reemplazada por `cometido_dias`).
 - **Sin llenar todavía** (el RPA no entrega el dato): `saldo_td5_clp`, `firmado_en`, `min_rrhh`, `min_ssd` y `min_firma`. `min_total` es la duración de la ejecución dividida por sus filas.
 - **`hash_sha256` y `tamano_bytes`**: falta decidir cómo se calculan. El backend recibe el JSON que arma el navegador, no el `.xlsx`.
 

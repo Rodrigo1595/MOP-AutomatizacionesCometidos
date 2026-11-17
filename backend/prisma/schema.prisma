@@ -188,12 +188,27 @@ model Cometido {
   estados_proceso            EstadoProceso[]
   log_operaciones            LogOperacion[]
   alertas                    Alerta[]
+  por_dia                    CometidoDia[]
 
   @@unique([ejecucion_id, numero_fila])
   @@index([creado_en])
   @@index([numero_cometido_rrhh])
   @@index([persona_id])
   @@map("cometidos")
+}
+
+// Dias del cometido con su porcentaje de viatico (columnas Fecha Cometido N /
+// Porc. Cometido N de la planilla, desde 2026-11-17). Reemplaza a
+// cometidos.porcentaje_cometido, que era uno solo para todos los dias.
+model CometidoDia {
+  id          Int      @id @default(autoincrement())
+  cometido_id Int
+  fecha       DateTime @db.Date
+  porcentaje  Decimal  @db.Decimal(5, 2)
+  cometido    Cometido @relation(fields: [cometido_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([cometido_id, fecha])
+  @@map("cometido_dias")
 }
 
 // Historial de etapas de cada cometido.

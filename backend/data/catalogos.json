@@ -1,10 +1,11 @@
 {
   "_comentario": [
-    "Fuente unica de la plantilla de cometidos: columnas, listas permitidas y valores de viatico.",
+    "Fuente unica de la plantilla de cometidos: columnas y listas permitidas. El monto ya no va en la planilla: lo calcula RRHH (Cometidos) con los dias y porcentajes.",
     "La leen backend/src/services/validar-cometidos.js (validacion que manda) y scripts/plantilla/generar_plantilla.py.",
     "Al cambiar algo aqui: regenerar la plantilla (python scripts/plantilla/generar_plantilla.py) y commitear ambos.",
     "Valores rrhh*: texto exacto de las opciones del formulario de RRHH que llena el RPA.",
     "Atribuciones/TD5/Movilizacion/Regiones: catalogo REAL completo, cargado desde un scan contra personal.mop.gob.cl el 2026-11-02 (Roberto, EP-02, con acceso autorizado via VPN). Crudo en n8n-workflows/scripts/_scan/rrhh-escaneo-2026-11-02.json.",
+    "porDia: bloque de columnas tras Considerando, un par Fecha Cometido N / Porc. Cometido N por dia (hasta limites.diasMaximo). Con 1 dia solo va Porc. Cometido (la macro de la plantilla renombra el encabezado) y la fecha es Fecha Inicio = Fecha Termino.",
     "Atribucion: la clave real es descripcion (texto completo, unico) -- el numero de decreto NO es unico en el sistema real (ej. N 850 se repite en 6 resoluciones distintas), asi que no sirve como clave. id es el id interno real del sistema (el que usa su propio JS al seleccionar).",
     "TD5: solo existen 2 en el sistema real (5018026 y 32940), confirmados. descripcion reemplaza al campo tipo anterior (que era una suposicion, no un dato real).",
     "Movilizacion: 78 opciones reales (antes solo 3: Fiscal/Particular/Bus). El RPA sigue acotado a cometidos de traslado, pero el catalogo ya no restringe los valores aceptados.",
@@ -49,12 +50,9 @@
       "titulo": "Considerando"
     },
     {
-      "clave": "monto",
-      "titulo": "Monto"
-    },
-    {
-      "clave": "porcentaje",
-      "titulo": "Porc. Cometido"
+      "clave": "porDia",
+      "tituloFecha": "Fecha Cometido",
+      "tituloPorcentaje": "Porc. Cometido"
     },
     {
       "clave": "movilizacion",
@@ -69,14 +67,14 @@
       "titulo": "TD5 (caja)"
     }
   ],
-  "valorDiarioPorPorcentaje": {
-    "35": 23363,
-    "40": 26700,
-    "50": 33376,
-    "60": 40051,
-    "70": 46726,
-    "100": 66751
-  },
+  "porcentajes": [
+    35,
+    40,
+    50,
+    60,
+    70,
+    100
+  ],
   "tiposMovilizacion": [
     {
       "nombre": "AVION",

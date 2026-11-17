@@ -9,13 +9,14 @@
  *
  * Lee el JSON { filas: [...] } que arma n8n con las filas ya validadas por el
  * backend (backend/src/services/validar-cometidos.js, a partir de
- * frontend/plantillas/plantilla-cometidos.xlsx) y corre un cometido por fila.
- * Cada fila trae fechas, diasActividad (días del Considerando), origen/región/
- * movilización con el texto exacto de las opciones de RRHH, atribución, TD5,
- * porcentaje y monto. Una fila que falla queda como excepción y el resto sigue.
+ * frontend/plantillas/plantilla-cometidos.xlsm) y corre un cometido por fila.
+ * Cada fila trae fechas, diasActividad (días del cometido), porDia ([{ fecha,
+ * porcentaje }], uno por día), origen/región/movilización con el texto exacto de
+ * las opciones de RRHH, atribución y TD5. El monto no viene: lo calcula RRHH y se
+ * informa en el resultado. Una fila que falla queda como excepción y el resto sigue.
  *
  * Contrato con n8n (nodo Execute Command):
- *   - stdout: UNA línea JSON { ok, archivo, filas: [ { ok, rut, nombre,
+ *   - stdout: UNA línea JSON { ok, archivo, filas: [ { ok, rut, nombre, monto,
  *     numeroProceso, numeroCometido, numeroExpediente, pdf, pasos } |
  *     { ok:false, rut, error } ] }.
  *   - stderr: log legible para depurar.
@@ -305,19 +306,30 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   await page.locator("#modal_asignaciones.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
 
   // RRHH llena sola las columnas de porcentaje (para 1 día pone 1 en "40"), pero
-  // manda la planilla: se dejan en blanco y se escriben los días en la columna
-  // del porcentaje de la fila. Las columnas se ubican por su encabezado.
-  const porcentaje = String(fila.porcentaje);
-  paso(`RRHH: línea presupuestaria, ${fila.dias} día(s) al ${porcentaje}%`);
+  // manda la planilla: cada día trae su porcentaje (Fecha/Porc. Cometido N) y en
+  // cada columna va la cantidad de días con ese porcentaje. Las columnas se
+  // ubican por su encabezado.
+  const diasPorPorcentaje = new Map();
+  for (const { porcentaje } of fila.porDia) {
+    const clave = String(porcentaje);
+    diasPorPorcentaje.set(clave, (diasPorPorcentaje.get(clave) || 0) + 1);
+  }
+  const resumen = [...diasPorPorcentaje].map(([p, n]) => `${n} día(s) al ${p}%`).join(", ");
+  paso(`RRHH: línea presupuestaria, ${resumen}`);
   const encabezados = (await page.locator("#tabla_linea thead th").allInnerTexts()).map((t) => t.trim());
   const COLUMNAS_PORCENTAJE = ["100", "70", "60", "50", "40", "35"];
-  if (!encabezados.includes(porcentaje) || !COLUMNAS_PORCENTAJE.includes(porcentaje)) {
-    throw new Error(`RRHH no tiene columna para el ${porcentaje}% (hay: ${COLUMNAS_PORCENTAJE.join(", ")})`);
+  for (const porcentaje of diasPorPorcentaje.keys()) {
+    if (!encabezados.includes(porcentaje) || !COLUMNAS_PORCENTAJE.includes(porcentaje)) {
+      throw new Error(`RRHH no tiene columna para el ${porcentaje}% (hay: ${COLUMNAS_PORCENTAJE.join(", ")})`);
+    }
   }
-  // RRHH revisa la suma de días al salir de cada casilla: si se escribe primero
-  // la columna nueva, por un momento suma más días que el cometido y avisa "La
-  // cantidad de días al 100 supera el total de días del Cometido" (visto el
-  // 2026-11-16). Por eso primero se vacían las demás y al final va la del porcentaje.
+  // RRHH revisa la suma de días al salir de cada casilla: si por un momento suma
+  // más días que el cometido avisa "La cantidad de días al 100 supera el total
+  // de días del Cometido" (visto el 2026-11-16). Por eso primero se vacían las
+  // que tienen algo (también las que se van a usar: RRHH pudo dejarles un valor)
+  // y después se escriben las de la planilla: la suma nunca pasa del total.
+  // OJO: escribir varias columnas no se ha probado en vivo; con un solo
+  // porcentaje es casi lo mismo que lo probado (vaciar las otras, escribir esa).
   const casillaDe = (columna) => filaLinea.locator("td").nth(encabezados.indexOf(columna)).locator("input");
   const escribir = async (columna, valor) => {
     const casilla = casillaDe(columna);
@@ -329,19 +341,26 @@ async function iniciarCometidoRrhh(context, fila, paso) {
       throw new Error(`RRHH rechazó la línea presupuestaria: "${texto}"`);
     }
   };
+  const casillasLlenas = [];
   for (const columna of COLUMNAS_PORCENTAJE) {
-    if (columna !== porcentaje && encabezados.includes(columna)) await escribir(columna, "");
+    if (!encabezados.includes(columna)) continue;
+    if ((await casillaDe(columna).inputValue()).trim() !== "") casillasLlenas.push(columna);
   }
-  await escribir(porcentaje, String(fila.dias));
+  // Primero las que no se usan (lo probado), después las que sí tenían algo.
+  for (const columna of casillasLlenas.filter((c) => !diasPorPorcentaje.has(c))) await escribir(columna, "");
+  for (const columna of casillasLlenas.filter((c) => diasPorPorcentaje.has(c))) await escribir(columna, "");
+  for (const [columna, n] of diasPorPorcentaje) await escribir(columna, String(n));
   await page.waitForTimeout(1000);
 
-  paso("RRHH: verificar el monto calculado");
+  // El monto ya no viene en la planilla: lo calcula RRHH con los días y
+  // porcentajes, y se informa para guardarlo en el cometido.
+  paso("RRHH: leer el monto calculado");
   const montoRrhh = aEntero(await page.locator("#txtValorViatico").inputValue());
-  if (montoRrhh !== fila.monto) {
-    throw new Error(`El monto que calcula RRHH (${montoRrhh}) no coincide con el del archivo (${fila.monto})`);
+  if (!Number.isSafeInteger(montoRrhh) || montoRrhh <= 0) {
+    throw new Error(`RRHH no calculó un monto válido ("${await page.locator("#txtValorViatico").inputValue()}")`);
   }
 
-  return { page, alertas, nombreFuncionario };
+  return { page, alertas, nombreFuncionario, montoRrhh };
 }
 
 // --- 2. SSD: crear el documento y obtener el N° de Proceso -------------------
@@ -655,8 +674,9 @@ async function procesarCometido(context, fila, avance) {
 
   const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
 
-  const { page: paginaRrhh, nombreFuncionario } = await iniciarCometidoRrhh(context, fila, paso);
+  const { page: paginaRrhh, nombreFuncionario, montoRrhh } = await iniciarCometidoRrhh(context, fila, paso);
   avance.nombre = nombreFuncionario;
+  avance.monto = montoRrhh;
   await marcarDiasRrhh(paginaRrhh, fila.diasActividad, paso);
   paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
@@ -669,6 +689,7 @@ async function procesarCometido(context, fila, avance) {
     ok: true,
     rut: fila.rut,
     nombre: nombreFuncionario,
+    monto: montoRrhh,
     numeroProceso,
     numeroCometido,
     numeroExpediente,

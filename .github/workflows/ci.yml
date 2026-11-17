@@ -131,7 +131,7 @@ jobs:
           python-version: "3.12"
 
       - name: Verificar plantilla publicada
-        run: python scripts/plantilla/verificar_xlsx.py frontend/plantillas/*.xlsx
+        run: python scripts/plantilla/verificar_xlsx.py frontend/plantillas/*.xlsm
 
       - name: Plantilla al dia con backend/data/catalogos.json
         run: |
