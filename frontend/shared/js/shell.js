@@ -22,7 +22,17 @@ function appShell() {
     menuOpen: false,
     activePage: document.body.dataset.page || "",
     chatMessages: [
-      { from: "bot", text: "¡Hola! Soy el asistente virtual del sistema de Cometidos. Pregúntame por el estado de un cometido (ej: \"¿cómo va el cometido 123?\")." },
+      // Mismo saludo que SALUDO en chatbot/server.js: si cambia uno, cambiar el otro.
+      {
+        from: "bot",
+        text:
+          "¡Hola! Soy el asistente virtual del sistema de Cometidos. Soy un asistente con inteligencia artificial y puedo cometer errores: verifique la información importante antes de usarla.\n\n" +
+          "Puedo ayudarle con lo siguiente:\n" +
+          "• Consultar el estado de un cometido (ej.: \"estado del cometido 123\")\n" +
+          "• Explicarle qué es un cometido\n" +
+          "• Explicarle el flujo general del trámite\n" +
+          "¿En qué puedo ayudarle?",
+      },
     ],
     chatInput: "",
     chatSending: false,

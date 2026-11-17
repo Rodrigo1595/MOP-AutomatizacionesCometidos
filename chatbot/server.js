@@ -36,7 +36,7 @@ const FLUJO_OPERATIVO =
 
 const QUE_PUEDO_HACER =
   'Puedo ayudarle con lo siguiente:\n' +
-  '• Consultar el estado de un cometido (indíqueme el número)\n' +
+  '• Consultar el estado de un cometido (ej.: "estado del cometido 123")\n' +
   '• Explicarle qué es un cometido\n' +
   '• Explicarle el flujo general del trámite\n' +
   '¿En qué puedo ayudarle?';
@@ -50,9 +50,32 @@ const RESPUESTA_TECNICA =
   'No es posible compartir detalles técnicos sobre la construcción del sistema. ' +
   'Con gusto puedo ayudarle con el estado de un cometido o explicarle cómo funciona el trámite.';
 
+const AVISO_IA =
+  'Soy un asistente con inteligencia artificial y puedo cometer errores: ' +
+  'verifique la información importante antes de usarla.';
+
+const SALUDO =
+  '¡Hola! Soy el asistente virtual del sistema de Cometidos. ' + AVISO_IA +
+  '\n\n' + QUE_PUEDO_HACER;
+
 const RESPUESTA_FUERA_DE_TEMA =
-  'Solo puedo colaborar con consultas relacionadas a cometidos. ' +
+  'Solo puedo colaborar con consultas relacionadas a cometidos.\n\n' +
   QUE_PUEDO_HACER;
+
+const RESPUESTA_POCO_CONTEXTO =
+  'No logré entender su consulta.\n\n' + QUE_PUEDO_HACER;
+
+const RESPUESTA_GRACIAS = 'De nada. ¿Le puedo ayudar con algo más?';
+
+const RESPUESTA_NUMERO_SUELTO = (numero) =>
+  'Si está intentando consultar por un cometido, escriba la palabra ' +
+  `"cometido" junto al número, por ejemplo: "estado del cometido ${numero}".`;
+
+// "ok", "?", "sí", "ayuda pls": muy poco para saber qué se pide.
+function tienePocoContexto(message) {
+  const palabras = message.match(/[a-záéíóúñü]{2,}/gi) || [];
+  return palabras.length < 3;
+}
 
 // Orden importa: se evalua de arriba hacia abajo, la primera que matchea gana.
 const INTENTS_GENERALES = [
@@ -73,23 +96,33 @@ const INTENTS_GENERALES = [
     respuesta: () => FLUJO_OPERATIVO,
   },
   {
+    // Antes que "ayuda": "muchas gracias por la ayuda" es un agradecimiento.
+    patron: /\b(gracias|agradezco|agradecid[oa])\b/i,
+    respuesta: () => RESPUESTA_GRACIAS,
+  },
+  {
     patron: /\b(qu[eé] puedes hacer|qu[eé] haces|ay[uú]da|ayudar|opciones|men[uú])\b/i,
     respuesta: () => QUE_PUEDO_HACER,
   },
   {
     patron: /^\s*(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|qu[eé] tal)\b/i,
-    respuesta: () => `¡Hola, bienvenido/a! Soy el asistente virtual del sistema de Cometidos del MOP.\n\n${QUE_PUEDO_HACER}`,
+    respuesta: () => SALUDO,
   },
 ];
 
-function responderIntentGeneral(message) {
-  for (const intent of INTENTS_GENERALES) {
-    if (intent.patron.test(message)) {
-      return intent.respuesta();
-    }
-  }
-  return RESPUESTA_FUERA_DE_TEMA;
+// null si ninguna intención calza.
+function buscarIntentGeneral(message) {
+  const intent = INTENTS_GENERALES.find((i) => i.patron.test(message));
+  return intent ? intent.respuesta() : null;
 }
+
+function respuestaPorDefecto(message) {
+  return tienePocoContexto(message) ? RESPUESTA_POCO_CONTEXTO : RESPUESTA_FUERA_DE_TEMA;
+}
+
+// Solo se busca un cometido si el mensaje lo pide explícitamente. Un número
+// suelto ("55", "tengo 2 dudas") no consulta nada: se explica cómo preguntar.
+const PIDE_COMETIDO = /cometido|n[uú]mero|\bn[°º]|\bnro\b|estado|c[oó]mo va/i;
 
 function extraerCometidoId(message) {
   const match = message.match(/\d+/);
@@ -139,15 +172,18 @@ async function buscarCometido(id) {
 async function handleChat(message) {
   const cometidoId = extraerCometidoId(message);
 
-  if (cometidoId) {
+  if (cometidoId && PIDE_COMETIDO.test(message)) {
     const cometido = await buscarCometido(cometidoId);
     if (!cometido) {
-      return `No encontré ningún cometido con el número ${cometidoId}.`;
+      return `No encontré ningún cometido con el número ${cometidoId}. Revise el número e intente nuevamente.`;
     }
     return redactarRespuestaEstado(message, cometido);
   }
 
-  return responderIntentGeneral(message);
+  const general = buscarIntentGeneral(message);
+  if (general) return general;
+  if (cometidoId) return RESPUESTA_NUMERO_SUELTO(cometidoId);
+  return respuestaPorDefecto(message);
 }
 
 const server = http.createServer((req, res) => {
