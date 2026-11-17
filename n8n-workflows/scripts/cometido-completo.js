@@ -625,13 +625,27 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
     const buscador = page.locator('input[placeholder="Seleccione Responsable..."]');
     await buscador.click();
     await buscador.pressSequentially(responsable, { delay: 80 });
-    const sugerencia = page.locator(".selectize-dropdown-content .option:visible").first();
-    const hay = await sugerencia.waitFor({ timeout: 15000 }).then(() => true, () => false);
-    if (!hay) {
-      const menu = await page.locator(".selectize-dropdown-content:visible").first().innerText().catch(() => "(sin lista visible)");
-      throw new Error(`Firmador: el buscador de responsables no sugirió a "${responsable}" (lista: "${menu.replace(/\s+/g, " ").trim().slice(0, 200)}")`);
+    // Puede haber varias personas con el mismo nombre o apellido: solo sirve la
+    // sugerencia que contiene el nombre completo (sin mayúsculas ni acentos).
+    // Nunca se toma "la primera" a ciegas.
+    const normalizar = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    const buscado = normalizar(responsable);
+    const opciones = page.locator(".selectize-dropdown-content .option:visible");
+    await opciones.first().waitFor({ timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1000); // la lista termina de cargar
+    const textos = (await opciones.allInnerTexts()).map(normalizar);
+    // Todas las palabras del nombre, en cualquier orden (Firmador podría mostrar
+    // primero los apellidos).
+    const palabras = buscado.split(" ");
+    const calza = (t) => palabras.every((p) => t.split(/[^a-z0-9ñ]+/).includes(p));
+    const coincidencias = textos.map((t, i) => (calza(t) ? i : -1)).filter((i) => i >= 0);
+    if (coincidencias.length !== 1) {
+      throw new Error(
+        `Firmador: el buscador de responsables ${coincidencias.length ? "sugirió a varias personas" : "no sugirió"} ` +
+          `"${responsable}" (${textos.length} sugerencia(s): ${JSON.stringify(textos).slice(0, 200)})`
+      );
     }
-    await sugerencia.click();
+    await opciones.nth(coincidencias[0]).click();
     await page.selectOption("#ddl_Rol", { label: rol });
     await page.locator("#btnAgregarPersona").click();
     await page.waitForTimeout(500);
