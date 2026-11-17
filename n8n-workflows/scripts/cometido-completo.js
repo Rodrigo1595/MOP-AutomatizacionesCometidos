@@ -287,6 +287,11 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   paso("RRHH: elegir Imputación Presupuestaria (Asignación del TD5)");
   const filaLinea = page.locator("#resultado_td5 tr").first();
   await filaLinea.waitFor({ timeout: 10000 });
+  // RRHH arma una línea por mes. Con más de una (cometido que cruza de mes)
+  // habría que repartir los días entre líneas: todavía no está hecho.
+  if ((await page.locator("#resultado_td5 tr").count()) > 1) {
+    throw new Error("RRHH armó más de una línea presupuestaria (cometido que cruza de mes): todavía no se automatiza, hacerlo a mano");
+  }
   await filaLinea.locator("td").nth(9).locator("button, input[type=button]").click();
   await page.locator("#modal_asignaciones.show").waitFor({ timeout: 5000 }).catch(() => {});
   // La asignación corresponde a la calidad jurídica: "VIATICOS CONTRATA", "VIATICOS CODIGO DEL TRABAJO"...
@@ -299,10 +304,25 @@ async function iniciarCometidoRrhh(context, fila, paso) {
   await filaAsignacion.first().locator("button").click();
   await page.locator("#modal_asignaciones.show").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
 
-  // OJO: en cometidos de varios días RRHH reparte los días entre porcentajes
-  // (ej. 1 día al 100% y 1 al 40%), y el archivo usa un solo porcentaje para
-  // todos. En esos casos los montos pueden no calzar y la fila queda como
-  // excepción en vez de grabar un monto equivocado.
+  // RRHH llena sola las columnas de porcentaje (para 1 día pone 1 en "40"), pero
+  // manda la planilla: se dejan en blanco y se escriben los días en la columna
+  // del porcentaje de la fila. Las columnas se ubican por su encabezado.
+  const porcentaje = String(fila.porcentaje);
+  paso(`RRHH: línea presupuestaria, ${fila.dias} día(s) al ${porcentaje}%`);
+  const encabezados = (await page.locator("#tabla_linea thead th").allInnerTexts()).map((t) => t.trim());
+  const COLUMNAS_PORCENTAJE = ["100", "70", "60", "50", "40", "35"];
+  if (!encabezados.includes(porcentaje) || !COLUMNAS_PORCENTAJE.includes(porcentaje)) {
+    throw new Error(`RRHH no tiene columna para el ${porcentaje}% (hay: ${COLUMNAS_PORCENTAJE.join(", ")})`);
+  }
+  for (const columna of COLUMNAS_PORCENTAJE) {
+    const indice = encabezados.indexOf(columna);
+    if (indice < 0) continue;
+    const casilla = filaLinea.locator("td").nth(indice).locator("input");
+    await casilla.fill(columna === porcentaje ? String(fila.dias) : "");
+    await casilla.press("Tab"); // RRHH recalcula el monto al salir de la casilla
+  }
+  await page.waitForTimeout(1000);
+
   paso("RRHH: verificar el monto calculado");
   const montoRrhh = aEntero(await page.locator("#txtValorViatico").inputValue());
   if (montoRrhh !== fila.monto) {
