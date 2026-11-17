@@ -375,10 +375,10 @@ async function crearDocumentoSsd(context, materia, paso) {
   if (!(await radioTramite.isChecked())) await radioTramite.check();
 
   paso(`SSD: Firmado/Originado por = "${SSD_FIRMADO_POR}"`);
-  await elegirDesdePopupSsd(context, frame, 'input[name="TxtOriginado_Des"]', SSD_FIRMADO_POR);
+  await elegirDesdePopupSsd(context, frame, "TxtOriginado_Des", SSD_FIRMADO_POR);
 
   paso(`SSD: Destinatario = "${SSD_DESTINATARIO}"`);
-  await elegirDesdePopupSsd(context, frame, 'input[name="TxtDestinatario_Des"]', SSD_DESTINATARIO);
+  await elegirDesdePopupSsd(context, frame, "TxtDestinatario_Des", SSD_DESTINATARIO);
 
   // Cambiar el Tipo Documento envía el formulario y recarga el frame; los
   // campos ya llenos se conservan.
@@ -393,7 +393,7 @@ async function crearDocumentoSsd(context, materia, paso) {
 
   // Obligatorio: sin él, Grabar avisa "Ingrese Enviado a:" y no graba.
   paso(`SSD: Enviado a = "${SSD_ENVIADO_A}"`);
-  await elegirDesdePopupSsd(context, frame, 'input[name="TxtDirigido_Des"]', SSD_ENVIADO_A);
+  await elegirDesdePopupSsd(context, frame, "TxtDirigido_Des", SSD_ENVIADO_A);
 
   if (!CONFIRMAR_RRHH_SSD) {
     await page.close();
@@ -411,14 +411,29 @@ async function crearDocumentoSsd(context, materia, paso) {
 
 // "Firmado/Originado por", "Destinatario" y "Enviado a" no son texto libre: al escribir y
 // presionar Enter se abre una ventana (seleccion_origenes_destinos.asp) donde
-// hay que clickear el nombre encontrado.
-async function elegirDesdePopupSsd(context, frame, selectorInput, textoABuscar) {
-  const input = frame.locator(selectorInput);
-  await input.fill(textoABuscar);
-  const [popup] = await Promise.all([context.waitForEvent("page"), input.press("Enter")]);
-  await popup.waitForLoadState();
-  await popup.locator(`td:text-is("${textoABuscar}")`).first().click();
-  await popup.waitForEvent("close", { timeout: 5000 }).catch(() => {});
+// hay que clickear el nombre encontrado. La elección queda en un campo oculto
+// con el mismo nombre ("TxtOriginado_Des" -> "HTxtOriginado_Cod").
+//
+// Una vez la ventana se cerró antes del clic ("Target page ... has been
+// closed", ejecución 26): se reintenta una vez. Si el clic falló pero el
+// código oculto quedó lleno, la elección sí se hizo y se sigue.
+async function elegirDesdePopupSsd(context, frame, campo, textoABuscar) {
+  const input = frame.locator(`input[name="${campo}"]`);
+  const codigo = frame.locator(`input[name="H${campo.replace(/_Des$/, "_Cod")}"]`);
+  for (let intento = 1; intento <= 2; intento++) {
+    try {
+      await input.fill(textoABuscar);
+      const [popup] = await Promise.all([context.waitForEvent("page", { timeout: 15000 }), input.press("Enter")]);
+      await popup.waitForLoadState();
+      await popup.locator(`td:text-is("${textoABuscar}")`).first().click();
+      await popup.waitForEvent("close", { timeout: 5000 }).catch(() => {});
+      return;
+    } catch (err) {
+      log(`SSD: falló la ventana de búsqueda de ${campo} (intento ${intento}): ${primeraLinea(err)}`);
+      if (await codigo.inputValue().catch(() => "")) return;
+    }
+  }
+  throw new Error(`SSD: no se pudo elegir "${textoABuscar}" en ${campo} desde la ventana de búsqueda`);
 }
 
 // --- 3. RRHH: completar el N° de Proceso, grabar e imprimir -----------------
