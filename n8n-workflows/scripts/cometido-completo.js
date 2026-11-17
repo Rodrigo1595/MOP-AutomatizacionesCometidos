@@ -391,7 +391,36 @@ async function elegirDesdePopupSsd(context, frame, selectorInput, textoABuscar) 
 
 // --- 3. RRHH: completar el N° de Proceso, grabar e imprimir -----------------
 
-async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso) {
+// Guarda en `destino` un archivo que el navegador descargó. Con CDP el navegador
+// vive en otro contenedor (vpn-connector) y descarga en SU disco, así que
+// download.saveAs() no encuentra el archivo desde n8n (ENOENT, visto el
+// 2026-11-16). En ese caso se pide de nuevo la misma URL desde la página, con
+// su sesión, y el contenido viaja por CDP.
+async function guardarDescarga(page, descarga, destino) {
+  try {
+    await descarga.saveAs(destino);
+    return;
+  } catch (err) {
+    if (!CDP_URL) throw err;
+  }
+  const base64 = await page.evaluate(async (url) => {
+    const resp = await fetch(url, { credentials: "include" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} al pedir ${url}`);
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    let binario = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binario += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binario);
+  }, descarga.url());
+  const contenido = Buffer.from(base64, "base64");
+  if (contenido.subarray(0, 4).toString() !== "%PDF") {
+    throw new Error(`La descarga de ${descarga.url()} no es un PDF`);
+  }
+  fs.writeFileSync(destino, contenido);
+}
+
+async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso, avance) {
   paso(`RRHH: de vuelta en la pestaña abierta, completar N° Proceso SSD (${numeroProceso})`);
   await page.locator("#txtNumeroProceso").fill(numeroProceso);
 
@@ -434,6 +463,8 @@ async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso) {
   const matchCometido = /N°\s*(\d+)/.exec(mensajeGrabar);
   if (!matchCometido) throw new Error(`No se pudo leer el N° de Cometido del mensaje: "${mensajeGrabar}"`);
   const numeroCometido = matchCometido[1];
+  avance.numeroCometido = numeroCometido;
+  paso(`RRHH: cometido grabado, N° ${numeroCometido}`);
 
   // "Imprimir Cometido" descarga el PDF directo, sin ventana emergente.
   paso("RRHH: imprimir cometido y guardar el PDF de la resolución");
@@ -443,7 +474,7 @@ async function terminarCometidoRrhh(page, numeroProceso, diasActividad, paso) {
     page.waitForEvent("download"),
     page.locator("#btnImprimirViatico:visible").first().click(),
   ]);
-  await descarga.saveAs(pdfPath);
+  await guardarDescarga(page, descarga, pdfPath);
 
   await page.close();
   return { numeroCometido, pdfPath };
@@ -531,7 +562,10 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
 
 // --- orquestación de un cometido (una fila) ---------------------------------
 
-async function procesarCometido(context, fila) {
+// `avance` guarda lo que ya quedó creado en los sistemas (nombre, N° de Proceso,
+// N° de Cometido) apenas se obtiene: si la fila falla después, el resultado lo
+// informa igual y el backend lo guarda en la excepción, para saber qué dar de baja.
+async function procesarCometido(context, fila, avance) {
   const pasos = [];
   const paso = (nombre) => {
     pasos.push(nombre);
@@ -541,8 +575,17 @@ async function procesarCometido(context, fila) {
   const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
 
   const { page: paginaRrhh, nombreFuncionario } = await iniciarCometidoRrhh(context, fila, paso);
+  avance.nombre = nombreFuncionario;
   const numeroProceso = await crearDocumentoSsd(context, materia, paso);
-  const { numeroCometido, pdfPath } = await terminarCometidoRrhh(paginaRrhh, numeroProceso, fila.diasActividad, paso);
+  avance.numeroProceso = numeroProceso;
+  paso(`SSD: documento grabado, N° de Proceso ${numeroProceso}`);
+  const { numeroCometido, pdfPath } = await terminarCometidoRrhh(
+    paginaRrhh,
+    numeroProceso,
+    fila.diasActividad,
+    paso,
+    avance
+  );
   const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
 
   return {
@@ -568,15 +611,19 @@ async function main() {
   try {
     const resultados = [];
     for (const fila of filas) {
+      const avance = {};
       try {
-        resultados.push(await procesarCometido(context, fila));
+        resultados.push(await procesarCometido(context, fila, avance));
       } catch (err) {
         log(`Fila RUT ${fila.rut} falló: ${primeraLinea(err)}`);
+        if (avance.numeroProceso || avance.numeroCometido) {
+          log(`Fila RUT ${fila.rut} dejó creado: ${JSON.stringify(avance)}`);
+        }
         const captura = path.join(SCREENSHOT_DIR, `cometido-error-${Date.now()}.png`);
         const paginas = context.pages();
         const ultima = paginas[paginas.length - 1];
         if (ultima) await ultima.screenshot({ path: captura, fullPage: true }).catch(() => {});
-        resultados.push({ ok: false, rut: fila.rut, error: primeraLinea(err), captura });
+        resultados.push({ ok: false, rut: fila.rut, ...avance, error: primeraLinea(err), captura });
       }
     }
 
