@@ -1,0 +1,144 @@
+/* Estilos exclusivos de Reportes. Reutiliza .page-head, .stat, .table de users.css
+   y .badge--*, .num, .strong, .estado-* de cometidos.css. */
+
+/* Selector Diario / Semanal */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-bordes);
+  border-radius: 0.375rem;
+  overflow: hidden;
+  background-color: var(--color-white);
+}
+
+.segmented__btn {
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-parrafos);
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.segmented__btn + .segmented__btn {
+  border-left: 1px solid var(--color-bordes);
+}
+
+.segmented__btn--on {
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  font-weight: 600;
+}
+
+.segmented__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Filas que llevan a otra vista */
+.row-link {
+  cursor: pointer;
+}
+
+.row-link__a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.row-link:hover .row-link__a,
+.row-link__a:focus-visible {
+  text-decoration: underline;
+}
+
+.cifra-alerta {
+  color: #b03a3a;
+  font-weight: 700;
+}
+
+.volver {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--color-primary);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.volver:hover {
+  text-decoration: underline;
+}
+
+/* Detalle: un <tbody> por cometido (fila + historial) */
+.table tbody.cometido + tbody.cometido tr:first-child td {
+  border-top: 1px solid var(--color-bordes);
+}
+
+.expandir {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--color-bordes);
+  border-radius: 0.25rem;
+  background-color: var(--color-white);
+  color: var(--color-gray-a);
+  cursor: pointer;
+}
+
+.historial-row td {
+  background-color: #f7f9fb;
+  border-top: 0;
+}
+
+.table .historial-row:hover {
+  background-color: transparent;
+}
+
+/* La tabla tiene scroll horizontal en pantallas angostas: el historial queda
+   pegado a la izquierda y del ancho visible, para no tener que desplazarse. */
+.historial-row td > * {
+  position: sticky;
+  left: 1rem;
+  max-width: calc(100vw - 5rem);
+}
+
+.historial__meta {
+  margin: 0 0 0.5rem;
+  color: var(--color-gray-b);
+  font-size: 0.8rem;
+}
+
+.historial {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historial__item {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0.15rem 0.75rem;
+  padding: 0.4rem 0 0.4rem 0.75rem;
+  border-left: 3px solid var(--color-bordes);
+  font-size: 0.85rem;
+}
+
+.historial__item--ok { border-left-color: #2d717c; }
+.historial__item--error { border-left-color: #fe6565; }
+
+.historial__cuando {
+  color: var(--color-gray-b);
+  white-space: nowrap;
+}
+
+.historial__titulo {
+  color: var(--color-titulos);
+  font-weight: 600;
+}
+
+.historial__detalle {
+  grid-column: 2;
+  color: var(--color-parrafos);
+}
+
+@media (max-width: 600px) {
+  .historial__item { grid-template-columns: 1fr; }
+  .historial__detalle { grid-column: 1; }
+}

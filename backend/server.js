@@ -9,6 +9,8 @@
 //      (contrato en docs/chatbot-api.md), desde la BD.
 //   5. Administra usuarios y roles (/api/usuarios, /api/roles, solo Administrador);
 //      las cuentas se activan con un enlace enviado al correo (/api/enlace/*).
+//   6. Reportes diarios/semanales (/api/reportes), maestro de parametros
+//      (/api/parametros, solo Administrador) y el correo semanal del reporte.
 const http = require('http');
 const { PORT, INTERNAL_PORT } = require('./src/config');
 const auth = require('./src/services/auth.service');
@@ -16,6 +18,7 @@ const correo = require('./src/services/correo.service');
 const mfaCripto = require('./src/services/mfa-cripto');
 const { MFA_OBLIGATORIO } = require('./src/config');
 const { iniciarBd } = require('./src/db/iniciar');
+const reporteSemanal = require('./src/services/reporte-semanal.service');
 const publico = require('./src/routes/publico');
 const interno = require('./src/routes/interno');
 
@@ -28,4 +31,5 @@ if (!mfaCripto.configurado()) {
 } else {
   console.log(`MFA: ${MFA_OBLIGATORIO ? 'obligatorio para todos los roles' : 'opcional (cada persona lo activa en Mi cuenta)'}`);
 }
-iniciarBd();
+// El correo semanal parte cuando la BD esta lista (migraciones aplicadas).
+iniciarBd().then(() => reporteSemanal.iniciar());

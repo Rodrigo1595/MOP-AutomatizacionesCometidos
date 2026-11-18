@@ -88,6 +88,7 @@ model Usuario {
   alertas_atendidas      Alerta[]
   tokens_correo          TokenCorreo[]
   codigos_recuperacion   CodigoRecuperacion[]
+  parametros_editados    Parametro[]
 
   @@map("usuarios")
 }
@@ -277,4 +278,27 @@ model ReporteDiario {
   operaciones          LogOperacion[]
 
   @@map("reportes_diarios")
+}
+
+// Maestro de parametros (2026-11-18): arbol de grupos y valores que se editan
+// desde la app (solo Administrador). padre_id NULL = nivel raiz. El nombre no se
+// repite entre hermanos (lo valida el backend sin distinguir mayusculas). Un nivel
+// con subniveles no se puede eliminar. `clave` la ponen solo las migraciones para
+// los parametros que lee el sistema (ej. reporte_semanal.destinatarios): con
+// clave no se renombran ni se eliminan, solo se edita el valor.
+model Parametro {
+  id              Int         @id @default(autoincrement())
+  padre_id        Int?
+  nombre          String      @db.VarChar(100)
+  valor           String?     @db.VarChar(1000)
+  clave           String?     @unique @db.VarChar(60)
+  creado_en       DateTime    @default(now()) @db.Timestamptz(6)
+  actualizado_en  DateTime    @default(now()) @db.Timestamptz(6)
+  actualizado_por Int?
+  padre           Parametro?  @relation("ParametroHijos", fields: [padre_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  hijos           Parametro[] @relation("ParametroHijos")
+  editor          Usuario?    @relation(fields: [actualizado_por], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([padre_id])
+  @@map("parametros")
 }
