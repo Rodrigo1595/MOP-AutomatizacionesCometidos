@@ -542,6 +542,16 @@ async function terminarCometidoRrhh(page, numeroProceso, paso, avance) {
   // "#btnGrabarViatico", los demás ocultos); se usa siempre el visible.
   // El aviso de éxito no es un alert() nativo: es el modal de la página
   // #mensajeModal ("Se ha creado el Cometido N°6242836 con éxito").
+  // El monto se vuelve a leer justo antes de grabar: RRHH lo recalcula con
+  // retraso al salir de cada casilla de la línea presupuestaria, y al leído en
+  // iniciarCometidoRrhh le podía faltar la última columna (visto el 2026-11-17:
+  // 133.502 = 2 días al 100%, en vez de 160.202 = 2 al 100% + 1 al 40%).
+  const montoFinal = aEntero(await page.locator("#txtValorViatico").inputValue());
+  if (Number.isSafeInteger(montoFinal) && montoFinal > 0 && montoFinal !== avance.monto) {
+    log(`RRHH: el monto cambió de ${avance.monto} a ${montoFinal} antes de grabar; se informa ${montoFinal}`);
+    avance.monto = montoFinal;
+  }
+
   paso("RRHH: grabar cometido y capturar N° de Cometido");
   await page.locator("#btnGrabarViatico:visible").first().click();
   const modalExito = page.locator("#mensajeModal.show").first();
@@ -713,7 +723,7 @@ async function procesarCometido(context, fila, avance) {
     ok: true,
     rut: fila.rut,
     nombre: nombreFuncionario,
-    monto: montoRrhh,
+    monto: avance.monto,
     numeroProceso,
     numeroCometido,
     numeroExpediente,
