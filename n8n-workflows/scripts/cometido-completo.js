@@ -666,19 +666,22 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
     throw new Error("Firmador: flujo armado pero no creado (CONFIRMAR_FIRMADOR no está en true).");
   }
 
-  // Todavía no se sabe qué muestra Firmador al confirmar (nunca se confirmó en
-  // pruebas, para no notificar a las personas). Se registra cualquier alert o
-  // modal que aparezca y se intenta sacar el N° de Expediente de ahí; si no se
-  // encuentra, el flujo igual quedó creado y se devuelve null.
+  // Al confirmar, Firmador muestra un popup (tipo SweetAlert, no un modal de
+  // Bootstrap) con "Creación de flujo Correcto, Expediente NRO. #9468333" y un
+  // botón Aceptar (visto el 2026-11-17). Se lee el número de ese texto exacto:
+  // tomar "el primer número" podía devolver otro dato de la página. Si no
+  // aparece, el flujo pudo quedar creado igual: se registra y se devuelve null.
   paso("Firmador: crear el flujo");
   const alertasAntes = alertas.length;
   await page.locator("#btnConfCreaFlujo").click();
-  await page.waitForTimeout(5000);
+  const EXPEDIENTE = /Expediente\s*N(?:RO|°|o)?\.?\s*#?\s*(\d+)/i;
+  const aviso = page.getByText(EXPEDIENTE).first();
+  const hayAviso = await aviso.waitFor({ timeout: 30000 }).then(() => true, () => false);
   const textos = alertas.slice(alertasAntes);
-  const modal = page.locator(".modal.show .modal-body").first();
-  if (await modal.count()) textos.push((await modal.innerText().catch(() => "")).trim());
+  if (hayAviso) textos.push((await aviso.innerText().catch(() => "")).replace(/\s+/g, " ").trim());
   log(`Firmador: respuesta al crear el flujo: ${JSON.stringify(textos)}`);
-  const matchExpediente = /(\d{4,})/.exec(textos.join(" "));
+  const matchExpediente = EXPEDIENTE.exec(textos.join(" "));
+  if (hayAviso) await page.getByRole("button", { name: "Aceptar" }).first().click().catch(() => {});
 
   await page.close();
   return matchExpediente ? matchExpediente[1] : null;

@@ -41,8 +41,12 @@ sequenceDiagram
    N° de Proceso (trae la Materia), sube el PDF, agrega a las personas de `FIRMADOR_PERSONAS` y crea el flujo con
    Oficina de Partes Valparaíso / "Resoluciones RCF Valparaíso".
 
-Todavía no se confirmó qué muestra Firmador al crear el flujo: el script registra en el log lo que aparezca e intenta
-sacar de ahí el N° de Expediente (si no lo encuentra queda `null`, pero el flujo igual se creó).
+Al crear el flujo, Firmador muestra un popup "Creación de flujo Correcto, Expediente NRO. #N" (primer flujo real el
+2026-11-17): el script lee N de ese texto y presiona Aceptar. Si el popup no aparece en 30 s, el N° de Expediente queda
+`null` (el flujo pudo quedar creado igual: revisarlo en Firmador).
+
+El buscador de "Responsable de paso" no encuentra nombres escritos con tildes: el script teclea el nombre de
+`FIRMADOR_PERSONAS` sin tildes y elige solo la sugerencia con todas sus palabras (si calzan varias o ninguna, la fila falla).
 
 ## Piezas
 - **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsm` (solo celdas: el VBA nunca se ejecuta; rechaza macros Excel 4.0,
