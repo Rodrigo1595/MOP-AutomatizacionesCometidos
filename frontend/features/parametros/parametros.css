@@ -1,0 +1,74 @@
+/* Estilos exclusivos del maestro de parámetros. Reutiliza .page-head, .table,
+   .modal, .toast e .icon-btn de users.css y .row-link de reportes.css. */
+
+/* Ruta de navegación: Parámetros › Grupo › Subgrupo */
+.migas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.25rem;
+  margin-bottom: 0.75rem;
+  color: var(--color-gray-b);
+  font-size: 0.9rem;
+}
+
+.migas a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.migas a:hover {
+  text-decoration: underline;
+}
+
+.migas__sep {
+  margin-right: 0.35rem;
+}
+
+.migas [aria-current="page"] {
+  color: var(--color-titulos);
+  font-weight: 600;
+}
+
+.table .strong,
+.table .num {
+  white-space: nowrap;
+}
+
+.table .num {
+  text-align: right;
+}
+
+.valor {
+  max-width: 28rem;
+  overflow-wrap: anywhere;
+}
+
+.vacio {
+  color: var(--color-gray-b);
+}
+
+.badge--sistema {
+  margin-left: 0.4rem;
+  background-color: #dcecf7;
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  vertical-align: middle;
+}
+
+.icon-btn--off {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.opcional {
+  color: var(--color-gray-b);
+  font-weight: 400;
+}
+
+.estado-ayuda {
+  margin-top: 0.2rem;
+  color: var(--color-gray-b);
+  font-size: 0.8rem;
+}

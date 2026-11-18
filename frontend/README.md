@@ -49,6 +49,8 @@ frontend/
     ├── xls-upload/       descarga de la plantilla y carga de planillas
     ├── cometidos/        Mis cometidos (y búsqueda por RUT para roles de gestión)
     ├── dashboard/        KPIs
+    ├── reportes/         Reportes diarios y semanales con detalle
+    ├── parametros/       Maestro de parámetros en árbol (solo Administrador)
     └── users/            mantenedor de usuarios
 ```
 

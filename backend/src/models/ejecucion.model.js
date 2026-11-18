@@ -1,6 +1,7 @@
 // Modelo de ejecuciones (cada carga enviada a la automatizacion).
 const prisma = require('../db/prisma');
 const cometido = require('./cometido.model');
+const reporteDiario = require('./reporte-diario.model');
 
 // Una carga son hasta 200 filas, cada una con su persona: mas que los 5 s por
 // defecto de una transaccion de Prisma.
@@ -41,12 +42,16 @@ async function obtener(id) {
 // carga y el estado final de la ejecucion. Devuelve false si la ejecucion no existe.
 // `estado` viene calculado con las filas que informo n8n; si alguna fila de la
 // carga quedo sin resultado (o con el de otro RUT), la ejecucion pasa a con_errores.
-async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, error, errorGeneral }) {
+// Las operaciones por sistema quedan en log_operaciones, enlazadas al reporte del
+// dia (`fechaReporte`), cuyos totales se recalculan.
+async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, error, errorGeneral, fechaReporte }) {
   return prisma.$transaction(async (tx) => {
     const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true } });
     if (!ej) return false;
 
-    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral);
+    const reporteId = await reporteDiario.abiertoDelDia(tx, fechaReporte);
+    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral, reporteId);
+    if (reporteId) await reporteDiario.recalcular(tx, reporteId);
     if (sinResultado > 0 && estado === 'terminada') {
       estado = 'con_errores';
       error = `${sinResultado} fila(s) de la carga sin resultado de la automatización o con un RUT distinto.`;

@@ -18,24 +18,28 @@ function estadoConfiguracion() {
   return `Resend, remitente ${CORREO.remitente}`;
 }
 
-// { para, asunto, texto, html } -> lanza un Error si no se pudo enviar.
+// { para (un correo o una lista), asunto, texto, html } -> id del mensaje en Resend
+// ('consola' en modo consola). Lanza un Error si no se pudo enviar.
 async function enviar({ para, asunto, texto, html }) {
+  const destinatarios = Array.isArray(para) ? para : [para];
   if (CORREO.modo === 'consola') {
-    console.log(`[correo: modo consola, no se envia] Para: ${para} | Asunto: ${asunto}\n${texto}`);
-    return;
+    console.log(`[correo: modo consola, no se envia] Para: ${destinatarios.join(', ')} | Asunto: ${asunto}\n${texto}`);
+    return 'consola';
   }
   if (!configurado()) throw new Error(`Correo no configurado: ${estadoConfiguracion()}`);
 
   const res = await fetch(API_RESEND, {
     method: 'POST',
     headers: { Authorization: `Bearer ${CORREO.apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: CORREO.remitente, to: [para], subject: asunto, text: texto, html }),
+    body: JSON.stringify({ from: CORREO.remitente, to: destinatarios, subject: asunto, text: texto, html }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) {
     const detalle = (await res.text().catch(() => '')).slice(0, 300);
     throw new Error(`Resend respondio ${res.status}: ${detalle}`);
   }
+  const data = await res.json().catch(() => ({}));
+  return data.id ? String(data.id) : null;
 }
 
 module.exports = { configurado, estadoConfiguracion, enviar };

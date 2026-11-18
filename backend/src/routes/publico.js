@@ -12,8 +12,10 @@ const cometidosCtrl = require('../controllers/cometidos.controller');
 const enlacesCtrl = require('../controllers/enlaces.controller');
 const ejecucionesCtrl = require('../controllers/ejecuciones.controller');
 const kpisCtrl = require('../controllers/kpis.controller');
+const reportesCtrl = require('../controllers/reportes.controller');
 const mfaCtrl = require('../controllers/mfa.controller');
 const usuariosCtrl = require('../controllers/usuarios.controller');
+const parametrosCtrl = require('../controllers/parametros.controller');
 
 const SIN_ROL_CARGA = 'Tu rol no permite subir cometidos.';
 const SIN_ROL_ADMIN = 'Solo un administrador puede gestionar usuarios.';
@@ -21,6 +23,8 @@ const SIN_ROL_BUSQUEDA = 'Tu rol solo permite ver tus propios cometidos.';
 const soloCarga = (h) => soloRoles(ROLES_CARGA, SIN_ROL_CARGA, h);
 const soloAdmin = (h) => soloRoles(['Administrador'], SIN_ROL_ADMIN, h);
 const soloBusqueda = (h) => soloRoles(ROLES_BUSQUEDA, SIN_ROL_BUSQUEDA, h);
+const SIN_ROL_PARAMETROS = 'Solo un administrador puede gestionar los parámetros.';
+const soloAdminParametros = (h) => soloRoles(['Administrador'], SIN_ROL_PARAMETROS, h);
 
 // Rutas que no requieren sesion.
 const RUTAS_ABIERTAS = [
@@ -56,6 +60,8 @@ const RUTAS_CON_SESION = [
   { metodo: 'POST', ruta: /^\/api\/cuenta\/mfa\/desactivar$/, handler: mfaCtrl.desactivarCuenta },
   { metodo: 'GET', ruta: /^\/api\/cometidos$/, handler: soloBusqueda(cometidosCtrl.buscar) },
   { metodo: 'GET', ruta: /^\/api\/kpis$/, handler: soloBusqueda(kpisCtrl.obtener) },
+  { metodo: 'GET', ruta: /^\/api\/reportes$/, handler: soloBusqueda(reportesCtrl.listar) },
+  { metodo: 'GET', ruta: /^\/api\/reportes\/([a-z]+)\/([^/]+)$/, handler: soloBusqueda(reportesCtrl.detalle) },
   { metodo: 'GET', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: soloCarga(ejecucionesCtrl.obtener) },
   { metodo: 'GET', ruta: /^\/api\/roles$/, handler: soloAdmin(usuariosCtrl.listarRoles) },
   { metodo: 'GET', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.listar) },
@@ -65,6 +71,11 @@ const RUTAS_CON_SESION = [
   { metodo: 'POST', ruta: /^\/api\/usuarios\/(\d+)\/restablecer-mfa$/, handler: soloAdmin(mfaCtrl.restablecer) },
   // Cualquier otro metodo sobre usuarios/roles: 403 si no es admin, 405 si lo es.
   { ruta: /^\/api\/(usuarios(\/\d+(\/(enlace|restablecer-mfa))?)?|roles)$/, handler: soloAdmin(metodoNoPermitido) },
+  { metodo: 'GET', ruta: /^\/api\/parametros$/, handler: soloAdminParametros(parametrosCtrl.listar) },
+  { metodo: 'POST', ruta: /^\/api\/parametros$/, handler: soloAdminParametros(parametrosCtrl.crear) },
+  { metodo: 'PUT', ruta: /^\/api\/parametros\/(\d+)$/, handler: soloAdminParametros(parametrosCtrl.actualizar) },
+  { metodo: 'DELETE', ruta: /^\/api\/parametros\/(\d+)$/, handler: soloAdminParametros(parametrosCtrl.eliminar) },
+  { ruta: /^\/api\/parametros(\/\d+)?$/, handler: soloAdminParametros(metodoNoPermitido) },
 ];
 
 function metodoNoPermitido(req, res) {

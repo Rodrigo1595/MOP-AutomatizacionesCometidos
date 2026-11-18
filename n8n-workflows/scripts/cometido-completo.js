@@ -18,7 +18,9 @@
  * Contrato con n8n (nodo Execute Command):
  *   - stdout: UNA línea JSON { ok, archivo, filas: [ { ok, rut, nombre, monto,
  *     numeroProceso, numeroCometido, numeroExpediente, pdf, pasos } |
- *     { ok:false, rut, error } ] }.
+ *     { ok:false, rut, error, pasos, ...lo que alcanzó a crear } ] }.
+ *     `pasos` ("RRHH: login", "SSD: ...") le dice al backend en qué sistema se
+ *     cortó una fila (log_operaciones).
  *   - stderr: log legible para depurar.
  *   - exit code: 0 si todas las filas pasaron, 1 si alguna falló.
  *
@@ -704,6 +706,9 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
 // informa igual y el backend lo guarda en la excepción, para saber qué dar de baja.
 async function procesarCometido(context, fila, avance) {
   const pasos = [];
+  // También en el resultado de una fila que falla: el backend sabe así en qué
+  // sistema se cortó (log_operaciones).
+  avance.pasos = pasos;
   const paso = (nombre) => {
     pasos.push(nombre);
     log(`[${fila.rut}] ${nombre}`);
@@ -752,7 +757,8 @@ async function main() {
       } catch (err) {
         log(`Fila RUT ${fila.rut} falló: ${primeraLinea(err)}`);
         if (avance.numeroProceso || avance.numeroCometido) {
-          log(`Fila RUT ${fila.rut} dejó creado: ${JSON.stringify(avance)}`);
+          const { pasos, ...creado } = avance;
+          log(`Fila RUT ${fila.rut} dejó creado: ${JSON.stringify(creado)}`);
         }
         const captura = path.join(SCREENSHOT_DIR, `cometido-error-${Date.now()}.png`);
         const paginas = context.pages();
