@@ -624,7 +624,10 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
     // sugerencia (visto el 2026-11-17). Se hace clic en el control y se teclea.
     const buscador = page.locator('input[placeholder="Seleccione Responsable..."]');
     await buscador.click();
-    await buscador.pressSequentially(responsable, { delay: 80 });
+    // El buscador de Firmador no encuentra el nombre si se escribe con tildes
+    // (visto el 2026-11-17): se teclea sin tildes en las vocales. La ñ se deja.
+    const sinTildes = responsable.replace(/[áéíóúüÁÉÍÓÚÜ]/g, (c) => c.normalize("NFD")[0]);
+    await buscador.pressSequentially(sinTildes, { delay: 80 });
     // Puede haber varias personas con el mismo nombre o apellido: solo sirve la
     // sugerencia que contiene el nombre completo (sin mayúsculas ni acentos).
     // Nunca se toma "la primera" a ciegas.
