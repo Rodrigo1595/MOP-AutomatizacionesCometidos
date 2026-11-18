@@ -44,10 +44,18 @@ async function obtener(id) {
 // carga quedo sin resultado (o con el de otro RUT), la ejecucion pasa a con_errores.
 // Las operaciones por sistema quedan en log_operaciones, enlazadas al reporte del
 // dia (`fechaReporte`), cuyos totales se recalculan.
-async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, error, errorGeneral, fechaReporte }) {
+// La duracion la mide el backend (de la subida de la carga a la llegada del
+// resultado), no n8n: el `duracionMs` que mandaba el workflow llegaba en 0-2 ms
+// (2026-11-18) y el dashboard mostraba "0.0 min". Cada cometido recibe la
+// duracion dividida por los cometidos de la carga.
+async function guardarResultado(id, { filas, estado, error, errorGeneral, fechaReporte }, ahora = new Date()) {
   return prisma.$transaction(async (tx) => {
-    const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true } });
+    const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true, creada: true } });
     if (!ej) return false;
+
+    const duracionMs = ej.creada ? Math.max(0, ahora.getTime() - ej.creada.getTime()) : null;
+    const enLaCarga = await tx.cometido.count({ where: { ejecucion_id: id } });
+    const minPorFila = duracionMs != null && enLaCarga ? duracionMs / 60000 / enLaCarga : null;
 
     const reporteId = await reporteDiario.abiertoDelDia(tx, fechaReporte);
     const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral, reporteId);
@@ -59,7 +67,7 @@ async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, err
 
     await tx.ejecucion.update({
       where: { id },
-      data: { estado, terminada: new Date(), duracion_ms: duracionMs, error },
+      data: { estado, terminada: ahora, duracion_ms: duracionMs, error },
     });
     return true;
   }, TRANSACCION_CARGA);

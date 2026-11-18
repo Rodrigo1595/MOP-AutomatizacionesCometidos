@@ -17,7 +17,7 @@ beforeEach(() => {
   ];
   usuarios = [{ id: 10, persona_id: 1, email: 'ana@ejemplo.cl' }];
   cometidos = [];
-  ejecuciones = [{ id: 5 }];
+  ejecuciones = [{ id: 5, creada: new Date('2026-11-18T12:00:00Z') }];
   logs = [];
 });
 
@@ -44,6 +44,7 @@ const tx = {
   },
   cometido: {
     create: async ({ data }) => { const { estados_proceso, ...d } = data; cometidos.push({ id: cometidos.length + 1, ...d }); },
+    count: async ({ where }) => cometidos.filter((c) => c.ejecucion_id === where.ejecucion_id).length,
     findMany: async ({ where }) => cometidos.filter((c) => c.ejecucion_id === where.ejecucion_id)
       // Copia, como Prisma: no cambia si luego se actualiza la persona.
       .map((c) => ({ id: c.id, persona: { ...personas.find((p) => p.id === c.persona_id) } })),
@@ -263,4 +264,22 @@ test('si el reporte del dia ya se envio, las operaciones quedan sin reporte (no 
   assert.equal(logs.length, 12);
   assert.ok(logs.every((l) => l.reporte_id === null));
   assert.equal(reportes[0].total_exitosas, 9);
+});
+
+// --- Duracion medida por el backend ------------------------------------------
+
+test('la duracion es de la subida al resultado (no la de n8n) y se reparte entre los cometidos de la carga', async () => {
+  cargaDeTres();
+  // n8n manda 1 ms (lo que pasaba en produccion): se ignora.
+  const r = procesarResultado({ ok: true, duracionMs: 1, resultado: { filas: [ok('11111111-1'), ok('22222222-2'), ok('33333333-3')] } });
+  await ejecucionModel.guardarResultado(5, r, new Date('2026-11-18T12:06:00Z'));
+  assert.equal(ejecuciones[0].duracion_ms, 360000);
+  assert.deepEqual(cometidos.map((c) => c.min_total), [2, 2, 2]);
+});
+
+test('aunque el resultado traiga menos filas, el tiempo se divide por los cometidos de la carga', async () => {
+  cargaDeTres();
+  await ejecucionModel.guardarResultado(5, procesarResultado({ ok: true, resultado: { filas: [ok('11111111-1')] } }),
+    new Date('2026-11-18T12:03:00Z'));
+  assert.deepEqual(cometidos.map((c) => c.min_total), [1, 1, 1]);
 });
