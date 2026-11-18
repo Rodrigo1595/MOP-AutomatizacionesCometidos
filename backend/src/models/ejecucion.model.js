@@ -7,14 +7,17 @@ const cometido = require('./cometido.model');
 const TRANSACCION_CARGA = { timeout: 30000 };
 
 // Crea la ejecucion y sus cometidos (en_proceso) solo si no hay otra en curso
-// (de menos de `colgada`). Lock + chequeo en la misma transaccion: dos cargas
+// (de menos de `colgada.base` + `colgada.porFila` por cada fila de esa carga).
+// Lock + chequeo en la misma transaccion: dos cargas
 // simultaneas no pasan las dos. Los cometidos quedan creados antes de avisar a
 // n8n, asi el resultado siempre los encuentra. Devuelve { id } o { enCursoId }.
 async function crearSiLibre(archivo, colgada, { usuarioId, filas }) {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(4201)`;
     const [enCurso] = await tx.$queryRaw`
-      SELECT id FROM ejecuciones WHERE estado = 'en_proceso' AND creada > now() - ${colgada}::interval LIMIT 1`;
+      SELECT id FROM ejecuciones WHERE estado = 'en_proceso'
+        AND creada > now() - ${colgada.base}::interval - COALESCE(total_filas, 1) * ${colgada.porFila}::interval
+      LIMIT 1`;
     if (enCurso) return { enCursoId: enCurso.id };
     const { id } = await tx.ejecucion.create({
       data: { archivo, usuario_id: usuarioId, total_filas: filas.length },
