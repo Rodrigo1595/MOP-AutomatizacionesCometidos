@@ -97,13 +97,14 @@
           <!-- Tiempo por etapa -->
           <section class="panel">
             <h2 class="panel__title">Tiempo promedio por etapa</h2>
-            <p class="panel__hint">Minutos que toma cada sistema legacy automatizado.</p>
+            <p class="panel__hint">Minutos que toma cada sistema legacy automatizado, en los cometidos que llegaron a firma.</p>
             <template x-for="e in porEtapa" :key="e.label">
               <div class="hbar">
-                <div class="hbar__top"><span x-text="e.label"></span><b x-text="e.min.toFixed(1) + ' min'"></b></div>
+                <div class="hbar__top"><span x-text="e.label"></span><b x-text="e.texto"></b></div>
                 <div class="hbar__track"><div class="hbar__fill" :style="{ width: e.pct + '%', background: e.color }"></div></div>
               </div>
             </template>
+            <p class="panel__hint" x-show="sinTiemposPorEtapa" x-cloak>Aún sin datos: el tiempo por sistema se mide desde las cargas procesadas desde el 18-11-2026.</p>
           </section>
 
           <!-- Excepciones -->

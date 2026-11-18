@@ -154,6 +154,10 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal,
     // Monto que calculo RRHH (la planilla ya no lo trae). Se guarda aunque la
     // fila falle despues, si el RPA alcanzo a leerlo.
     const monto = Number.isSafeInteger(r.monto) && r.monto >= 0 ? { monto_clp: r.monto } : {};
+    // Minutos en cada sistema que midio el RPA (`tiempos`, en ms). NULL si no llego a
+    // ese sistema o el valor no es razonable (resultados de antes no lo traen).
+    const t = r.tiempos && typeof r.tiempos === 'object' ? r.tiempos : {};
+    const minDe = (ms) => (Number.isFinite(ms) && ms > 0 && ms < 86400000 ? ms / 60000 : null);
     // Se graba en el orden en que paso (nombre, operaciones, etapa final): cada
     // registro toma la hora al escribirse y el historial se ordena por hora.
     // RRHH lee el nombre apenas se ingresa el RUT: sirve aunque la fila falle despues
@@ -182,6 +186,7 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal,
       excepcion: r.ok ? null : (r.error || 'Error no especificado').slice(0, 300),
       numero_proceso_ssd: texto(r.numeroProceso), numero_cometido_rrhh: texto(r.numeroCometido),
       numero_expediente_firmador: texto(r.numeroExpediente), min_total: minPorFila,
+      min_rrhh: minDe(t.rrhh), min_ssd: minDe(t.ssd), min_firma: minDe(t.firmador),
     });
   }
   return sinResultado;

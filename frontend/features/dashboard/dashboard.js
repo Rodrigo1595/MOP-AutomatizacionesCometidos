@@ -174,19 +174,25 @@ function dashboardPage() {
 
     // --- tiempo por etapa ----------------------------------------------
     get porEtapa() {
-      // Las ejecuciones reales de n8n no desglosan el tiempo por sistema: se promedia
-      // solo sobre los cometidos que sí lo tienen.
+      // El RPA mide el tiempo en cada sistema desde 2026-11-18 (los cometidos de antes
+      // no lo tienen). Solo cuentan los que llegaron a firma: una fila que falló por
+      // timeout inflaría el tiempo del sistema donde se cortó. null = sin datos ("—").
+      const completos = this.rows.filter((c) => c.estado === "en_firma" || c.estado === "firmado");
       const sum = (k) => {
-        const con = this.rows.filter((c) => c[k] != null);
-        return con.length ? con.reduce((s, c) => s + c[k], 0) / con.length : 0;
+        const con = completos.filter((c) => c[k] != null);
+        return con.length ? con.reduce((s, c) => s + c[k], 0) / con.length : null;
       };
       const etapas = [
         { label: "RRHH", min: sum("minRrhh"), color: "#006FB3" },
         { label: "SSD", min: sum("minSsd"), color: "#2D717C" },
         { label: "Firmador", min: sum("minFirma"), color: "#E0701E" },
       ];
-      const max = Math.max(...etapas.map((e) => e.min), 1);
-      return etapas.map((e) => ({ ...e, pct: (e.min / max) * 100 }));
+      const max = Math.max(...etapas.map((e) => e.min || 0), 1 / 60);
+      return etapas.map((e) => ({ ...e, pct: e.min == null ? 0 : (e.min / max) * 100, texto: e.min == null ? "—" : fmtMin(e.min) }));
+    },
+
+    get sinTiemposPorEtapa() {
+      return this.porEtapa.every((e) => e.min == null);
     },
 
     // --- excepciones por tipo ------------------------------------------

@@ -283,3 +283,24 @@ test('aunque el resultado traiga menos filas, el tiempo se divide por los cometi
     new Date('2026-11-18T12:03:00Z'));
   assert.deepEqual(cometidos.map((c) => c.min_total), [1, 1, 1]);
 });
+
+test('guarda los minutos por sistema que mide el RPA; lo que no llego o es raro queda NULL', async () => {
+  cargaDeTres();
+  const r = procesarResultado({ ok: false, resultado: { filas: [
+    { ...ok('11111111-1'), numeroExpediente: '7', tiempos: { rrhh: 90000, ssd: 30000, firmador: 60000 } },
+    { ok: false, rut: '22222222-2', error: 'Timeout', pasos: ['RRHH: login', 'SSD: login'], tiempos: { rrhh: 45000, ssd: 12000, firmador: 0 } },
+    { ...ok('33333333-3'), tiempos: { rrhh: 'x', ssd: -5, firmador: 1e12 } },
+  ] } });
+  await ejecucionModel.guardarResultado(5, r, new Date('2026-11-18T12:06:00Z'));
+  assert.deepEqual(cometidos.map((c) => [c.min_rrhh, c.min_ssd, c.min_firma]), [
+    [1.5, 0.5, 1],
+    [0.75, 0.2, null],
+    [null, null, null],
+  ]);
+});
+
+test('un resultado sin `tiempos` (anterior al 2026-11-18) deja los minutos por sistema en NULL', async () => {
+  cargaDeTres();
+  await ejecucionModel.guardarResultado(5, procesarResultado({ ok: true, resultado: { filas: [ok('11111111-1')] } }));
+  assert.equal(cometidos[0].min_rrhh, null);
+});
