@@ -50,14 +50,11 @@ model Rol {
 // Tiene un CHECK (email = lower(email)) que Prisma no representa: vive en la
 // migracion 0_init y se respeta igual en la BD.
 // RUT y nombre viven en `persona`. persona_id es NULL solo en el superusuario que
-// se crea desde el .env. `rut` y `nombre` de aqui son de antes de `persona`: ya
-// no se leen ni se escriben y se eliminan en la proxima migracion.
+// se crea desde el .env.
 model Usuario {
   id                     Int                  @id @default(autoincrement())
   rol_id                 Int
   persona_id             Int?                 @unique
-  rut                    String?              @unique @db.VarChar(12)
-  nombre                 String?              @db.VarChar(150)
   email                  String               @unique @db.VarChar(254)
   unidad                 String?              @db.VarChar(100)
   // NULL mientras la persona no defina su clave con el enlace de invitacion.
@@ -152,16 +149,11 @@ model Ejecucion {
 
 // Un cometido por fila de la planilla. Se crea al subir (estado en_proceso) y el
 // resultado del RPA lo completa. Los numeros llevan el sistema que los entrega.
-// `origen`, `rut` y `solicitante` son de antes de `persona`: ya no se leen ni se
-// escriben y se eliminan en la proxima migracion.
 model Cometido {
   id                         Int             @id @default(autoincrement())
   ejecucion_id               Int
   numero_fila                Int
   persona_id                 Int
-  origen                     String?
-  rut                        String?
-  solicitante                String?
   unidad                     String?
   destino                    String?         @db.VarChar(240)
   fecha_inicio               DateTime?       @db.Date
@@ -169,7 +161,6 @@ model Cometido {
   dias_cometido              Int?
   considerando               String?
   monto_clp                  BigInt?
-  porcentaje_cometido        Decimal?        @db.Decimal(5, 2)
   imputacion_td5             String?         @db.VarChar(20)
   saldo_td5_clp              BigInt?
   numero_cometido_rrhh       String?
