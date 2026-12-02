@@ -55,5 +55,8 @@ module.exports = {
   ROLES_BUSQUEDA: ['Administrador', 'Supervisor', 'Analista RRHH'],
   // El RPA usa un solo navegador: una carga a la vez. Pasado este tiempo sin que
   // n8n informe el resultado, la ejecucion se da por colgada y no bloquea.
-  CARGA_COLGADA: '20 minutes',
+  // Crece con las filas: cada cometido real tarda ~6-7 min (2026-11-17), y con un
+  // tope fijo de 20 min una carga de 10 filas dejaba subir otra a mitad de camino
+  // (dos cargas peleando por el mismo navegador).
+  CARGA_COLGADA: { base: '20 minutes', porFila: '10 minutes' },
 };

@@ -108,7 +108,7 @@ curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada
 | `...no grabado (CONFIRMAR_RRHH_SSD no está en true)` | Es la traba: se llenaron los formularios sin grabar. Poner `true` cuando corresponda. |
 | `RRHH no reconoció el RUT` | El RUT no existe en RRHH o la sesión no entró (revisar usuario y clave). |
 | Cometido con varios porcentajes | La planilla trae un porcentaje por día y el RPA escribe cuántos días van a cada columna de la línea presupuestaria. Con un solo porcentaje es lo ya probado en vivo; con varios aún no se prueba: si RRHH rechaza la línea, la fila queda como excepción con su mensaje. |
-| Subir responde `409` | Hay otra ejecución `en_proceso` (de menos de 20 min). Esperar o revisar en n8n si quedó colgada. |
+| Subir responde `409` | Hay otra ejecución `en_proceso` (de menos de 20 min + 10 min por fila de esa carga; cada cometido tarda ~6–7 min). Esperar o revisar en n8n si quedó colgada. |
 | `ECONNREFUSED ...:9222` o el monitor no se mueve | Puerto 9222 (comando de arriba); si `vpn-connector` se recreó, recrear también `n8n` (comparte su red). |
 | Dashboard dice "Sin conexión con el backend" | El backend está caído o falla la BD. |
 | En local, el backend no conecta a Postgres | El volumen `postgres_data` conserva la contraseña con la que se creó; no coincide con tu `.env` actual. |
