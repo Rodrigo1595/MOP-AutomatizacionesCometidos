@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Sistema de Personal (simulado) - Inicio</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/rrhh/rrhh.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Sistema de Personal</span><span class="sub">simulado · QA</span>
+    <span class="der" id="usuario"></span></div>
+  <div class="contenido">
+    <h1>Menú principal</h1>
+    <div class="menu">
+      <a href="/rrhh/Viatico/FormCreaViatico"><b>Cometidos › Crear cometido</b><span>Cometido individual de un funcionario</span></a>
+      <a href="/rrhh/Viatico/Cometidos"><b>Cometidos › Consultar</b><span>Cometidos grabados en este ambiente</span></a>
+      <a href="/rrhh/"><b>Cerrar sesión</b><span>Volver al inicio de sesión</span></a>
+    </div>
+  </div>
+  <script>
+    document.getElementById("usuario").textContent = "Usuario: " + (localStorage.getItem("qa-rrhh-usuario") || "-");
+  </script>
+</body>
+</html>

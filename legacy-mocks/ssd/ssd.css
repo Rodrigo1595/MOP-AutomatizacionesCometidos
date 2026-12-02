@@ -1,0 +1,13 @@
+.barra { background: #6b3a1f; }
+button, input[type=button] { border-color: #6b3a1f; background: #6b3a1f; }
+button.sec, input.sec { background: #fff; color: #6b3a1f; }
+body.marco { background: #fff; }
+.menu-ssd { padding: 10px; font-size: 13px; }
+.menu-ssd b { display: block; margin: 12px 0 4px; color: #6b3a1f; }
+.menu-ssd a { display: block; padding: 3px 0; }
+.form-ssd { padding: 14px; }
+.form-ssd .grilla { grid-template-columns: 180px 1fr; align-items: center; max-width: 820px; }
+.form-ssd .grilla > label { margin: 0; font-size: 13px; color: #333; }
+.radios label { display: inline-flex; gap: 4px; margin-right: 14px; color: #222; font-size: 13px; }
+.lista-sel td { cursor: pointer; }
+.lista-sel tr:hover td { background: #fbeee6; }

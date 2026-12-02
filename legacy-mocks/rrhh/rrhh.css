@@ -1,0 +1,9 @@
+.barra { background: #2d5d3a; }
+button, input[type=button] { border-color: #2d5d3a; background: #2d5d3a; }
+button.sec { background: #fff; color: #2d5d3a; }
+.regiones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; font-size: 13px; }
+.regiones label { display: flex; gap: 6px; align-items: center; color: #222; font-size: 13px; margin: 0; }
+.con-boton { display: flex; gap: 6px; }
+.con-boton input { flex: 1; }
+#resumenDias { font-size: 13px; color: #2d5d3a; margin-top: 6px; }
+#btnImprimirViatico { display: none; }

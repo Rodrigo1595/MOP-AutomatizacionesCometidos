@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Firmador (simulado) - Inicio</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/firmador/firmador.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Firmador</span><span class="sub">simulado · QA</span>
+    <span class="der"><span id="usuario"></span> · <a href="/firmador/" style="color:#fff">Salir</a></span></div>
+  <div class="contenido">
+    <div class="fila-botones" style="margin:0 0 14px">
+      <a href="/firmador/Flujo/Creacion_Flujo"><button type="button">Enviar Documento a Flujo</button></a>
+    </div>
+    <h1>Mis expedientes</h1>
+    <table>
+      <thead><tr><th>Expediente</th><th>Flujo</th><th>Documento</th><th>Responsables</th><th>Oficina de Partes</th><th>Estado</th><th>Creado</th></tr></thead>
+      <tbody id="lista"></tbody>
+    </table>
+  </div>
+  <script>
+    document.getElementById("usuario").textContent = localStorage.getItem("qa-firmador-usuario") || "-";
+    const lista = QA.leer("qa-firmador-expedientes") || [];
+    const tbody = document.getElementById("lista");
+    if (!lista.length) tbody.innerHTML = "<tr><td colspan='7'>Sin expedientes todavía.</td></tr>";
+    lista.forEach((e) => {
+      const tr = document.createElement("tr");
+      [e.expediente, e.nombre, e.documento, e.responsables.map((r) => r.nombre + " (" + r.rol + ")").join(", "),
+        e.oficina, "En firma", new Date(e.creado).toLocaleString("es-CL")].forEach((v) => {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  </script>
+</body>
+</html>

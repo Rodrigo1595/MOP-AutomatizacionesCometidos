@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Sistema de Personal (simulado) - Crear cometido</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/rrhh/rrhh.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Sistema de Personal</span><span class="sub">simulado · QA</span>
+    <span class="der"><a href="/rrhh/Menu/Inicio" style="color:#fff">Menú</a></span></div>
+  <div class="contenido">
+    <h1>Crear cometido</h1>
+    <div class="tarjeta">
+      <label for="txtRut">RUT del funcionario (sin dígito verificador)</label>
+      <div class="con-boton" style="max-width:360px">
+        <input type="text" id="txtRut" maxlength="9">
+        <button type="button" id="btnBuscarUsuario">Buscar</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    function buscar() {
+      const rut = document.getElementById("txtRut").value.replace(/\D/g, "");
+      if (!rut) {
+        QA.aviso("Ingrese el RUT del funcionario.");
+        return;
+      }
+      location.href = "/rrhh/Viatico/ConsultaDatosFuncionario?rut=" + encodeURIComponent(rut);
+    }
+    document.getElementById("btnBuscarUsuario").addEventListener("click", buscar);
+    document.getElementById("txtRut").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") buscar();
+    });
+  </script>
+</body>
+</html>
