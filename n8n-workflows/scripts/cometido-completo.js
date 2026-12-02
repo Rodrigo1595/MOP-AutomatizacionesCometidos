@@ -29,7 +29,7 @@
  *   COMETIDOS_FILE      ruta al JSON de cometidos (obligatoria)
  *   RRHH_USUARIO / RRHH_CLAVE, SSD_USUARIO / SSD_CLAVE,
  *   FIRMADOR_USUARIO / FIRMADOR_CLAVE      credenciales de cada sistema
- *   FIRMADOR_PERSONAS   quiénes firman, ver más abajo (obligatoria)
+ *   FIRMADOR_PERSONAS   quiénes firman si el archivo no trae `firmantes`, ver más abajo
  *   CONFIRMAR_RRHH_SSD  "true" para grabar de verdad en RRHH y SSD
  *   CONFIRMAR_FIRMADOR  "true" para crear de verdad el flujo de firmas
  *   RRHH_URL / SSD_URL / FIRMADOR_URL      solo si cambian las direcciones
@@ -74,10 +74,12 @@ const SSD_FIRMADO_POR = process.env.SSD_FIRMADO_POR || "UNIDAD DE RECURSOS HUMAN
 const SSD_DESTINATARIO = process.env.SSD_DESTINATARIO || "OFICINA DE PARTES DRV V REGION";
 const SSD_ENVIADO_A = process.env.SSD_ENVIADO_A || "OFICINA DE PARTES DRV V REGION";
 
-// Personas del flujo de firmas (hoy 3: un Aprobador y dos Firmantes). Formato
+// Personas del flujo de firmas, en orden. Desde 2026-12-02 las manda el backend en
+// el archivo de cometidos (`firmantes`, del maestro de Parámetros › Firmador del
+// ambiente); si no vienen, se usan las de FIRMADOR_PERSONAS. Formato de la variable:
 // "texto a buscar:ROL" separado por ";", ej. "NOMBRE APELLIDO:APROBADOR;OTRO
 // NOMBRE:FIRMANTE". Sin default: quién firma es una decisión del MOP.
-const FIRMADOR_PERSONAS = (process.env.FIRMADOR_PERSONAS || "")
+let FIRMADOR_PERSONAS = (process.env.FIRMADOR_PERSONAS || "")
   .split(";")
   .map((par) => par.trim())
   .filter(Boolean)
@@ -178,15 +180,21 @@ function revisarConfiguracion() {
   ]
     .filter(([, valor]) => !valor)
     .map(([nombre]) => nombre);
-  if (FIRMADOR_PERSONAS.length === 0) faltan.push("FIRMADOR_PERSONAS");
   if (faltan.length) throw new Error(`Faltan variables de entorno: ${faltan.join(", ")}`);
 }
 
 // --- Archivo de cometidos (JSON validado por el backend) ---------------------
 
+// { filas, firmantes? }. `firmantes` = [{ responsable, rol }] (los revisa n8n).
 function leerCometidos(filePath) {
-  const { filas } = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  const { filas, firmantes } = JSON.parse(fs.readFileSync(filePath, "utf8"));
   if (!Array.isArray(filas)) throw new Error(`${filePath} no trae "filas"`);
+  if (Array.isArray(firmantes) && firmantes.length) {
+    FIRMADOR_PERSONAS = firmantes.map(({ responsable, rol }) => ({ responsable: String(responsable), rol: String(rol || "FIRMANTE") }));
+  }
+  if (FIRMADOR_PERSONAS.length === 0) {
+    throw new Error("No hay personas para el Firmador: cárgalas en Parámetros › Firmador o en FIRMADOR_PERSONAS");
+  }
   return filas;
 }
 
@@ -767,6 +775,7 @@ async function main() {
   const filas = leerCometidos(COMETIDOS_FILE);
   const { browser, context } = await abrirNavegador();
   log(`Leídas ${filas.length} fila(s) de ${COMETIDOS_FILE}`);
+  log(`Firmador: ${FIRMADOR_PERSONAS.map((p) => `${p.responsable} (${p.rol})`).join(", ")}`);
 
   try {
     const resultados = [];

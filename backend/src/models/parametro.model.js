@@ -19,9 +19,11 @@ async function obtener(id) {
   return p ? aJson(p) : undefined;
 }
 
-// Parametros de un nivel (padreId null = raiz), por nombre.
+// Parametros de un nivel (padreId null = raiz), en el orden en que se crearon:
+// el nombre se puede repetir entre hermanos (2026-12-02, p. ej. varios "Firmante")
+// y el orden importa (el flujo de firmas se arma en ese orden).
 async function deNivel(padreId) {
-  const filas = await prisma.parametro.findMany({ where: { padre_id: padreId }, select: SELECT, orderBy: { nombre: 'asc' } });
+  const filas = await prisma.parametro.findMany({ where: { padre_id: padreId }, select: SELECT, orderBy: { id: 'asc' } });
   return filas.map(aJson);
 }
 
@@ -37,18 +39,6 @@ async function ruta(id, max = 50) {
     actual = p.padre_id;
   }
   return camino;
-}
-
-// Hermano con el mismo nombre (sin distinguir mayusculas), salvo `excluirId`.
-async function hermanoConNombre(padreId, nombre, excluirId = null) {
-  return prisma.parametro.findFirst({
-    where: {
-      padre_id: padreId,
-      nombre: { equals: nombre, mode: 'insensitive' },
-      ...(excluirId ? { id: { not: excluirId } } : {}),
-    },
-    select: { id: true },
-  });
 }
 
 async function crear({ padre_id, nombre, valor }, usuarioId) {
@@ -77,4 +67,13 @@ async function valorPorClave(clave) {
   return p ? p.valor : null;
 }
 
-module.exports = { obtener, deNivel, ruta, hermanoConNombre, crear, actualizar, eliminar, valorPorClave };
+// Nombres de los hijos de un parametro del sistema (por su `clave`), en orden de creacion.
+async function hijosDeClave(clave) {
+  const p = await prisma.parametro.findUnique({
+    where: { clave },
+    select: { hijos: { select: { nombre: true }, orderBy: { id: 'asc' } } },
+  });
+  return p ? p.hijos.map((h) => h.nombre) : [];
+}
+
+module.exports = { obtener, deNivel, ruta, crear, hijosDeClave, actualizar, eliminar, valorPorClave };

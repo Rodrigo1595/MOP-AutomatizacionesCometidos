@@ -8,9 +8,11 @@ const webhookDe = (ambiente) => (ambiente === 'qa' ? N8N_WEBHOOK_URL_QA : N8N_WE
 
 // Resuelve si n8n acepto la carga (2xx). Si no, rechaza con un Error cuyo
 // `message` se guarda en la ejecucion y `causa` es el error tecnico (para el log).
-function enviarCarga(ejecucionId, filas, ambiente = 'produccion') {
+// `firmantes` = [{ responsable, rol }] del ambiente (services/firmantes.service.js);
+// vacio = el script usa FIRMADOR_PERSONAS del .env de n8n.
+function enviarCarga(ejecucionId, filas, ambiente = 'produccion', firmantes = []) {
   return new Promise((resolve, reject) => {
-    const cuerpo = JSON.stringify({ ejecucion: ejecucionId, filas });
+    const cuerpo = JSON.stringify({ ejecucion: ejecucionId, filas, ...(firmantes.length ? { firmantes } : {}) });
     const fallo = (mensaje, causa) => reject(Object.assign(new Error(mensaje), { causa }));
     const req = http.request(
       webhookDe(ambiente),

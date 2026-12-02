@@ -55,15 +55,23 @@ sequenceDiagram
 3. **RRHH**, en la misma pestaña: completa el N° de Proceso, marca los días del cometido (Fecha Cometido N), graba (el N° de Cometido sale
    en el modal `#mensajeModal`) e imprime: la resolución se descarga como PDF en `/pdfs`.
 4. **Firmador**: *Flujo → Enviar Documento a Flujo*, tipo "RESOLUCIÓN DE COMETIDO (OPV)", busca el documento por el
-   N° de Proceso (trae la Materia), sube el PDF, agrega a las personas de `FIRMADOR_PERSONAS` y crea el flujo con
+   N° de Proceso (trae la Materia), sube el PDF, agrega a las [personas que firman](#personas-que-firman) y crea el flujo con
    Oficina de Partes Valparaíso / "Resoluciones RCF Valparaíso".
 
 Al crear el flujo, Firmador muestra un popup "Creación de flujo Correcto, Expediente NRO. #N" (primer flujo real el
 2026-11-17): el script lee N de ese texto y presiona Aceptar. Si el popup no aparece en 30 s, el N° de Expediente queda
 `null` (el flujo pudo quedar creado igual: revisarlo en Firmador).
 
-El buscador de "Responsable de paso" no encuentra nombres escritos con tildes: el script teclea el nombre de
-`FIRMADOR_PERSONAS` sin tildes y elige solo la sugerencia con todas sus palabras (si calzan varias o ninguna, la fila falla).
+El buscador de "Responsable de paso" no encuentra nombres escritos con tildes: el script teclea el nombre
+sin tildes y elige solo la sugerencia con todas sus palabras (si calzan varias o ninguna, la fila falla).
+
+### Personas que firman
+Desde 2026-12-02 se configuran en la app, **Parámetros › Firmador (producción)** y **Parámetros › Firmador (QA)**:
+cada uno con un nivel *Aprobador* y otro *Firmante*, y debajo una persona por registro (el nombre tal como aparece en
+Firmador; las tildes se quitan solas). El flujo se arma con los aprobadores y luego los firmantes, en el orden en que se
+crearon. El backend las manda con la carga y n8n las deja en el archivo que lee el script (nunca en el comando).
+Si el ambiente no tiene ninguna, el script usa `FIRMADOR_PERSONAS` del `.env` (lo de antes). En QA, el Firmador
+simulado acepta cualquier nombre de dos o más palabras, así que se puede agregar a alguien durante la demo.
 
 ## Piezas
 - **Frontend** `features/xls-upload/`: descarga la plantilla oficial, lee el `.xlsm` (solo celdas: el VBA nunca se ejecuta; rechaza macros Excel 4.0,
@@ -89,7 +97,8 @@ Pendiente endurecer: Cloudflare Access, regla por IP o un ejecutor aparte que n8
 En `n8n-workflows/.env` (plantilla en `n8n-workflows/.env.example`):
 - `VPN_*` y un `VNC_PASSWORD` fijo (si queda vacío se genera uno nuevo en cada arranque).
 - Credenciales: `RRHH_USUARIO`/`RRHH_CLAVE`, `SSD_USUARIO`/`SSD_CLAVE`, `FIRMADOR_USUARIO`/`FIRMADOR_CLAVE`.
-- `FIRMADOR_PERSONAS`: quiénes firman, `"texto a buscar:ROL"` separado por `;` (roles APROBADOR, REVISOR, FIRMANTE).
+- `FIRMADOR_PERSONAS`: respaldo de las [personas que firman](#personas-que-firman) si Parámetros no tiene ninguna,
+  `"texto a buscar:ROL"` separado por `;` (roles APROBADOR, REVISOR, FIRMANTE).
 - Trabas: `CONFIRMAR_RRHH_SSD=true` para grabar de verdad en RRHH y SSD; `CONFIRMAR_FIRMADOR=true` para crear el flujo
   de firmas (notifica a las personas que firman). Con `false`, la fila llena los formularios y termina con un error que
   lo indica, sin grabar.

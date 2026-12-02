@@ -19,6 +19,7 @@ stub('models/cometido.model', { porRut: async (rut) => { pedidos.push(rut); retu
 // El controlador tambien importa la carga (n8n y ejecuciones): sin Prisma en el test.
 stub('models/ejecucion.model', {});
 stub('services/n8n.service', {});
+stub('services/firmantes.service', { firmantesDe: async () => [] });
 
 const { mios, buscar } = require('../src/controllers/cometidos.controller');
 

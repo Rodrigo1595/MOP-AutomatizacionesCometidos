@@ -3,6 +3,7 @@ const { MAX_CARGA_BYTES, CARGA_COLGADA, ROLES_BUSQUEDA } = require('../config');
 const { json, leerJson } = require('../http/respuesta');
 const { validarCarga } = require('../services/validar-cometidos');
 const { enviarCarga } = require('../services/n8n.service');
+const { firmantesDe } = require('../services/firmantes.service');
 const { estadoParaChatbot, deRut } = require('../services/cometidos.service');
 const { normalizarRut } = require('../services/rut');
 const ejecuciones = require('../models/ejecucion.model');
@@ -58,7 +59,7 @@ async function subir(req, res, { url, sesion, ambiente }) {
 
   const ejecucionId = creada.id;
   try {
-    await enviarCarga(ejecucionId, r.filas, ambiente);
+    await enviarCarga(ejecucionId, r.filas, ambiente, await firmantesDe(ambiente));
     json(res, 202, { ejecucionId, estado: 'en_proceso', filas: r.filas.length, advertencias: r.advertencias, ambiente });
   } catch (err) {
     console.error(`Envio a n8n fallo (ejecucion ${ejecucionId}):`, err.causa ? err.causa.message : err.message);

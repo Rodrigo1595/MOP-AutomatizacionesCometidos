@@ -79,6 +79,11 @@
       const t = QA.normalizar(p);
       return palabras.every((w) => t.includes(w));
     });
+    // Cualquier otra persona (las de Parametros › Firmador (QA) se pueden cambiar en
+    // la demo): con 2 o mas palabras y sin coincidencias, se ofrece tal como se escribio.
+    if (!encontradas.length && palabras.length >= 2) {
+      encontradas.push(`${buscador.value.trim().toUpperCase()} - Funcionario (QA)`);
+    }
     encontradas.forEach((p) => {
       const div = document.createElement("div");
       div.className = "option";

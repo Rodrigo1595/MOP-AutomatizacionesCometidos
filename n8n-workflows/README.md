@@ -88,7 +88,7 @@ docker exec vpn-connector cat /tmp/vpn-diagnostico.log
 
 El workflow `Subir cometidos` ([`workflows/subir-cometidos.json`](workflows/subir-cometidos.json)) recibe las filas validadas del backend y ejecuta el script principal. `entrypoint-n8n.sh` importa y publica en cada arranque los workflows de `workflows/`, así que el servidor no depende de armarlos a mano en la interfaz.
 
-El workflow `Subir cometidos QA` ([`workflows/subir-cometidos-qa.json`](workflows/subir-cometidos-qa.json), webhook `subir-cometidos-qa`) es una copia que corre el mismo script contra los sistemas simulados de [`legacy-mocks`](../legacy-mocks/README.md), sin VPN. Las URLs, credenciales, trabas y personas que firman van escritas en el comando del nodo "Ejecutar automatizacion" y pisan las del `.env`: un cometido de QA nunca llega a RRHH, SSD ni Firmador reales. Si cambia el workflow de producción, repetir el cambio en el de QA.
+El workflow `Subir cometidos QA` ([`workflows/subir-cometidos-qa.json`](workflows/subir-cometidos-qa.json), webhook `subir-cometidos-qa`) es una copia que corre el mismo script contra los sistemas simulados de [`legacy-mocks`](../legacy-mocks/README.md), sin VPN. Las personas que firman salen de Parámetros › Firmador (QA) (ver [docs/e2e.md](../docs/e2e.md#personas-que-firman)); las URLs, credenciales, trabas y un `FIRMADOR_PERSONAS` de respaldo van escritos en el comando del nodo "Ejecutar automatizacion" y pisan las del `.env`: un cometido de QA nunca llega a RRHH, SSD ni Firmador reales. Si cambia el workflow de producción, repetir el cambio en el de QA.
 
 | Script | Qué hace |
 |---|---|

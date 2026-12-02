@@ -20,7 +20,7 @@ Los mismos `id`, nombres de campo, modales (`.modal.show`), alertas nativas y po
 
 - **RRHH**: cualquier RUT válido existe, con un nombre ficticio fijo calculado de sus dígitos. **11.111.111-1 no existe** (para mostrar una fila con excepción). Opciones de movilización, regiones, atribuciones y TD5 = las de la planilla. La línea presupuestaria se arma por mes, avisa si la suma de días supera el total y calcula el monto con un valor diario ficticio (66.751 al 100%). "Imprimir" descarga un PDF de una página marcado "DOCUMENTO DE PRUEBA".
 - **SSD**: perfil Oficina de Partes, formulario de Crear Nuevos Documentos y ventana de selección de unidades (ficticias). Grabar responde con el `alert` "El Numero de Proceso es: N".
-- **Firmador**: busca el documento SSD por N° de Proceso, cargador de archivos (solo muestra el nombre), buscador de responsables tipo selectize con personas ficticias (con nombres parecidos a propósito) y popup "Creación de flujo Correcto, Expediente NRO. #N".
+- **Firmador**: busca el documento SSD por N° de Proceso, cargador de archivos (solo muestra el nombre), buscador de responsables tipo selectize con personas ficticias (con nombres parecidos a propósito; cualquier otro nombre de dos o más palabras aparece tal cual, para las personas que se agreguen en Parámetros › Firmador (QA)) y popup "Creación de flujo Correcto, Expediente NRO. #N".
 
 Usuarios y claves: cualquiera no vacío.
 

@@ -7,8 +7,6 @@ const { json, leerJson } = require('../http/respuesta');
 const parametros = require('../models/parametro.model');
 const { validar, idPadre, MAX_PROFUNDIDAD } = require('../services/parametros.service');
 
-const DUPLICADO = 'Ya existe un parámetro con ese nombre en este nivel.';
-
 async function leer(req, res) {
   try {
     return await leerJson(req, 16 * 1024);
@@ -46,7 +44,6 @@ async function crear(req, res, { sesion }) {
   }
   const { campos, error } = validar(data);
   if (error) return json(res, 400, { error });
-  if (await parametros.hermanoConNombre(padre, campos.nombre)) return json(res, 409, { error: DUPLICADO });
   json(res, 201, await parametros.crear({ padre_id: padre, ...campos }, sesion.id));
 }
 
@@ -58,9 +55,6 @@ async function actualizar(req, res, { sesion, params }) {
   if (!actual) return json(res, 404, { error: 'Parámetro no encontrado.' });
   const { campos, error } = validar(data, actual);
   if (error) return json(res, 400, { error });
-  if (campos.nombre && (await parametros.hermanoConNombre(actual.padre_id, campos.nombre, id))) {
-    return json(res, 409, { error: DUPLICADO });
-  }
   json(res, 200, await parametros.actualizar(id, campos, sesion.id));
 }
 
