@@ -1,35 +1,48 @@
-// Correo semanal con el reporte de la semana anterior (lunes a domingo, hora de
-// Chile). Uno por semana, no diario, para ahorrar envios de Resend: el detalle
-// dia a dia se ve en la pestana Reportes.
+// Correo semanal con el reporte de los ultimos 7 dias, contando solo los habiles
+// (lunes a viernes, hora de Chile). Uno por semana, no diario, para ahorrar envios
+// de Resend: el detalle dia a dia se ve en la pestana Reportes.
 //
-// El backend revisa cada hora. Desde el lunes a las 08:00 envia la semana
-// anterior si alguno de sus reportes_diarios sigue PENDIENTE, y los marca ENVIADO
-// (o FALLIDO, con el error; un FALLIDO se reintenta cada hora solo ese lunes).
-// Asi no se duplica aunque el backend se reinicie, y si estaba caido el lunes
-// envia apenas vuelve (durante esa semana).
-// Sin reportes esa semana (no se proceso nada) no se envia nada.
+// Programado (solo produccion): los viernes a las 19:00 (decision del cliente,
+// 2026-12-02), con los dias de sabado a viernes, es decir lunes a viernes de esa
+// semana. El backend revisa cada hora: desde el viernes 19:00 envia si alguno de
+// esos reportes_diarios sigue PENDIENTE, y los marca ENVIADO (o FALLIDO, con el
+// error; un FALLIDO se reintenta cada hora solo ese viernes). Asi no se duplica
+// aunque el backend se reinicie, y si estaba caido el viernes envia apenas vuelve
+// (antes del viernes siguiente). Sin reportes esa semana no se envia nada.
+// Un cometido procesado en sabado o domingo no entra en el correo (su dia queda
+// PENDIENTE y se ve en la pestana Reportes).
+//
+// Manual (boton "Enviar reporte ahora", Administrador): de hoy hacia atras 7 dias,
+// solo habiles, del ambiente de la sesion. Envia aunque ya se haya enviado y no
+// cambia el estado de los reportes_diarios (es para mostrarlo en vivo).
 // Destinatarios: parametro `reporte_semanal.destinatarios` del maestro (vacio = no se envia).
 const reporteDiario = require('../models/reporte-diario.model');
 const parametros = require('../models/parametro.model');
 const correo = require('./correo.service');
 const reportes = require('./reportes.service');
-const { diaChile, sumarDias, lunesDe } = require('./dia-chile');
+const { diaChile, sumarDias, esHabil } = require('./dia-chile');
 const { APP_URL } = require('../config');
 
-const HORA_ENVIO = 8;
+const DIA_ENVIO = 5; // viernes (getUTCDay)
+const HORA_ENVIO = 19;
+// Envio manual: uno por minuto como maximo (cada uno es un correo de Resend).
+const ESPERA_MANUAL_MS = 60 * 1000;
 const CADA_MS = 60 * 60 * 1000;
 const PRIMERA_REVISION_MS = 60 * 1000;
 const CLAVE_DESTINATARIOS = 'reporte_semanal.destinatarios';
 
 const horaChile = (fecha) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Santiago', hour: 'numeric', hourCycle: 'h23' }).format(fecha));
 
-// Semana que corresponde enviar en `ahora`: { desde (lunes), hasta (domingo), esDiaDeEnvio }.
+const diaSemana = (dia) => new Date(`${dia}T00:00:00Z`).getUTCDay();
+
+// Semana que corresponde enviar en `ahora`: { desde (sabado), hasta (viernes), esDiaDeEnvio }.
+// `hasta` es el ultimo viernes cuyas 19:00 ya pasaron.
 function semanaAEnviar(ahora) {
   const hoy = diaChile(ahora);
-  const lunes = lunesDe(hoy);
-  const yaEsHora = hoy !== lunes || horaChile(ahora) >= HORA_ENVIO;
-  const desde = sumarDias(lunes, yaEsHora ? -7 : -14);
-  return { desde, hasta: sumarDias(desde, 6), esDiaDeEnvio: hoy === lunes && yaEsHora };
+  let viernes = sumarDias(hoy, -((diaSemana(hoy) - DIA_ENVIO + 7) % 7));
+  const esDiaDeEnvio = hoy === viernes && horaChile(ahora) >= HORA_ENVIO;
+  if (hoy === viernes && !esDiaDeEnvio) viernes = sumarDias(viernes, -7);
+  return { desde: sumarDias(viernes, -6), hasta: viernes, esDiaDeEnvio };
 }
 
 // "aaaa-mm-dd" -> "dd-mm" / "dd-mm-aaaa" / "lun 09-11", armado a mano: toLocaleDateString
@@ -41,12 +54,14 @@ const conDiaSemana = (dia) => `${DIAS_SEMANA[new Date(`${dia}T00:00:00Z`).getUTC
 const fmtMonto = (n) => `$${Number(n || 0).toLocaleString('es-CL')}`;
 const escapar = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Arma el correo. `semana` = detalle de reportes.service (resumen + cometidos),
-// `dias` = reportes_diarios de esa semana (totales de operaciones por sistema).
-function armarCorreo(semana, dias) {
+// Arma el correo. `semana` = reportes.entre (resumen + cometidos, solo dias habiles),
+// `dias` = reportes_diarios habiles de esos dias (totales de operaciones por sistema).
+// `manual`: enviado con el boton (el asunto lo dice); en QA el asunto parte con [QA].
+// El enlace abre la semana (lunes a domingo) del ultimo dia del reporte.
+function armarCorreo(semana, dias, { manual = false } = {}) {
   const rango = `${ddmm(semana.desde)} al ${ddmmaaaa(semana.hasta)}`;
   const r = semana.resumen;
-  const enlace = `${APP_URL}/features/reportes/detalle.html?periodo=semanal&fecha=${semana.desde}`;
+  const enlace = `${APP_URL}/features/reportes/detalle.html?periodo=semanal&fecha=${semana.hasta}`;
   const porDia = reportes.agrupar(semana.cometidos.map((c) => ({ ...c, creado_en: new Date(c.creado_en) })), 'diario')
     .sort((a, b) => (a.clave < b.clave ? -1 : 1));
   const revisar = semana.cometidos.filter((c) => ['excepcion', 'rechazado', 'en_revision'].includes(c.estado));
@@ -56,9 +71,11 @@ function armarCorreo(semana, dias) {
   const nombreDe = (c) => c.nombre || 'Nombre pendiente';
   const diaDe = (d) => conDiaSemana(d.clave);
 
-  const asunto = `Reporte semanal de cometidos: ${rango}`;
+  const qa = semana.ambiente === 'qa';
+  const asunto = `${qa ? '[QA] ' : ''}Reporte semanal de cometidos: ${rango}${manual ? ' (envío manual)' : ''}`;
   const texto = [
-    `Reporte semanal de cometidos (${rango})`,
+    `Reporte semanal de cometidos (${rango}, días hábiles de lunes a viernes)`,
+    ...(qa ? ['AMBIENTE QA: datos de sistemas simulados, no son cometidos reales.'] : []),
     '',
     `Cometidos procesados: ${r.total}`,
     `Enviados a firma: ${r.exitosos}`,
@@ -78,7 +95,8 @@ function armarCorreo(semana, dias) {
   const celda = 'padding:6px 10px;border-bottom:1px solid #e5e5e5;text-align:left';
   const html = `<div style="font-family:Arial,sans-serif;color:#333;max-width:640px">
 <h2 style="color:#111">Reporte semanal de cometidos</h2>
-<p>Semana del ${escapar(rango)}.</p>
+${qa ? '<p style="padding:8px 12px;background:#FFA11B;color:#111;font-weight:bold">AMBIENTE QA: datos de sistemas simulados, no son cometidos reales.</p>' : ''}
+<p>Del ${escapar(rango)}, días hábiles (lunes a viernes).</p>
 <table style="border-collapse:collapse;margin-bottom:16px">
 <tr><td style="${celda}">Cometidos procesados</td><td style="${celda}"><b>${r.total}</b></td></tr>
 <tr><td style="${celda}">Enviados a firma</td><td style="${celda}"><b>${r.exitosos}</b></td></tr>
@@ -103,18 +121,22 @@ ${revisar.map((c) => `<li>N° ${escapar(c.numero_cometido_rrhh || 'sin número')
   return { asunto, texto, html };
 }
 
+async function destinatarios() {
+  return ((await parametros.valorPorClave(CLAVE_DESTINATARIOS)) || '')
+    .split(',').map((c) => c.trim()).filter(Boolean);
+}
+
 // Envia la semana que corresponda, si hace falta. Devuelve { estado, ... } para el log y las pruebas.
 async function enviarSiCorresponde(ahora = new Date()) {
   const { desde, hasta, esDiaDeEnvio } = semanaAEnviar(ahora);
-  const dias = await reporteDiario.deSemana(desde, hasta);
+  const dias = (await reporteDiario.deSemana(desde, hasta, 'produccion')).filter((d) => esHabil(d.fecha));
   const porEnviar = dias.filter((d) => d.estado === 'PENDIENTE' || (d.estado === 'FALLIDO' && esDiaDeEnvio));
   if (porEnviar.length === 0) return { estado: 'nada', desde };
 
-  const para = ((await parametros.valorPorClave(CLAVE_DESTINATARIOS)) || '')
-    .split(',').map((c) => c.trim()).filter(Boolean);
+  const para = await destinatarios();
   if (para.length === 0) return { estado: 'sin_destinatarios', desde };
 
-  const semana = await reportes.detalle('semanal', desde);
+  const semana = await reportes.entre(desde, hasta, 'produccion', esHabil);
   const pendientes = dias.filter((d) => d.estado !== 'ENVIADO').map((d) => d.id);
   try {
     const id = await correo.enviar({ para, ...armarCorreo(semana, dias) });
@@ -124,6 +146,30 @@ async function enviarSiCorresponde(ahora = new Date()) {
     const error = String(err.message || err).slice(0, 500);
     await reporteDiario.marcar(pendientes, { estado: 'FALLIDO', error_envio: error });
     return { estado: 'fallido', desde, error };
+  }
+}
+
+// Boton "Enviar reporte ahora": de hoy hacia atras 7 dias (solo habiles) del ambiente
+// pedido. No marca los reportes_diarios. Devuelve { estado: 'enviado' | 'sin_destinatarios'
+// | 'espera' | 'fallido', ... }.
+let ultimoManual = 0;
+async function enviarAhora(ambiente = 'produccion', ahora = new Date()) {
+  const espera = ultimoManual + ESPERA_MANUAL_MS - ahora.getTime();
+  if (espera > 0) return { estado: 'espera', segundos: Math.ceil(espera / 1000) };
+
+  const hasta = diaChile(ahora);
+  const desde = sumarDias(hasta, -6);
+  const para = await destinatarios();
+  if (para.length === 0) return { estado: 'sin_destinatarios', desde, hasta };
+
+  ultimoManual = ahora.getTime();
+  const semana = await reportes.entre(desde, hasta, ambiente, esHabil);
+  const dias = (await reporteDiario.deSemana(desde, hasta, ambiente)).filter((d) => esHabil(d.fecha));
+  try {
+    await correo.enviar({ para, ...armarCorreo(semana, dias, { manual: true }) });
+    return { estado: 'enviado', ambiente, desde, hasta, para: para.length, cometidos: semana.resumen.total };
+  } catch (err) {
+    return { estado: 'fallido', desde, hasta, error: String(err.message || err).slice(0, 500) };
   }
 }
 
@@ -147,4 +193,4 @@ function iniciar() {
   setInterval(revisar, CADA_MS);
 }
 
-module.exports = { semanaAEnviar, armarCorreo, enviarSiCorresponde, iniciar };
+module.exports = { semanaAEnviar, armarCorreo, enviarSiCorresponde, enviarAhora, iniciar };

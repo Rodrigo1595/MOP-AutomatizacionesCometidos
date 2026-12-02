@@ -62,9 +62,37 @@ function reportesPage() {
     filas: [],
     loading: true,
     loadError: "",
+    enviando: false,
+    envioMensaje: "",
+    envioError: false,
 
     init() {
       this.cargar();
+    },
+
+    // Botón "Enviar reporte ahora" (Administrador): correo con los últimos 7 días
+    // hábiles del ambiente de la sesión. No cambia el envío programado del viernes.
+    async enviarReporte() {
+      if (this.enviando) return;
+      this.enviando = true;
+      this.envioMensaje = "";
+      this.envioError = false;
+      try {
+        const res = await authFetch("/api/reportes/enviar", { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}.`);
+        const fmt = { day: "2-digit", month: "2-digit" };
+        this.envioMensaje = `Reporte enviado a ${data.para} destinatario(s): ${data.cometidos} cometido(s) del ` +
+          `${fechaDia(data.desde, fmt)} al ${fechaDia(data.hasta, { ...fmt, year: "numeric" })}, solo lunes a viernes` +
+          `${data.ambiente === "qa" ? " (ambiente QA)" : ""}.`;
+      } catch (err) {
+        this.envioError = true;
+        this.envioMensaje = err.message === "Failed to fetch"
+          ? "No se pudo conectar con el servidor. Intenta de nuevo en unos minutos."
+          : err.message;
+      } finally {
+        this.enviando = false;
+      }
     },
 
     cambiar(periodo) {

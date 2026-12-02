@@ -20,4 +20,11 @@ function lunesDe(dia) {
   return sumarDias(dia, -dow);
 }
 
-module.exports = { diaChile, sumarDias, lunesDe };
+// Lunes a viernes (los reportes que se envian por correo cuentan solo dias habiles).
+function esHabil(dia) {
+  const [a, m, d] = dia.split('-').map(Number);
+  const dow = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+  return dow >= 1 && dow <= 5;
+}
+
+module.exports = { diaChile, sumarDias, lunesDe, esHabil };

@@ -60,6 +60,7 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `GET /api/kpis?days=` | **Administrador / Supervisor / Analista RRHH.** Cometidos de los últimos `2×days` días (hasta 2000). El frontend calcula los indicadores. |
 | `GET /api/reportes?periodo=diario\|semanal` | **Administrador / Supervisor / Analista RRHH.** Totales por día (últimos 31) o por semana de lunes a domingo (últimas 12), en hora de Chile; solo períodos con cometidos. |
 | `GET /api/reportes/:periodo/:aaaa-mm-dd` | **Administrador / Supervisor / Analista RRHH.** Cometidos de ese día o semana (cualquier fecha de la semana sirve) con su historial de etapas (`estados_proceso`) y operaciones por sistema (`log_operaciones`). `400` si el período o la fecha no son válidos. |
+| `POST /api/reportes/enviar` | **Solo Administrador.** Envía ahora el correo del reporte (últimos 7 días, solo lunes a viernes, ambiente de la sesión) → `200 {estado, ambiente, desde, hasta, para, cometidos}`; `409` sin destinatarios, `429` si se envió hace menos de un minuto, `502` si falla Resend. Ver [Correo semanal](#base-de-datos). |
 | `GET /api/parametros?padre=` | **Solo Administrador.** Un nivel del maestro de parámetros: `{ nivel, ruta, parametros }` (sin `padre` = nivel raíz; cada parámetro trae cuántos `hijos` tiene). |
 | `POST /api/parametros` | **Solo Administrador.** `{ padre_id, nombre, valor }`. Nombre 1–100 caracteres sin repetir entre hermanos (sin distinguir mayúsculas, `409`); valor opcional hasta 1000; sin saltos de línea; hasta 10 niveles. |
 | `PUT /api/parametros/:id` | **Solo Administrador.** `{ nombre?, valor? }`. Un parámetro con `clave` (lo usa el sistema) solo cambia su valor, con el formato que exija esa clave. |
@@ -90,10 +91,15 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   `total_exitosas` / `total_errores` con cada resultado; si ese reporte ya no está `PENDIENTE`, la operación queda
   con `reporte_id` NULL (no informada). `alertas` todavía no se usa.
 - **Correo semanal del reporte** ([`src/services/reporte-semanal.service.js`](src/services/reporte-semanal.service.js)):
-  uno por semana, no diario, para ahorrar envíos de Resend (el día a día se ve en la pestaña Reportes). El backend
-  revisa cada hora; desde el lunes 08:00 (hora de Chile) envía la semana anterior (lunes a domingo) si alguno de sus
-  `reportes_diarios` sigue `PENDIENTE`, y los marca `ENVIADO` con el id de Resend, o `FALLIDO` con el error (se
-  reintenta cada hora solo ese lunes). No se duplica al reiniciar, y una semana sin reportes no envía nada.
+  uno por semana, no diario, para ahorrar envíos de Resend (el día a día se ve en la pestaña Reportes). Solo cuenta
+  días hábiles (lunes a viernes). El backend revisa cada hora; desde el **viernes 19:00** (hora de Chile, decisión
+  del cliente 2026-12-02) envía los días de sábado a viernes, o sea lunes a viernes de esa semana, si alguno de sus
+  `reportes_diarios` de producción sigue `PENDIENTE`, y los marca `ENVIADO` con el id de Resend, o `FALLIDO` con el
+  error (se reintenta cada hora solo ese viernes). No se duplica al reiniciar, y una semana sin reportes no envía nada.
+  Un cometido procesado en sábado o domingo no entra al correo (su día queda `PENDIENTE`).
+  **Botón "Enviar reporte ahora"** (pestaña Reportes, solo Administrador, `POST /api/reportes/enviar`): de hoy hacia
+  atrás 7 días, solo hábiles, del ambiente de la sesión (en QA el asunto parte con `[QA]`). No cambia el estado de
+  los `reportes_diarios` ni el envío del viernes; uno por minuto como máximo.
   Destinatarios: parámetro **Parámetros › Reporte semanal › Destinatarios** (correos separados por coma; vacío = no
   se envía). En local (`CORREO_MODO=consola`) el correo sale en `docker compose logs backend`.
 - `parametros`: maestro de parámetros en árbol (`padre_id` NULL = raíz), editable desde la app (solo Administrador).

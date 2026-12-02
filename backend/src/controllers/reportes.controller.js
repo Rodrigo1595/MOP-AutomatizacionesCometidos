@@ -1,6 +1,8 @@
 // GET /api/reportes?periodo=diario|semanal -- totales por dia o semana.
 // GET /api/reportes/:periodo/:aaaa-mm-dd    -- cometidos de ese periodo con su historial.
+// POST /api/reportes/enviar                 -- correo del reporte ahora (ultimos 7 dias habiles).
 const reportes = require('../services/reportes.service');
+const reporteSemanal = require('../services/reporte-semanal.service');
 const { json } = require('../http/respuesta');
 
 const PERIODO_INVALIDO = 'Período inválido: usa diario o semanal.';
@@ -17,4 +19,19 @@ async function detalle(req, res, { params: [periodo, clave], ambiente }) {
   json(res, 200, await reportes.detalle(periodo, clave, ambiente));
 }
 
-module.exports = { listar, detalle };
+async function enviar(req, res, { sesion, ambiente }) {
+  req.resume();
+  const r = await reporteSemanal.enviarAhora(ambiente);
+  if (r.estado === 'espera') return json(res, 429, { error: `Espera ${r.segundos} s antes de volver a enviar el reporte.` });
+  if (r.estado === 'sin_destinatarios') {
+    return json(res, 409, { error: 'No hay destinatarios: agrégalos en Parámetros › Reporte semanal › Destinatarios.' });
+  }
+  if (r.estado === 'fallido') {
+    console.error(`Reporte manual (${ambiente}) por ${sesion.email}: falló el envío (${r.error}).`);
+    return json(res, 502, { error: 'No se pudo enviar el correo. Inténtalo de nuevo en un minuto.' });
+  }
+  console.log(`Reporte manual (${ambiente}) ${r.desde} al ${r.hasta} enviado por ${sesion.email} a ${r.para} destinatario(s).`);
+  json(res, 200, r);
+}
+
+module.exports = { listar, detalle, enviar };

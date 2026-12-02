@@ -142,3 +142,20 @@
   .historial__item { grid-template-columns: 1fr; }
   .historial__detalle { grid-column: 1; }
 }
+
+/* Resultado del botón "Enviar reporte ahora" */
+.envio-aviso {
+  margin: 0 0 1rem;
+  padding: 0.65rem 1rem;
+  border-left: 4px solid var(--color-green);
+  border-radius: 0.375rem;
+  background-color: var(--color-white);
+  color: var(--color-parrafos);
+  font-size: 0.9rem;
+}
+
+.envio-aviso--error {
+  border-left-color: var(--color-secondary);
+  color: var(--color-secondary);
+  font-weight: 600;
+}

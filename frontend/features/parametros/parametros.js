@@ -8,7 +8,7 @@
 
 // Ayuda para los parámetros del sistema que tienen un formato propio.
 const AYUDA_CLAVE = {
-  "reporte_semanal.destinatarios": "Correos separados por coma. Reciben el reporte semanal cada lunes a las 08:00; vacío = no se envía.",
+  "reporte_semanal.destinatarios": "Correos separados por coma. Reciben el reporte semanal cada viernes a las 19:00 (y el que envía el botón de Reportes); vacío = no se envía.",
 };
 
 function idDeUrl() {

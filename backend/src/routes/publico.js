@@ -26,6 +26,7 @@ const soloAdmin = (h) => soloRoles(['Administrador'], SIN_ROL_ADMIN, h);
 const soloBusqueda = (h) => soloRoles(ROLES_BUSQUEDA, SIN_ROL_BUSQUEDA, h);
 const SIN_ROL_PARAMETROS = 'Solo un administrador puede gestionar los parámetros.';
 const soloAdminParametros = (h) => soloRoles(['Administrador'], SIN_ROL_PARAMETROS, h);
+const soloAdminReporte = (h) => soloRoles(['Administrador'], 'Solo un administrador puede enviar el reporte.', h);
 
 // Rutas que no requieren sesion.
 const RUTAS_ABIERTAS = [
@@ -64,6 +65,8 @@ const RUTAS_CON_SESION = [
   { metodo: 'GET', ruta: /^\/api\/kpis$/, handler: soloBusqueda(kpisCtrl.obtener) },
   { metodo: 'GET', ruta: /^\/api\/reportes$/, handler: soloBusqueda(reportesCtrl.listar) },
   { metodo: 'GET', ruta: /^\/api\/reportes\/([a-z]+)\/([^/]+)$/, handler: soloBusqueda(reportesCtrl.detalle) },
+  // Manda un correo a los destinatarios del reporte: solo Administrador.
+  { metodo: 'POST', ruta: /^\/api\/reportes\/enviar$/, handler: soloAdminReporte(reportesCtrl.enviar) },
   { metodo: 'GET', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: soloCarga(ejecucionesCtrl.obtener) },
   { metodo: 'GET', ruta: /^\/api\/roles$/, handler: soloAdmin(usuariosCtrl.listarRoles) },
   { metodo: 'GET', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.listar) },
