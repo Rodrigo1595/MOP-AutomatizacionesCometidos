@@ -28,8 +28,6 @@ stub('models/parametro.model', {
     for (let p = filas.find((x) => x.id === id); p; p = filas.find((x) => x.id === p.padre_id)) camino.unshift({ id: p.id, nombre: p.nombre });
     return camino;
   },
-  hermanoConNombre: async (padre, nombre, excluir = null) =>
-    filas.find((p) => p.padre_id === padre && p.nombre.toLowerCase() === nombre.toLowerCase() && p.id !== excluir) || null,
   crear: async (data, usuario) => { const p = { id: filas.length + 1, clave: null, ...data, actualizado_por: usuario }; filas.push(p); return conHijos(p); },
   actualizar: async (id, campos) => conHijos(Object.assign(filas.find((p) => p.id === id), campos)),
   eliminar: async (id) => { filas = filas.filter((p) => p.id !== id); },
@@ -65,7 +63,7 @@ test('lista la raiz y un subnivel con su ruta', async () => {
   assert.equal(res.status, 400);
 });
 
-test('crea en la raiz y en un subnivel; el nombre no se repite entre hermanos', async () => {
+test('crea en la raiz y en un subnivel; el nombre se puede repetir entre hermanos', async () => {
   let res = respuesta();
   await ctrl.crear(cuerpo({ padre_id: null, nombre: '  Correo  ', valor: '' }), res, { sesion });
   assert.equal(res.status, 201);
@@ -73,11 +71,10 @@ test('crea en la raiz y en un subnivel; el nombre no se repite entre hermanos', 
   assert.equal(res.body.valor, null);
   assert.equal(res.body.actualizado_por, 7);
 
+  // Varios hijos con el mismo nombre (p. ej. varios "Firmante"), aqui y en otro nivel.
   res = respuesta();
-  await ctrl.crear(cuerpo({ padre_id: 3, nombre: 'tope DIARIO', valor: '1' }), res, { sesion });
-  assert.equal(res.status, 409);
-
-  // El mismo nombre en otro nivel si se puede.
+  await ctrl.crear(cuerpo({ padre_id: 3, nombre: 'Tope diario', valor: '1' }), res, { sesion });
+  assert.equal(res.status, 201);
   res = respuesta();
   await ctrl.crear(cuerpo({ padre_id: 1, nombre: 'Tope diario', valor: '1' }), res, { sesion });
   assert.equal(res.status, 201);
@@ -124,11 +121,11 @@ test('un parametro del sistema (con clave) no se renombra ni se elimina, pero si
   assert.equal(res.status, 400);
 });
 
-test('editar: renombrar a un nombre de un hermano da 409; cambiar solo el valor no', async () => {
+test('editar: se puede renombrar igual que un hermano y cambiar solo el valor', async () => {
   filas.push({ id: 5, padre_id: 3, nombre: 'Tope mensual', valor: null, clave: null });
   let res = respuesta();
-  await ctrl.actualizar(cuerpo({ nombre: 'Tope Diario' }), res, { sesion, params: ['5'] });
-  assert.equal(res.status, 409);
+  await ctrl.actualizar(cuerpo({ nombre: 'Tope diario' }), res, { sesion, params: ['5'] });
+  assert.equal(res.status, 200);
   res = respuesta();
   await ctrl.actualizar(cuerpo({ nombre: 'Tope diario', valor: '60000' }), res, { sesion, params: ['4'] });
   assert.equal(res.status, 200);

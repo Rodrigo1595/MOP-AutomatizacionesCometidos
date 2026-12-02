@@ -116,7 +116,8 @@ function parametrosPage() {
         });
         if (creando) this.parametros.push(p);
         else this.parametros = this.parametros.map((x) => (x.id === p.id ? p : x));
-        this.parametros.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+        // Orden de creación, como el backend: el nombre se puede repetir y el orden importa (Firmador).
+        this.parametros.sort((a, b) => a.id - b.id);
         this.modalOpen = false;
         this.notify(creando ? `Parámetro "${p.nombre}" creado` : `Parámetro "${p.nombre}" actualizado`);
       } catch (err) {
