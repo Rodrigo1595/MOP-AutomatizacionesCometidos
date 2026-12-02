@@ -60,7 +60,8 @@ const tx = {
   },
   reporteDiario: {
     upsert: async ({ where, create }) => {
-      let r = reportes.find((x) => x.fecha.getTime() === where.fecha.getTime());
+      const { fecha, ambiente } = where.fecha_ambiente;
+      let r = reportes.find((x) => x.fecha.getTime() === fecha.getTime() && x.ambiente === ambiente);
       if (!r) reportes.push((r = { id: reportes.length + 1, ...create }));
       return { id: r.id, estado: r.estado };
     },
@@ -256,7 +257,7 @@ test('una segunda carga el mismo dia suma al mismo reporte', async () => {
 });
 
 test('si el reporte del dia ya se envio, las operaciones quedan sin reporte (no informadas)', async () => {
-  reportes.push({ id: 1, fecha: new Date('2026-11-18T00:00:00Z'), estado: 'ENVIADO', total_exitosas: 9, total_errores: 0 });
+  reportes.push({ id: 1, fecha: new Date('2026-11-18T00:00:00Z'), ambiente: 'produccion', estado: 'ENVIADO', total_exitosas: 9, total_errores: 0 });
   cargaDeTres();
   const r = procesarResultado({ ok: true, duracionMs: 1, resultado: { filas: [ok('11111111-1'), ok('22222222-2'), ok('33333333-3')] } },
     new Date('2026-11-18T15:00:00Z'));
@@ -303,4 +304,39 @@ test('un resultado sin `tiempos` (anterior al 2026-11-18) deja los minutos por s
   cargaDeTres();
   await ejecucionModel.guardarResultado(5, procesarResultado({ ok: true, resultado: { filas: [ok('11111111-1')] } }));
   assert.equal(cometidos[0].min_rrhh, null);
+});
+
+// --- Ambiente QA -------------------------------------------------------------
+
+test('en QA el nombre del RRHH simulado no pisa el nombre real de una persona', async () => {
+  ejecuciones[0].ambiente = 'qa';
+  personas.push({ id: 3, rut: '44444444-4', nombre: 'DIANA ROJAS' });
+  cometidos = [{ id: 1, ejecucion_id: 5, persona_id: 3, estado: 'en_proceso' }];
+  await ejecucionModel.guardarResultado(5, {
+    filas: [{ ...ok('44444444-4'), nombre: 'FUNCIONARIO QA FICTICIO' }], minPorFila: 1, estado: 'terminada', duracionMs: 1, error: null, errorGeneral: null,
+  });
+  assert.equal(personas[2].nombre, 'DIANA ROJAS');
+});
+
+test('en QA una persona sin nombre si toma el del RRHH simulado', async () => {
+  ejecuciones[0].ambiente = 'qa';
+  personas.push({ id: 3, rut: '44444444-4', nombre: null });
+  cometidos = [{ id: 1, ejecucion_id: 5, persona_id: 3, estado: 'en_proceso' }];
+  await ejecucionModel.guardarResultado(5, {
+    filas: [{ ...ok('44444444-4'), nombre: 'FUNCIONARIO QA' }], minPorFila: 1, estado: 'terminada', duracionMs: 1, error: null, errorGeneral: null,
+  });
+  assert.equal(personas[2].nombre, 'FUNCIONARIO QA');
+});
+
+test('una carga QA usa el reporte del dia de QA, no el de produccion', async () => {
+  ejecuciones[0].ambiente = 'qa';
+  reportes.push({ id: 1, fecha: new Date('2026-11-18T00:00:00Z'), ambiente: 'produccion', estado: 'ENVIADO', total_exitosas: 9, total_errores: 0 });
+  cargaDeTres();
+  const r = procesarResultado({ ok: true, duracionMs: 1, resultado: { filas: [ok('11111111-1'), ok('22222222-2'), ok('33333333-3')] } },
+    new Date('2026-11-18T15:00:00Z'));
+  await ejecucionModel.guardarResultado(5, r);
+  assert.equal(reportes.length, 2);
+  assert.equal(reportes[1].ambiente, 'qa');
+  assert.ok(logs.every((l) => l.reporte_id === 2));
+  assert.equal(reportes[0].total_exitosas, 9);
 });

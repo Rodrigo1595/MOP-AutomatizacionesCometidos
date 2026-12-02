@@ -5,6 +5,7 @@ const { ROLES_CARGA, ROLES_BUSQUEDA } = require('../config');
 const { json, despachar } = require('../http/respuesta');
 const { setCors } = require('../middleware/cors');
 const { soloRoles } = require('../middleware/roles');
+const { ambienteDe } = require('../middleware/ambiente');
 const auth = require('../services/auth.service');
 const authCtrl = require('../controllers/auth.controller');
 const chatCtrl = require('../controllers/chat.controller');
@@ -42,7 +43,8 @@ const RUTAS_ABIERTAS = [
   { metodo: 'POST', ruta: /^\/api\/mfa\/activar$/, handler: mfaCtrl.activar },
 ];
 
-// Rutas con sesion (ctx.sesion = { id, email, rol, rut }).
+// Rutas con sesion (ctx.sesion = { id, email, rol, rut }; ctx.ambiente = 'produccion'
+// o 'qa', ver middleware/ambiente.js).
 // KPIs y ejecuciones traen nombres, RUT y montos de otras personas: Consulta no
 // los ve (solo /api/mis-cometidos).
 const RUTAS_CON_SESION = [
@@ -103,7 +105,7 @@ async function manejar(req, res) {
       req.resume();
       return json(res, 401, { error: 'Sesión inválida o expirada. Vuelve a iniciar sesión.' });
     }
-    if (await despachar(RUTAS_CON_SESION, req, res, { url, sesion })) return;
+    if (await despachar(RUTAS_CON_SESION, req, res, { url, sesion, ambiente: ambienteDe(req, sesion) })) return;
     noEncontrado(req, res);
   } catch (err) {
     console.error(`Error en ${req.method} ${url.pathname}:`, err);

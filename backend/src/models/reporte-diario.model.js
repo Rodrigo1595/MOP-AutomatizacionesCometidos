@@ -1,4 +1,4 @@
-// Modelo de reportes_diarios: uno por dia de Chile. Agrupa las operaciones del
+// Modelo de reportes_diarios: uno por dia de Chile y ambiente. Agrupa las operaciones del
 // RPA de ese dia (log_operaciones.reporte_id). Queda PENDIENTE hasta el correo
 // semanal (services/reporte-semanal.service.js), que marca los 7 dias de la
 // semana ENVIADO o FALLIDO. abiertoDelDia/recalcular reciben la transaccion (`tx`).
@@ -10,11 +10,11 @@ const aFecha = (dia) => new Date(`${dia}T00:00:00Z`);
 
 // Id del reporte del dia, creandolo si no existe. Si ese reporte ya se envio, las
 // operaciones nuevas no se le agregan (quedan con reporte_id NULL = no informadas).
-async function abiertoDelDia(tx, dia) {
+async function abiertoDelDia(tx, dia, ambiente = 'produccion') {
   if (!dia) return null;
   const r = await tx.reporteDiario.upsert({
-    where: { fecha: aFecha(dia) },
-    create: { fecha: aFecha(dia), estado: 'PENDIENTE', total_exitosas: 0, total_errores: 0 },
+    where: { fecha_ambiente: { fecha: aFecha(dia), ambiente } },
+    create: { fecha: aFecha(dia), ambiente, estado: 'PENDIENTE', total_exitosas: 0, total_errores: 0 },
     update: {},
     select: { id: true, estado: true },
   });
@@ -30,10 +30,10 @@ async function recalcular(tx, id) {
 
 // --- Envio semanal (fuera de una transaccion: usa el cliente directo) ----------
 
-// Reportes de los dias [desde, hasta] ("aaaa-mm-dd", ambos incluidos).
-async function deSemana(desde, hasta) {
+// Reportes de los dias [desde, hasta] ("aaaa-mm-dd", ambos incluidos) de un ambiente.
+async function deSemana(desde, hasta, ambiente = 'produccion') {
   const filas = await prisma.reporteDiario.findMany({
-    where: { fecha: { gte: aFecha(desde), lte: aFecha(hasta) } },
+    where: { fecha: { gte: aFecha(desde), lte: aFecha(hasta) }, ambiente },
     select: { id: true, fecha: true, estado: true, total_exitosas: true, total_errores: true },
     orderBy: { fecha: 'asc' },
   });

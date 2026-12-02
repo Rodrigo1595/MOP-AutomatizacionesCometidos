@@ -26,10 +26,10 @@ async function porNumero(numero) {
   return c || undefined;
 }
 
-// Filas de los ultimos `dias` (hasta 2000), para el dashboard.
-async function ultimosDias(dias) {
+// Filas de los ultimos `dias` (hasta 2000) de un ambiente, para el dashboard.
+async function ultimosDias(dias, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
+    where: { ambiente, creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
     select: {
       id: true, creado_en: true, unidad: true, numero_cometido_rrhh: true, estado: true, monto_clp: true,
       min_rrhh: true, min_ssd: true, min_firma: true, min_total: true, excepcion: true,
@@ -43,9 +43,9 @@ async function ultimosDias(dias) {
 
 // Cometidos creados en [desde, hasta) con su historial, para el detalle de un
 // reporte. El mas antiguo primero (orden en que se procesaron).
-async function conHistorialEntre(desde, hasta) {
+async function conHistorialEntre(desde, hasta, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { creado_en: { gte: desde, lt: hasta } },
+    where: { ambiente, creado_en: { gte: desde, lt: hasta } },
     select: {
       id: true, ejecucion_id: true, numero_fila: true, creado_en: true, unidad: true,
       numero_cometido_rrhh: true, numero_proceso_ssd: true, numero_expediente_firmador: true,
@@ -78,10 +78,10 @@ async function deEjecucion(ejecucionId) {
   return filas.map(({ persona, ...c }) => ({ ...c, rut: persona.rut, nombre: persona.nombre }));
 }
 
-// Cometidos de una persona (RUT normalizado "12345678-K"), el mas nuevo primero.
-async function porRut(rut) {
+// Cometidos de una persona (RUT normalizado "12345678-K") en un ambiente, el mas nuevo primero.
+async function porRut(rut, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { persona: { rut } },
+    where: { ambiente, persona: { rut } },
     select: {
       numero_cometido_rrhh: true, numero_expediente_firmador: true, numero_proceso_ssd: true,
       estado: true, creado_en: true, monto_clp: true, excepcion: true, persona: { select: { nombre: true } },
@@ -95,15 +95,15 @@ async function porRut(rut) {
 // Crea los cometidos de una carga recien validada (filas de validar-cometidos.js).
 // Si el RUT ya tiene persona se usa esa; si no, se crea solo con el RUT (la
 // planilla no trae el nombre: lo entrega RRHH al procesar). Recibe el cliente de
-// la transaccion (`tx`).
-async function crearDeCarga(tx, ejecucionId, filas) {
+// la transaccion (`tx`). `ambiente` es el de la carga.
+async function crearDeCarga(tx, ejecucionId, filas, ambiente = 'produccion') {
   for (const f of filas) {
     const persona = await tx.persona.upsert({
       where: { rut: f.rut }, create: { rut: f.rut }, update: {}, select: { id: true },
     });
     await tx.cometido.create({
       data: {
-        ejecucion_id: ejecucionId, numero_fila: f.fila, persona_id: persona.id, unidad: UNIDAD,
+        ejecucion_id: ejecucionId, numero_fila: f.fila, persona_id: persona.id, unidad: UNIDAD, ambiente,
         destino: f.destino, fecha_inicio: aFecha(f.fechaInicio), fecha_termino: aFecha(f.fechaTermino),
         // Sin monto: lo calcula RRHH y llega con el resultado del RPA.
         dias_cometido: f.dias, considerando: f.considerando,
@@ -135,7 +135,9 @@ async function cambiarEstado(tx, id, data) {
 // traer el de otro RUT): la ejecucion no puede quedar `terminada` con esas filas.
 // Cada fila trae `operaciones` (ver services/operaciones-rpa.js): se guardan en
 // log_operaciones con el `reporteId` del dia (NULL si el reporte ya se envio).
-async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal, reporteId = null) {
+// En QA el nombre viene de un RRHH simulado (ficticio): solo se pone si la persona
+// no tenia nombre, nunca reemplaza el de una persona real.
+async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal, reporteId = null, ambiente = 'produccion') {
   const cometidos = await tx.cometido.findMany({
     where: { ejecucion_id: ejecucionId },
     select: { id: true, persona: { select: { id: true, rut: true, nombre: true } } },
@@ -163,7 +165,8 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal,
     // RRHH lee el nombre apenas se ingresa el RUT: sirve aunque la fila falle despues
     // (si el RPA lo informa). Una persona nueva lo recibe aqui por primera vez.
     const nombreRrhh = r.nombre ? String(r.nombre).trim().slice(0, 150) : '';
-    if (nombreRrhh && nombreRrhh !== c.persona.nombre) {
+    const puedeNombrar = ambiente !== 'qa' || !c.persona.nombre;
+    if (nombreRrhh && nombreRrhh !== c.persona.nombre && puedeNombrar) {
       await tx.persona.update({ where: { id: c.persona.id }, data: { nombre: nombreRrhh, actualizado_en: new Date() } });
       await tx.logOperacion.create({
         data: {

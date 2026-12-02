@@ -17,6 +17,8 @@ function appShell() {
     user: "Usuario",
     isAdmin: sessionRole() === "Administrador",
     isConsulta: sessionRole() === "Consulta",
+    // Switch producción/QA (solo Administrador, ver auth.js).
+    isQa: sessionAmbiente() === "qa",
     year: new Date().getFullYear(),
     botOpen: false,
     menuOpen: false,
@@ -75,6 +77,12 @@ function appShell() {
           link.setAttribute("aria-current", "page");
         }
       });
+    },
+
+    // Cambia de ambiente y recarga: cada página vuelve a pedir sus datos con el header nuevo.
+    toggleAmbiente() {
+      setSessionAmbiente(this.isQa ? "produccion" : "qa");
+      location.reload();
     },
 
     logout() {

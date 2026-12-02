@@ -8,7 +8,8 @@ function setCors(req, res) {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  // X-Ambiente: el switch produccion/QA del Administrador (ver middleware/ambiente.js).
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Ambiente');
 }
 
 module.exports = { setCors };

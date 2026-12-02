@@ -10,10 +10,16 @@
  * aunque haya una sesión abierta.
  *
  * El token vive en sessionStorage: se borra al cerrar el navegador.
+ *
+ * Ambiente (solo Administrador): "produccion" (sistemas reales) o "qa" (sistemas
+ * simulados de legacy-mocks). Lo elige el switch de abajo a la izquierda, vale solo
+ * para esta sesión y se manda en el header X-Ambiente. El backend lo ignora para
+ * cualquier otro rol.
  */
 const AUTH_TOKEN_KEY = "mop_token";
 const AUTH_USER_KEY = "mop_user";
 const AUTH_ROLE_KEY = "mop_rol";
+const AUTH_AMBIENTE_KEY = "mop_ambiente";
 const AUTH_IS_LOGIN_PAGE = document.currentScript.hasAttribute("data-login-page");
 const AUTH_IS_PUBLIC_PAGE = document.currentScript.hasAttribute("data-public-page");
 // Las features viven todas en features/<feature>/, el login en la raíz.
@@ -57,6 +63,18 @@ function sessionRole() {
   return storageGet(AUTH_ROLE_KEY) || "";
 }
 
+// "qa" solo si es Administrador y lo eligió en esta sesión; si no, "produccion".
+function sessionAmbiente() {
+  return sessionRole() === "Administrador" && storageGet(AUTH_AMBIENTE_KEY) === "qa" ? "qa" : "produccion";
+}
+
+function setSessionAmbiente(ambiente) {
+  try {
+    if (ambiente === "qa") sessionStorage.setItem(AUTH_AMBIENTE_KEY, "qa");
+    else sessionStorage.removeItem(AUTH_AMBIENTE_KEY);
+  } catch { /* storage bloqueado: se queda en produccion */ }
+}
+
 // Página de inicio según el rol, relativa a la raíz (la usa el login).
 function sessionHomeUrl() {
   return sessionRole() === "Consulta" ? AUTH_CONSULTA_URL : AUTH_HOME_URL;
@@ -66,6 +84,7 @@ function startSession({ token, usuario, nombre, rol }) {
   sessionStorage.setItem(AUTH_TOKEN_KEY, token);
   sessionStorage.setItem(AUTH_USER_KEY, nombre || usuario);
   sessionStorage.setItem(AUTH_ROLE_KEY, rol || "");
+  sessionStorage.removeItem(AUTH_AMBIENTE_KEY); // cada sesión parte en producción
 }
 
 function endSession() {
@@ -73,6 +92,7 @@ function endSession() {
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
     sessionStorage.removeItem(AUTH_USER_KEY);
     sessionStorage.removeItem(AUTH_ROLE_KEY);
+    sessionStorage.removeItem(AUTH_AMBIENTE_KEY);
   } catch { /* storage bloqueado: igual se vuelve al login */ }
   location.replace(AUTH_LOGIN_URL);
 }
@@ -81,6 +101,7 @@ function endSession() {
 async function authFetch(path, options = {}) {
   const headers = new Headers(options.headers);
   headers.set("Authorization", `Bearer ${sessionToken()}`);
+  if (sessionAmbiente() === "qa") headers.set("X-Ambiente", "qa");
   const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
   if (res.status === 401) endSession();
   return res;

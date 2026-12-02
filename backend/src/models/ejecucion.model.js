@@ -12,7 +12,9 @@ const TRANSACCION_CARGA = { timeout: 30000 };
 // Lock + chequeo en la misma transaccion: dos cargas
 // simultaneas no pasan las dos. Los cometidos quedan creados antes de avisar a
 // n8n, asi el resultado siempre los encuentra. Devuelve { id } o { enCursoId }.
-async function crearSiLibre(archivo, colgada, { usuarioId, filas }) {
+// La carga en curso se busca en los DOS ambientes: produccion y QA usan el mismo
+// navegador (el Chromium del monitor), asi que tampoco pueden correr a la vez.
+async function crearSiLibre(archivo, colgada, { usuarioId, filas, ambiente = 'produccion' }) {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(4201)`;
     const [enCurso] = await tx.$queryRaw`
@@ -21,10 +23,10 @@ async function crearSiLibre(archivo, colgada, { usuarioId, filas }) {
       LIMIT 1`;
     if (enCurso) return { enCursoId: enCurso.id };
     const { id } = await tx.ejecucion.create({
-      data: { archivo, usuario_id: usuarioId, total_filas: filas.length },
+      data: { archivo, usuario_id: usuarioId, total_filas: filas.length, ambiente },
       select: { id: true },
     });
-    await cometido.crearDeCarga(tx, id, filas);
+    await cometido.crearDeCarga(tx, id, filas, ambiente);
     return { id };
   }, TRANSACCION_CARGA);
 }
@@ -53,15 +55,16 @@ async function obtener(id) {
 // duracion dividida por los cometidos de la carga.
 async function guardarResultado(id, { filas, estado, error, errorGeneral, fechaReporte }, ahora = new Date()) {
   return prisma.$transaction(async (tx) => {
-    const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true, creada: true } });
+    const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true, creada: true, ambiente: true } });
     if (!ej) return false;
 
     const duracionMs = ej.creada ? Math.max(0, ahora.getTime() - ej.creada.getTime()) : null;
     const enLaCarga = await tx.cometido.count({ where: { ejecucion_id: id } });
     const minPorFila = duracionMs != null && enLaCarga ? duracionMs / 60000 / enLaCarga : null;
 
-    const reporteId = await reporteDiario.abiertoDelDia(tx, fechaReporte);
-    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral, reporteId);
+    // El reporte del dia es el del ambiente de la carga: QA no se mezcla con produccion.
+    const reporteId = await reporteDiario.abiertoDelDia(tx, fechaReporte, ej.ambiente);
+    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral, reporteId, ej.ambiente);
     if (reporteId) await reporteDiario.recalcular(tx, reporteId);
     if (sinResultado > 0 && estado === 'terminada') {
       estado = 'con_errores';
