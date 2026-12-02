@@ -37,8 +37,15 @@
               <button type="button" class="segmented__btn" :class="{ 'segmented__btn--on': periodo === 'semanal' }"
                       :aria-pressed="periodo === 'semanal'" @click="cambiar('semanal')">Semanal</button>
             </div>
+            <!-- Solo Administrador (el backend también lo exige). -->
+            <button type="button" class="btn btn--primary" x-show="isAdmin" x-cloak
+                    :disabled="enviando" @click="enviarReporte()"
+                    title="Envía ahora el correo del reporte con los últimos 7 días (solo lunes a viernes)">
+              <span x-text="enviando ? 'Enviando…' : 'Enviar reporte ahora'"></span>
+            </button>
           </div>
         </div>
+        <p class="envio-aviso" :class="{ 'envio-aviso--error': envioError }" x-show="!!envioMensaje" x-cloak x-text="envioMensaje" role="status"></p>
 
         <div class="stat-row" x-show="!loading && !loadError && filas.length > 0" x-cloak>
           <div class="stat"><div class="stat__label">Cometidos en la ventana</div><div class="stat__value" x-text="totales.total"></div></div>
@@ -83,7 +90,8 @@
             </tbody>
           </table>
         </div>
-        <p class="nota">Solo aparecen los días o semanas con cometidos. El monto lo calcula RRHH: los cometidos que aún no lo tienen no suman.</p>
+        <p class="nota">Solo aparecen los días o semanas con cometidos. El monto lo calcula RRHH: los cometidos que aún no lo tienen no suman.
+          El correo del reporte se envía solo los viernes a las 19:00 (lunes a viernes de esa semana).</p>
 
       </div>
     </main>

@@ -20,7 +20,7 @@ function stub(rel, exportsObj) {
 }
 const pedidas = [];
 stub('models/reporte-diario.model', {
-  deSemana: async (desde, hasta) => { pedidas.push([desde, hasta]); return dias; },
+  deSemana: async (desde, hasta, ambiente) => { pedidas.push([desde, hasta, ambiente]); return dias; },
   marcar: async (ids, data) => marcas.push({ ids, data }),
 });
 stub('models/parametro.model', { valorPorClave: async () => destinatarios });
@@ -33,61 +33,103 @@ stub('models/cometido.model', {
   conHistorialEntre: async () => [
     { id: 1, creado_en: new Date('2026-11-09T15:00:00Z'), estado: 'en_firma', numero_cometido_rrhh: '9001', nombre: 'ANA', rut: '1-9', monto_clp: 50000, min_total: 4, excepcion: null, ...historial },
     { id: 2, creado_en: new Date('2026-11-12T15:00:00Z'), estado: 'excepcion', numero_cometido_rrhh: null, nombre: null, rut: '2-7', monto_clp: null, min_total: 2, excepcion: 'Selector <b> no encontrado', ...historial },
+    // Sabado: no entra en el correo (solo dias habiles).
+    { id: 3, creado_en: new Date('2026-11-07T15:00:00Z'), estado: 'en_firma', numero_cometido_rrhh: '9003', nombre: 'SABADO', rut: '3-5', monto_clp: 1, min_total: 1, excepcion: null, ...historial },
   ],
 });
 
 const semanal = require('../src/services/reporte-semanal.service');
 
-// 2026-11-16 es lunes. Chile en noviembre: UTC-3.
-const chile = (dia, hora) => new Date(`${dia}T${String(hora + 3).padStart(2, '0')}:00:00Z`);
+// 2026-11-13 es viernes. Chile en noviembre: UTC-3.
+const chile = (dia, hora) => new Date(Date.parse(`${dia}T00:00:00Z`) + (hora + 3) * 3600000);
 
-test('la semana a enviar: desde el lunes 08:00 es la anterior; antes, la previa', () => {
-  assert.deepEqual(semanal.semanaAEnviar(chile('2026-11-16', 7)), { desde: '2026-11-02', hasta: '2026-11-08', esDiaDeEnvio: false });
-  assert.deepEqual(semanal.semanaAEnviar(chile('2026-11-16', 8)), { desde: '2026-11-09', hasta: '2026-11-15', esDiaDeEnvio: true });
-  assert.deepEqual(semanal.semanaAEnviar(chile('2026-11-18', 10)), { desde: '2026-11-09', hasta: '2026-11-15', esDiaDeEnvio: false });
-  // Domingo en la noche: todavia la semana anterior a la actual.
-  assert.equal(semanal.semanaAEnviar(chile('2026-11-15', 20)).desde, '2026-11-02');
+test('la semana a enviar: desde el viernes 19:00 es sabado a viernes; antes, la previa', () => {
+  assert.deepEqual(semanal.semanaAEnviar(chile('2026-11-13', 18)), { desde: '2026-10-31', hasta: '2026-11-06', esDiaDeEnvio: false });
+  assert.deepEqual(semanal.semanaAEnviar(chile('2026-11-13', 19)), { desde: '2026-11-07', hasta: '2026-11-13', esDiaDeEnvio: true });
+  // Sabado, lunes y jueves siguientes: todavia la del viernes 13.
+  assert.deepEqual(semanal.semanaAEnviar(chile('2026-11-14', 10)), { desde: '2026-11-07', hasta: '2026-11-13', esDiaDeEnvio: false });
+  assert.equal(semanal.semanaAEnviar(chile('2026-11-16', 9)).hasta, '2026-11-13');
+  assert.equal(semanal.semanaAEnviar(chile('2026-11-19', 23)).hasta, '2026-11-13');
 });
 
-test('envia la semana anterior a todos los destinatarios y marca los dias ENVIADO', async () => {
-  const r = await semanal.enviarSiCorresponde(chile('2026-11-16', 9));
+test('el viernes 19:00 envia lunes a viernes (sin el sabado) y marca los dias ENVIADO', async () => {
+  dias.push({ id: 12, fecha: '2026-11-07', estado: 'PENDIENTE', total_exitosas: 4, total_errores: 0 });
+  const r = await semanal.enviarSiCorresponde(chile('2026-11-13', 19));
   assert.equal(r.estado, 'enviado');
-  assert.deepEqual(pedidas.at(-1), ['2026-11-09', '2026-11-15']);
+  assert.deepEqual(pedidas.at(-1), ['2026-11-07', '2026-11-13', 'produccion']);
   assert.equal(enviados.length, 1);
   assert.deepEqual(enviados[0].para, ['jefa@ejemplo.cl', 'analista@ejemplo.cl']);
-  assert.match(enviados[0].asunto, /09-11 al 15-11-2026/);
+  assert.match(enviados[0].asunto, /^Reporte semanal de cometidos: 07-11 al 13-11-2026$/);
+  assert.match(enviados[0].texto, /lunes a viernes/);
   assert.match(enviados[0].texto, /Cometidos procesados: 2/);
-  assert.match(enviados[0].texto, /5 con error|8 exitosas, 1 con error/);
+  assert.doesNotMatch(enviados[0].texto, /SABADO|sáb/);
+  assert.match(enviados[0].texto, /8 exitosas, 1 con error/);
   assert.match(enviados[0].texto, /Requieren revisión:\n {2}N° sin número - Nombre pendiente \(2-7\): Selector <b> no encontrado/);
-  assert.match(enviados[0].texto, /detalle\.html\?periodo=semanal&fecha=2026-11-09/);
+  assert.match(enviados[0].texto, /detalle\.html\?periodo=semanal&fecha=2026-11-13/);
+  assert.doesNotMatch(enviados[0].texto, /QA/);
   // En el HTML el texto del RPA va escapado.
   assert.match(enviados[0].html, /Selector &lt;b&gt; no encontrado/);
-  assert.deepEqual(marcas[0].ids, [10, 11]);
+  assert.deepEqual(marcas[0].ids, [10, 11], 'el sabado queda PENDIENTE');
   assert.equal(marcas[0].data.estado, 'ENVIADO');
   assert.equal(marcas[0].data.id_mensaje_proveedor, 'msg-123');
 });
 
-test('ya enviada, sin reportes o sin destinatarios: no envia', async () => {
+test('ya enviada, sin reportes, solo fin de semana o sin destinatarios: no envia', async () => {
   dias = dias.map((d) => ({ ...d, estado: 'ENVIADO' }));
-  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-16', 9))).estado, 'nada');
+  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-13', 20))).estado, 'nada');
   dias = [];
-  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-16', 9))).estado, 'nada');
+  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-13', 20))).estado, 'nada');
+  dias = [{ id: 12, fecha: '2026-11-08', estado: 'PENDIENTE', total_exitosas: 1, total_errores: 0 }];
+  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-13', 20))).estado, 'nada');
   dias = [{ id: 10, fecha: '2026-11-09', estado: 'PENDIENTE', total_exitosas: 1, total_errores: 0 }];
   destinatarios = null;
-  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-16', 9))).estado, 'sin_destinatarios');
+  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-13', 20))).estado, 'sin_destinatarios');
   assert.equal(enviados.length, 0);
   assert.equal(marcas.length, 0);
 });
 
-test('si Resend falla queda FALLIDO; se reintenta solo el mismo lunes', async () => {
+test('si Resend falla queda FALLIDO; se reintenta solo el mismo viernes', async () => {
   falla = 'Resend respondio 500';
-  const r = await semanal.enviarSiCorresponde(chile('2026-11-16', 9));
+  const r = await semanal.enviarSiCorresponde(chile('2026-11-13', 19));
   assert.equal(r.estado, 'fallido');
   assert.equal(marcas[0].data.estado, 'FALLIDO');
   assert.match(marcas[0].data.error_envio, /500/);
 
   dias = dias.map((d) => ({ ...d, estado: 'FALLIDO' }));
   falla = null;
-  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-17', 9))).estado, 'nada');
-  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-16', 10))).estado, 'enviado');
+  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-14', 9))).estado, 'nada');
+  assert.equal((await semanal.enviarSiCorresponde(chile('2026-11-13', 22))).estado, 'enviado');
+});
+
+// --- Envio manual (boton) ------------------------------------------------------
+
+test('el boton envia de hoy a 7 dias atras, solo habiles, sin marcar los reportes; luego espera 1 minuto', async () => {
+  const jueves = chile('2026-11-12', 10);
+  const r = await semanal.enviarAhora('produccion', jueves);
+  assert.equal(r.estado, 'enviado');
+  assert.deepEqual([r.desde, r.hasta, r.cometidos], ['2026-11-06', '2026-11-12', 2]);
+  assert.deepEqual(pedidas.at(-1), ['2026-11-06', '2026-11-12', 'produccion']);
+  assert.match(enviados[0].asunto, /^Reporte semanal de cometidos: 06-11 al 12-11-2026 \(envío manual\)$/);
+  assert.equal(marcas.length, 0);
+
+  const otra = await semanal.enviarAhora('produccion', new Date(jueves.getTime() + 30000));
+  assert.equal(otra.estado, 'espera');
+  assert.equal(otra.segundos, 30);
+  assert.equal(enviados.length, 1);
+});
+
+test('el boton en QA lo dice en el asunto y en el correo', async () => {
+  const r = await semanal.enviarAhora('qa', chile('2026-11-13', 10));
+  assert.equal(r.estado, 'enviado');
+  assert.equal(pedidas.at(-1)[2], 'qa');
+  assert.match(enviados[0].asunto, /^\[QA\] Reporte semanal/);
+  assert.match(enviados[0].texto, /AMBIENTE QA/);
+  assert.match(enviados[0].html, /AMBIENTE QA/);
+});
+
+test('el boton sin destinatarios no envia (ni gasta la espera)', async () => {
+  destinatarios = '';
+  assert.equal((await semanal.enviarAhora('produccion', chile('2026-11-20', 10))).estado, 'sin_destinatarios');
+  destinatarios = 'jefa@ejemplo.cl';
+  assert.equal((await semanal.enviarAhora('produccion', chile('2026-11-20', 10))).estado, 'enviado');
 });

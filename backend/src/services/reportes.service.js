@@ -70,7 +70,12 @@ async function listar(periodo, ahora = new Date(), ambiente = 'produccion') {
 // `clave` es un dia valido; en semanal se lleva al lunes de su semana.
 async function detalle(periodo, clave, ambiente = 'produccion') {
   const inicio = claveDe(clave, periodo);
-  const fin = sumarDias(inicio, PERIODOS[periodo].dias - 1);
+  return { periodo, ...(await entre(inicio, sumarDias(inicio, PERIODOS[periodo].dias - 1), ambiente)) };
+}
+
+// Lo mismo para los dias [desde, hasta] que cumplan `incluirDia` (p. ej. solo
+// habiles): lo usa el correo del reporte, que no calza con una semana lunes-domingo.
+async function entre(inicio, fin, ambiente = 'produccion', incluirDia = () => true) {
   // Se trae con un dia de margen a cada lado (diferencia con UTC) y se filtra por el dia de Chile.
   const filas = await cometidos.conHistorialEntre(
     new Date(`${sumarDias(inicio, -1)}T00:00:00Z`),
@@ -79,10 +84,9 @@ async function detalle(periodo, clave, ambiente = 'produccion') {
   );
   const delPeriodo = filas.filter((c) => {
     const dia = diaLocal(c.creado_en);
-    return dia >= inicio && dia <= fin;
+    return dia >= inicio && dia <= fin && incluirDia(dia);
   });
   return {
-    periodo,
     ambiente,
     clave: inicio,
     desde: inicio,
@@ -97,4 +101,4 @@ async function detalle(periodo, clave, ambiente = 'produccion') {
   };
 }
 
-module.exports = { PERIODOS, esDiaValido, agrupar, listar, detalle, _internos: { diaLocal, lunesDe, sumarDias } };
+module.exports = { PERIODOS, esDiaValido, agrupar, listar, detalle, entre, _internos: { diaLocal, lunesDe, sumarDias } };
