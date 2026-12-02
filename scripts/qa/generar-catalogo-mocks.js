@@ -26,7 +26,8 @@ const contenido =
   `window.CATALOGO_RRHH = ${JSON.stringify(catalogo, null, 2)};\n`;
 
 if (process.argv.includes("--check")) {
-  const actual = fs.existsSync(destino) ? fs.readFileSync(destino, "utf8") : "";
+  // En Windows git puede dejar el archivo con CRLF: se compara sin los \r.
+  const actual = fs.existsSync(destino) ? fs.readFileSync(destino, "utf8").replace(/\r\n/g, "\n") : "";
   if (actual !== contenido) {
     console.error("legacy-mocks/rrhh/catalogo.js no corresponde a catalogos.json: corre node scripts/qa/generar-catalogo-mocks.js");
     process.exit(1);
