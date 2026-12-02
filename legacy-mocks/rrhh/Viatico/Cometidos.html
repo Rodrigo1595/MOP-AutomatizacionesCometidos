@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Sistema de Personal (simulado) - Cometidos</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/rrhh/rrhh.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Sistema de Personal</span><span class="sub">simulado · QA</span>
+    <span class="der"><a href="/rrhh/Menu/Inicio" style="color:#fff">Menú</a></span></div>
+  <div class="contenido">
+    <h1>Cometidos grabados</h1>
+    <table>
+      <thead><tr><th>N° Cometido</th><th>RUT</th><th>Nombre</th><th>Desde</th><th>Hasta</th><th>Monto</th><th>N° Proceso SSD</th></tr></thead>
+      <tbody id="lista"></tbody>
+    </table>
+  </div>
+  <script>
+    const lista = QA.leer("qa-rrhh-cometidos") || [];
+    const tbody = document.getElementById("lista");
+    if (!lista.length) tbody.innerHTML = "<tr><td colspan='7'>Sin cometidos todavía.</td></tr>";
+    lista.forEach((c) => {
+      const tr = document.createElement("tr");
+      [c.numero, c.rut, c.nombre, c.inicio, c.termino, c.monto, c.proceso].forEach((v) => {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  </script>
+</body>
+</html>

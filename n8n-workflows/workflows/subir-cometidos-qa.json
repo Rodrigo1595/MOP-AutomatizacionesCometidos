@@ -1,0 +1,180 @@
+{
+  "id": "subirCometidosQa01",
+  "name": "Subir cometidos QA",
+  "active": true,
+  "nodes": [
+    {
+      "id": "a2000000-0000-4000-8000-000000000001",
+      "name": "Webhook subir-cometidos",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b2000000-0000-4000-8000-000000000001",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "subir-cometidos-qa",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000002",
+      "name": "Preparar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "jsCode": "// El backend manda { ejecucion, filas } ya validado (backend/validar-cometidos.js).\n// `ejecucion` se revisa igual: termina dentro del comando y de una URL interna.\nconst body = $input.first().json.body || {};\nconst ejecucion = String(body.ejecucion ?? '');\nif (!/^\\d{1,9}$/.test(ejecucion)) throw new Error('ejecucion invalida');\nif (!Array.isArray(body.filas) || body.filas.length === 0 || body.filas.length > 200) {\n  throw new Error('filas invalidas');\n}\nconst contenido = Buffer.from(JSON.stringify({ filas: body.filas }), 'utf8');\nreturn [{\n  json: { ejecucion, inicio: Date.now() },\n  binary: {\n    archivo: { data: contenido.toString('base64'), mimeType: 'application/json', fileName: `cometidos-${ejecucion}.json` },\n  },\n}];"
+      }
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000003",
+      "name": "Guardar filas",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/pdfs/cometidos-{{ $json.ejecucion }}.json",
+        "dataPropertyName": "archivo",
+        "options": {}
+      }
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000004",
+      "name": "Ejecutar automatizacion",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "command": "=F=/pdfs/cometidos-{{ $('Preparar').first().json.ejecucion }}.json; RRHH_URL=http://legacy-mocks/rrhh SSD_URL=http://legacy-mocks/ssd FIRMADOR_URL=http://legacy-mocks/firmador RRHH_USUARIO=qa RRHH_CLAVE=qa SSD_USUARIO=qa SSD_CLAVE=qa FIRMADOR_USUARIO=qa FIRMADOR_CLAVE=qa CONFIRMAR_RRHH_SSD=true CONFIRMAR_FIRMADOR=true FIRMADOR_PERSONAS=\"ANA MARIA SOTO VERA:APROBADOR;JORGE PEREZ LAGOS:FIRMANTE;CLAUDIA ROJAS MUNOZ:FIRMANTE\" CDP_URL=http://127.0.0.1:9222 SLOW_MO=500 COMETIDOS_FILE=\"$F\" NODE_PATH=$(npm root -g) node /scripts/cometido-completo.js; rm -f \"$F\""
+      }
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000005",
+      "name": "Armar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// La ultima linea de stdout del script es un JSON con el resultado (ver cometido-completo.js).\n// OJO: este nodo tambien recibe lo que llega por la rama de error de \"Preparar\" y\n// \"Guardar filas\" (ambos con onError continueErrorOutput) -- en ese caso no hay\n// `stdout` real y `$('Preparar').first()` puede no tener el `ejecucion`/`inicio`\n// esperados (o directamente no existir, si quien fallo fue la propia \"Preparar\").\n// Por eso TODO se lee a la defensiva, con la `ejecucion` real del webhook como\n// ultimo respaldo para no perder nunca el aviso al backend.\nfunction ejecucionDelWebhook() {\n  try {\n    return String($('Webhook subir-cometidos').first().json.body.ejecucion ?? '');\n  } catch (e) {\n    return '';\n  }\n}\nlet prep = {};\ntry {\n  prep = $('Preparar').first().json || {};\n} catch (e) {\n  // \"Preparar\" fallo antes de producir salida (ni siquiera la de error): sin datos.\n}\nconst ejecucion = prep.ejecucion || ejecucionDelWebhook();\nconst inicio = prep.inicio || Date.now();\nconst out = $input.first().json || {};\n// Execute Command entrega la salida UTF-8 leida como latin1 (\"Ã³\" en vez de \"ó\"): se revierte.\nconst fixEnc = (s) => (/[ÃÂ]/.test(s) ? Buffer.from(s, 'latin1').toString('utf8') : s);\nlet resultado;\ntry {\n  const lineas = fixEnc(String(out.stdout || '')).trim().split('\\n');\n  resultado = JSON.parse(lineas[lineas.length - 1]);\n} catch (e) {\n  const mensajeError = out.error && typeof out.error === 'object' ? out.error.message : out.error;\n  resultado = { ok: false, error: String(out.stderr || mensajeError || 'El workflow no pudo completar la ejecucion.').slice(-300) };\n}\nif (!ejecucion) {\n  // No hay a quien avisarle: no se puede armar la URL del callback. Se detiene\n  // aca (visible como error de ejecucion en n8n) en vez de llamar a una URL\n  // invalida.\n  throw new Error('No se pudo determinar el ID de ejecucion ni desde \"Preparar\" ni desde el webhook original.');\n}\nreturn [{ json: { ejecucion, ok: resultado.ok !== false, duracionMs: Date.now() - inicio, resultado } }];"
+      }
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000006",
+      "name": "Informar al backend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://backend:3002/internal/ejecuciones/{{ $json.ejecucion }}/resultado",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ok: $json.ok, duracionMs: $json.duracionMs, resultado: $json.resultado }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook subir-cometidos": {
+      "main": [
+        [
+          {
+            "node": "Preparar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar": {
+      "main": [
+        [
+          {
+            "node": "Guardar filas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Armar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar automatizacion": {
+      "main": [
+        [
+          {
+            "node": "Armar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar resultado": {
+      "main": [
+        [
+          {
+            "node": "Informar al backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar filas": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar automatizacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Armar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

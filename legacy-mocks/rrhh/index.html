@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Sistema de Personal (simulado)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/rrhh/rrhh.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Sistema de Personal</span><span class="sub">simulado · QA</span></div>
+  <div class="login">
+    <form class="tarjeta" id="frmLogin" autocomplete="off">
+      <h1>Iniciar sesión</h1>
+      <label for="iduser">Usuario</label>
+      <input type="text" id="iduser" name="iduser">
+      <label for="idpassword">Contraseña</label>
+      <input type="password" id="idpassword" name="idpassword">
+      <div class="fila-botones"><button type="submit">Ingresar</button></div>
+      <p class="ayuda">Ambiente de pruebas: cualquier usuario y contraseña no vacíos.</p>
+    </form>
+  </div>
+  <script>
+    document.getElementById("frmLogin").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!document.getElementById("iduser").value || !document.getElementById("idpassword").value) {
+        alert("Debe ingresar usuario y contraseña.");
+        return;
+      }
+      localStorage.setItem("qa-rrhh-usuario", document.getElementById("iduser").value);
+      location.href = "/rrhh/Menu/Inicio";
+    });
+  </script>
+</body>
+</html>

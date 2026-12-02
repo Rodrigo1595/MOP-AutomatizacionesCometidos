@@ -88,12 +88,14 @@ docker exec vpn-connector cat /tmp/vpn-diagnostico.log
 
 El workflow `Subir cometidos` ([`workflows/subir-cometidos.json`](workflows/subir-cometidos.json)) recibe las filas validadas del backend y ejecuta el script principal. `entrypoint-n8n.sh` importa y publica en cada arranque los workflows de `workflows/`, así que el servidor no depende de armarlos a mano en la interfaz.
 
+El workflow `Subir cometidos QA` ([`workflows/subir-cometidos-qa.json`](workflows/subir-cometidos-qa.json), webhook `subir-cometidos-qa`) es una copia que corre el mismo script contra los sistemas simulados de [`legacy-mocks`](../legacy-mocks/README.md), sin VPN. Las URLs, credenciales, trabas y personas que firman van escritas en el comando del nodo "Ejecutar automatizacion" y pisan las del `.env`: un cometido de QA nunca llega a RRHH, SSD ni Firmador reales. Si cambia el workflow de producción, repetir el cambio en el de QA.
+
 | Script | Qué hace |
 |---|---|
 | `scripts/cometido-completo.js` | Corre RRHH, SSD, RRHH y Firmador reales por cada fila, con un porcentaje por día en la línea presupuestaria y el monto que calcula RRHH. Imprime una línea JSON con el resultado de todas las filas |
 | `scripts/scan-rrhh-selects.js` | Lee de RRHH todas las opciones de los combos y buscadores (Atribución, TD5, movilización, regiones) para actualizar `backend/data/catalogos.json` |
 
-Los dos corren contra los sistemas reales y necesitan la VPN arriba. Credenciales, personas que firman y trabas (`CONFIRMAR_RRHH_SSD`, `CONFIRMAR_FIRMADOR`) van en `n8n-workflows/.env`; el detalle está en [docs/e2e.md](../docs/e2e.md#variables-del-servidor).
+En producción los dos corren contra los sistemas reales y necesitan la VPN arriba (en QA, `cometido-completo.js` va contra los mocks). Credenciales, personas que firman y trabas (`CONFIRMAR_RRHH_SSD`, `CONFIRMAR_FIRMADOR`) van en `n8n-workflows/.env`; el detalle está en [docs/e2e.md](../docs/e2e.md#variables-del-servidor).
 
 Variables útiles al correr los scripts a mano: `CDP_URL` (conectarse a un Chromium ya abierto, como el del monitor: `http://127.0.0.1:9222`, no `localhost`), `HEADLESS` y `SLOW_MO` (pausa en ms entre acciones, solo para poder seguirlos con la vista).
 

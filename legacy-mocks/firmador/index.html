@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Firmador (simulado)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/firmador/firmador.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Firmador</span><span class="sub">simulado · QA</span></div>
+  <div class="login">
+    <div class="tarjeta">
+      <h1>Ingreso</h1>
+      <label for="inp_usr">Usuario</label>
+      <input type="text" id="inp_usr" autocomplete="off">
+      <label for="inp_pass">Contraseña</label>
+      <input type="password" id="inp_pass">
+      <div class="fila-botones"><button type="button" id="btnLogin">Ingresar</button></div>
+      <p class="ayuda">Ambiente de pruebas: cualquier usuario y contraseña no vacíos.</p>
+    </div>
+  </div>
+  <script>
+    document.getElementById("btnLogin").addEventListener("click", function () {
+      const u = document.getElementById("inp_usr").value;
+      if (!u || !document.getElementById("inp_pass").value) {
+        QA.aviso("Ingrese usuario y contraseña.");
+        return;
+      }
+      localStorage.setItem("qa-firmador-usuario", u);
+      location.href = "/firmador/Base/inicio";
+    });
+  </script>
+</body>
+</html>

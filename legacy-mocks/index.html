@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Sistemas simulados (QA)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra" style="background:#444"><span class="titulo">Sistemas simulados del ambiente QA</span></div>
+  <div class="contenido">
+    <p>Copias simplificadas de los tres sistemas en los que trabaja la automatización. Imitan sus pantallas y
+      campos para que el mismo script del RPA corra sin VPN y sin tocar datos reales.</p>
+    <div class="menu">
+      <a href="/rrhh/"><b>Sistema de Personal (RRHH)</b><span>Crear cometido, línea presupuestaria, imprimir resolución</span></a>
+      <a href="/ssd/"><b>Seguimiento de Documentos (SSD)</b><span>Oficina de Partes: crear documento y N° de Proceso</span></a>
+      <a href="/firmador/"><b>Firmador</b><span>Flujo de firmas de la resolución</span></a>
+    </div>
+    <div class="tarjeta" style="margin-top:16px">
+      <h2 style="margin-top:0">Datos de prueba</h2>
+      <p>Cualquier RUT válido existe, con un nombre ficticio fijo. El RUT <b>11.111.111-1</b> no existe, para mostrar una
+        fila con excepción. Los documentos de SSD y los expedientes de Firmador quedan en este navegador.</p>
+      <button type="button" class="sec" id="btnReiniciar">Borrar documentos y expedientes de prueba</button>
+      <span id="reiniciado" class="ayuda"></span>
+    </div>
+  </div>
+  <script>
+    document.getElementById("btnReiniciar").addEventListener("click", function () {
+      localStorage.removeItem("qa-ssd-documentos");
+      localStorage.removeItem("qa-firmador-expedientes");
+      localStorage.removeItem("qa-rrhh-cometidos");
+      document.getElementById("reiniciado").textContent = "Listo.";
+    });
+  </script>
+</body>
+</html>

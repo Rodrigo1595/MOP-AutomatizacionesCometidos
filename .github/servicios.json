@@ -3,5 +3,6 @@
   { "name": "backend",       "context": "./backend",       "dockerfile": "./backend/Dockerfile" },
   { "name": "chatbot",       "context": "./chatbot",       "dockerfile": "./chatbot/Dockerfile" },
   { "name": "vpn-connector", "context": "./n8n-workflows", "dockerfile": "./n8n-workflows/Dockerfile" },
-  { "name": "n8n",           "context": "./n8n-workflows", "dockerfile": "./n8n-workflows/Dockerfile.n8n" }
+  { "name": "n8n",           "context": "./n8n-workflows", "dockerfile": "./n8n-workflows/Dockerfile.n8n" },
+  { "name": "legacy-mocks",  "context": "./legacy-mocks",  "dockerfile": "./legacy-mocks/Dockerfile" }
 ]

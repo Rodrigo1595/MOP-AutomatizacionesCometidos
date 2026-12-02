@@ -11,6 +11,8 @@ backend:
   - 'backend/**'
 chatbot:
   - 'chatbot/**'
+legacy-mocks:
+  - 'legacy-mocks/**'
 
 # n8n-workflows/ tiene dos imagenes con el mismo contexto: se separan por los
 # archivos que copia cada Dockerfile, para no reiniciar la VPN por un cambio de workflow.

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Sistema de Personal (simulado) - Cometido</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/rrhh/rrhh.css">
+  <script src="/comun/mock.js"></script>
+  <script src="/rrhh/catalogo.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Sistema de Personal</span><span class="sub">simulado · QA</span>
+    <span class="der"><a href="/rrhh/Menu/Inicio" style="color:#fff">Menú</a></span></div>
+  <div class="contenido">
+    <h1>Cometido de servicio</h1>
+
+    <div class="tarjeta">
+      <h2 style="margin-top:0">Datos del funcionario</h2>
+      <div class="grilla">
+        <div><label for="txtRut">RUT</label><input type="text" id="txtRut" readonly></div>
+        <div class="ancho2"><label for="txtNombre">Nombre</label><input type="text" id="txtNombre" readonly></div>
+        <div><label for="txtCalidad">Calidad jurídica</label><input type="text" id="txtCalidad" readonly></div>
+        <div><label for="txtGrado">Grado</label><input type="text" id="txtGrado" readonly></div>
+        <div><label for="txtEstamento">Estamento</label><input type="text" id="txtEstamento" readonly></div>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <h2 style="margin-top:0">Cometido</h2>
+      <div class="grilla">
+        <div><label for="txtFechaInicio">Fecha inicio</label><input type="date" id="txtFechaInicio"></div>
+        <div><label for="txtFechaTermino">Fecha término</label><input type="date" id="txtFechaTermino"></div>
+        <div><label for="ddlTipoObjetivo">Tipo objetivo</label>
+          <select id="ddlTipoObjetivo">
+            <option value="">Seleccione</option>
+            <option value="1">TRASLADO DE PERSONAL</option>
+            <option value="2">CAPACITACION</option>
+            <option value="3">REUNION DE TRABAJO</option>
+          </select></div>
+        <div><label for="ddlTipoMovilizacion">Tipo movilización</label><select id="ddlTipoMovilizacion"></select></div>
+        <div class="ancho4"><label for="txtObjetivo">Objetivo</label><input type="text" id="txtObjetivo"></div>
+        <div class="ancho4"><label for="txtConsiderando">Considerando</label><textarea id="txtConsiderando"></textarea></div>
+        <div class="ancho2"><label for="txtLugar">Lugar</label><input type="text" id="txtLugar"></div>
+        <div class="ancho2"><label for="ddlRegion">Región de origen</label><select id="ddlRegion"></select></div>
+      </div>
+      <h2>Región cometido</h2>
+      <div class="regiones" id="regiones"></div>
+    </div>
+
+    <div class="tarjeta">
+      <h2 style="margin-top:0">Atribución y TD5</h2>
+      <div class="grilla">
+        <div class="ancho2"><label for="txtConfiere">Atribución que confiere</label>
+          <div class="con-boton"><input type="text" id="txtConfiere" readonly>
+            <button type="button" id="btnModalConfiere" class="sec">Buscar</button></div></div>
+        <div class="ancho2"><label for="txtTd5">TD5</label>
+          <div class="con-boton"><input type="text" id="txtTd5" readonly>
+            <button type="button" id="btnModalTd5" class="sec">Buscar</button></div></div>
+      </div>
+      <h2>Línea presupuestaria</h2>
+      <table id="tabla_linea">
+        <thead><tr>
+          <th>N° Línea</th><th>Año</th><th>Mes</th><th>100</th><th>70</th><th>60</th><th>50</th><th>40</th><th>35</th>
+          <th>Imputación</th><th>Monto</th><th>Acción</th>
+        </tr></thead>
+        <tbody id="resultado_td5"></tbody>
+      </table>
+      <div class="grilla" style="margin-top:10px">
+        <div><label for="txtValorViatico">Valor viático</label><input type="text" id="txtValorViatico" readonly></div>
+        <div class="ancho2"><label>&nbsp;</label>
+          <button type="button" id="btnCalendarioViatico" class="sec">Días con actividad</button>
+          <div id="resumenDias"></div></div>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="grilla">
+        <div><label for="txtNumeroProceso">N° Proceso SSD</label><input type="text" id="txtNumeroProceso"></div>
+      </div>
+      <div class="fila-botones">
+        <button type="button" id="btnGrabarViatico">Grabar cometido</button>
+        <button type="button" id="btnImprimirViatico" class="sec">Imprimir cometido</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal_confiere"><div class="modal-dialog">
+    <div class="modal-header">Atribución que confiere</div>
+    <div class="modal-body"><table><thead><tr><th>N°</th><th>Descripción</th><th></th></tr></thead>
+      <tbody id="resultado_confiere"></tbody></table></div>
+    <div class="modal-footer"><button type="button" class="sec" data-cerrar="modal_confiere">Cerrar</button></div>
+  </div></div>
+
+  <div class="modal" id="modal_td5"><div class="modal-dialog">
+    <div class="modal-header">TD5</div>
+    <div class="modal-body"><table><thead><tr><th>N°</th><th>Descripción</th><th>Año</th><th></th></tr></thead>
+      <tbody id="resultado_td"></tbody></table></div>
+    <div class="modal-footer"><button type="button" class="sec" data-cerrar="modal_td5">Cerrar</button></div>
+  </div></div>
+
+  <div class="modal" id="modal_asignaciones"><div class="modal-dialog">
+    <div class="modal-header">Imputación presupuestaria</div>
+    <div class="modal-body"><table><thead><tr><th>Asignación</th><th></th></tr></thead>
+      <tbody id="resultado_asignacion"></tbody></table></div>
+    <div class="modal-footer"><button type="button" class="sec" data-cerrar="modal_asignaciones">Cerrar</button></div>
+  </div></div>
+
+  <div class="modal" id="modal_calendario"><div class="modal-dialog" style="max-width:480px">
+    <div class="modal-header">Días con actividad</div>
+    <div class="modal-body"><table><thead><tr><th></th><th>Fecha</th><th>Día</th></tr></thead>
+      <tbody id="resultado_calendario"></tbody></table></div>
+    <div class="modal-footer"><button type="button" class="sec" data-cerrar="modal_calendario">Cerrar</button>
+      <button type="button" id="btnGrabaCalendario">Agregar días</button></div>
+  </div></div>
+
+  <div class="modal" id="mensajeModal"><div class="modal-dialog" style="max-width:460px">
+    <div class="modal-header">Mensaje</div>
+    <div class="modal-body"></div>
+    <div class="modal-footer"><button type="button" data-cerrar="mensajeModal">Aceptar</button></div>
+  </div></div>
+
+  <script src="/rrhh/viatico.js"></script>
+</body>
+</html>

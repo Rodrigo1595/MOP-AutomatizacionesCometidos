@@ -114,7 +114,7 @@ docker compose up -d --build
 | n8n | http://localhost:5678 |
 | Monitor (noVNC) | http://localhost:6080 |
 
-La automatización solo funciona contra los sistemas reales del MOP, con la VPN conectada y las credenciales en `n8n-workflows/.env`.
+En producción la automatización corre contra los sistemas reales del MOP, con la VPN conectada y las credenciales en `n8n-workflows/.env`. Sin VPN se usa el ambiente QA: los sistemas simulados de [legacy-mocks](legacy-mocks/README.md) (http://localhost:8090) y el workflow `Subir cometidos QA`.
 
 Ramas, flujo de PR y reglas de trabajo: [CONTRIBUTING.md](CONTRIBUTING.md). Guía por épica: [docs/onboarding.md](docs/onboarding.md).
 

@@ -1,0 +1,20 @@
+.barra { background: #24417a; }
+button, input[type=button] { border-color: #24417a; background: #24417a; }
+button.sec { background: #fff; color: #24417a; }
+
+/* Buscador al estilo selectize (el RPA usa estas clases). */
+.selectize-control { position: relative; }
+.selectize-input { border: 1px solid #b9bec7; border-radius: 4px; background: #fff; padding: 2px 6px; }
+.selectize-input input { border: 0; width: 100%; padding: 4px 0; outline: none; font: inherit; }
+.selectize-dropdown { position: absolute; left: 0; right: 0; top: 100%; z-index: 10; background: #fff;
+  border: 1px solid #b9bec7; border-top: 0; max-height: 220px; overflow: auto; }
+.selectize-dropdown .option { padding: 6px 8px; cursor: pointer; }
+.selectize-dropdown .option:hover { background: #e7edf8; }
+
+.cargador { border: 2px dashed #9fb0d3; border-radius: 6px; padding: 12px; background: #f7f9fd; }
+.cargador ul { margin: 8px 0 0; padding-left: 18px; }
+
+/* Popup de confirmacion al estilo SweetAlert. */
+.swal-fondo { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 80; display: flex; align-items: center; justify-content: center; }
+.swal-popup { background: #fff; border-radius: 8px; padding: 26px 30px; max-width: 460px; text-align: center; }
+.swal-popup h2 { font-size: 18px; margin: 0 0 18px; }

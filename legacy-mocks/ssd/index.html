@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Seguimiento de Documentos (simulado)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/ssd/ssd.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Sistema de Seguimiento de Documentos</span><span class="sub">simulado · QA</span></div>
+  <div class="login">
+    <form class="tarjeta" name="frmLogin" autocomplete="off" onsubmit="return false">
+      <h1>Oficina de Partes</h1>
+      <label for="txtUsuario">Usuario</label>
+      <input type="text" id="txtUsuario" name="txtUsuario">
+      <label for="txtPass">Clave</label>
+      <input type="password" id="txtPass" name="txtPass">
+      <div class="fila-botones"><input type="button" name="BtnEnviarRut" value="Ingresar"></div>
+      <p class="ayuda">Ambiente de pruebas: cualquier usuario y clave no vacíos.</p>
+    </form>
+  </div>
+  <script>
+    document.querySelector('input[name="BtnEnviarRut"]').addEventListener("click", function () {
+      const u = document.querySelector('input[name="txtUsuario"]').value;
+      const p = document.querySelector('input[name="txtPass"]').value;
+      if (!u || !p) {
+        alert("Ingrese usuario y clave.");
+        return;
+      }
+      localStorage.setItem("qa-ssd-usuario", u);
+      location.href = "/ssd/frameset_op.asp";
+    });
+  </script>
+</body>
+</html>

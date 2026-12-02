@@ -142,6 +142,9 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Catalogo de los mocks QA al dia con backend/data/catalogos.json
+        run: node scripts/qa/generar-catalogo-mocks.js --check
+
       - name: Pruebas del backend (node --test)
         working-directory: backend
         run: npm test

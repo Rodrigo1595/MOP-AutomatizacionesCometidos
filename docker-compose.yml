@@ -1,6 +1,6 @@
-# Compose de producción: 6 contenedores.
-#   frontend, backend + postgres, chatbot, y vpn-connector + n8n
-#   (comparten red, ver n8n-workflows/).
+# Compose de producción: 7 contenedores.
+#   frontend, backend + postgres, chatbot, vpn-connector + n8n (comparten red,
+#   ver n8n-workflows/) y legacy-mocks (sistemas simulados del ambiente QA).
 #
 # Uso: cp .env.example .env && cp n8n-workflows/.env.example n8n-workflows/.env
 #      (completar ambos)
@@ -145,6 +145,18 @@ services:
       - ollama_data:/root/.ollama
     restart: unless-stopped
     mem_limit: 4096m
+
+  legacy-mocks:
+    image: ghcr.io/rodrigo1595/mop-automatizacionescometidos/legacy-mocks:latest
+    build: ./legacy-mocks
+    container_name: legacy-mocks
+    # RRHH, SSD y Firmador simulados para el ambiente QA (workflow "Subir
+    # cometidos QA"): n8n y el Chromium del monitor llegan por la red de Docker
+    # (http://legacy-mocks). No van en el Tunnel; el puerto local es para depurar.
+    ports:
+      - "127.0.0.1:8090:80"
+    restart: unless-stopped
+    mem_limit: 64m
 
 volumes:
   postgres_data:

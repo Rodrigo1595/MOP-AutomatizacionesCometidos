@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Firmador (simulado) - Enviar Documento a Flujo</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/comun/mock.css">
+  <link rel="stylesheet" href="/firmador/firmador.css">
+  <script src="/comun/mock.js"></script>
+</head>
+<body>
+  <div class="barra"><span class="titulo">Firmador</span><span class="sub">simulado · QA</span>
+    <span class="der"><a href="/firmador/Base/inicio" style="color:#fff">Inicio</a></span></div>
+  <div class="contenido">
+    <h1>Enviar Documento a Flujo</h1>
+
+    <div class="tarjeta">
+      <h2 style="margin-top:0">Documento SSD</h2>
+      <div class="grilla">
+        <div class="ancho2"><label for="ddl_TipoDocumento">Tipo documento</label>
+          <select id="ddl_TipoDocumento">
+            <option value="">Seleccione</option>
+            <option value="10">RESOLUCIÓN DE COMETIDO (OPV)</option>
+            <option value="11">RESOLUCIÓN EXENTA (OPV)</option>
+            <option value="12">OFICIO (OPV)</option>
+          </select></div>
+        <div><label for="inp_nroproceso">N° de Proceso SSD</label>
+          <div class="con-boton" style="display:flex;gap:6px"><input type="text" id="inp_nroproceso">
+            <button type="button" id="btnBussd" class="sec">Buscar</button></div></div>
+        <div></div>
+        <div class="ancho4"><label for="inp_materia">Materia</label><input type="text" id="inp_materia" readonly></div>
+        <div class="ancho2"><label for="inp_tiposdd">Tipo documento SSD</label><input type="text" id="inp_tiposdd" readonly></div>
+        <div class="ancho2"><label for="inp_destino">Destino</label><input type="text" id="inp_destino" readonly></div>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <h2 style="margin-top:0">Flujo</h2>
+      <div class="grilla">
+        <div class="ancho2"><label for="inp_nombreflujo">Nombre del flujo</label><input type="text" id="inp_nombreflujo" maxlength="80"></div>
+        <div class="ancho2"><label for="inp_descripcionflujo">Descripción</label><input type="text" id="inp_descripcionflujo" maxlength="180"></div>
+      </div>
+      <h2>Seleccione Documento a Firmar</h2>
+      <div class="cargador" id="cargador_documento">
+        <input type="file" name="qqfile" accept="application/pdf">
+        <ul class="archivos"></ul>
+      </div>
+      <h2>Adjuntar Documentación</h2>
+      <div class="cargador" id="cargador_anexos">
+        <input type="file" name="qqfile" multiple>
+        <ul class="archivos"></ul>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <h2 style="margin-top:0">Responsables de paso</h2>
+      <div class="grilla">
+        <div class="ancho2"><label>Responsable</label>
+          <div class="selectize-control">
+            <div class="selectize-input"><input type="text" placeholder="Seleccione Responsable..." autocomplete="off"></div>
+            <div class="selectize-dropdown" style="display:none"><div class="selectize-dropdown-content"></div></div>
+          </div></div>
+        <div><label for="ddl_Rol">Rol</label>
+          <select id="ddl_Rol"><option value="">Seleccione</option><option>APROBADOR</option><option>FIRMANTE</option><option>VISADOR</option></select></div>
+        <div><label>&nbsp;</label><button type="button" id="btnAgregarPersona" class="sec">Agregar</button></div>
+      </div>
+      <table style="margin-top:10px"><thead><tr><th>Paso</th><th>Responsable</th><th>Rol</th></tr></thead>
+        <tbody id="tbl_responsables"></tbody></table>
+      <div class="fila-botones"><button type="button" id="btnCrearFlujo">Crear Flujo</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal_crear"><div class="modal-dialog" style="max-width:520px">
+    <div class="modal-header">Oficina de Partes</div>
+    <div class="modal-body">
+      <label for="ddl_OficinaPartes_srv">Servicio Oficina Partes</label>
+      <select id="ddl_OficinaPartes_srv"><option>DIRECCION DE VIALIDAD</option><option>DIRECCION DE ARQUITECTURA</option></select>
+      <label for="ddl_OficinaPartes_reg" style="margin-top:10px">Región</label>
+      <select id="ddl_OficinaPartes_reg">
+        <option value="">Seleccione</option><option>VALPARAISO</option><option>METROPOLITANA</option><option>BIOBIO</option>
+      </select>
+      <label for="ddl_OficinaPartes_nom" style="margin-top:10px">Oficina de Partes</label>
+      <select id="ddl_OficinaPartes_nom"><option value="">Seleccione</option></select>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="sec" data-cerrar="modal_crear">Cerrar</button>
+      <button type="button" id="btnConfCreaFlujo">Confirmar</button>
+    </div>
+  </div></div>
+
+  <script src="/firmador/flujo.js"></script>
+</body>
+</html>
