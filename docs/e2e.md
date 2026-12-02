@@ -2,7 +2,24 @@
 
 Corre contra los sistemas reales del MOP a través de la VPN: RRHH (`personal.mop.gob.cl`), SSD (`ssd.mop.gob.cl`, perfil Oficina de Partes)
 y Firmador (`firmador.mop.gob.cl`). Hasta el 2026-11-14 corría sobre páginas que los emulaban (`legacy-mocks`), que se
-eliminaron al pasar a los sistemas reales.
+eliminaron al pasar a los sistemas reales y volvieron el 2026-12-02 como [ambiente QA](#ambiente-qa).
+
+## Ambiente QA
+Para demostrar el flujo sin tocar los sistemas reales (presentación del 2026-12-09, con el MOP en cierre de mes).
+
+- **Switch Producción / QA** abajo a la izquierda, **solo para el Administrador** y solo para su sesión
+  (`sessionStorage`; cada login parte en producción). En QA la barra superior muestra "Ambiente QA".
+  El frontend manda `X-Ambiente: qa` y el backend lo acepta solo si la sesión es de un Administrador
+  ([backend/src/middleware/ambiente.js](../backend/src/middleware/ambiente.js)); para cualquier otro rol es producción.
+- **Workflow aparte**: en QA el backend manda la carga a `subir-cometidos-qa` (workflow `Subir cometidos QA`), que corre
+  el mismo `cometido-completo.js` contra `legacy-mocks` con URLs, credenciales y firmantes ficticios escritos en el
+  propio comando (pisan el `.env`, así que nunca llega a los sistemas reales). Ver [legacy-mocks/README.md](../legacy-mocks/README.md).
+- **Datos separados**: `ejecuciones`, `cometidos` y `reportes_diarios` tienen columna `ambiente` (`produccion`/`qa`).
+  Dashboard, Reportes, "Mis cometidos" y la búsqueda por RUT muestran solo los del ambiente elegido; el correo semanal
+  es solo de producción. El nombre que entrega el RRHH simulado solo se guarda si la persona no tenía nombre
+  (nunca pisa el oficial).
+- **Lo que no se separa**: el bloqueo de "una carga a la vez" es común (los dos ambientes usan el mismo Chromium del
+  monitor) y el chatbot responde por N° de cometido sin mirar el ambiente.
 
 ## Flujo
 ```mermaid

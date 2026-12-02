@@ -4,6 +4,8 @@ module.exports = {
   INTERNAL_PORT: process.env.INTERNAL_PORT || 3002,
   CHATBOT_URL: process.env.CHATBOT_URL || 'http://chatbot:3001',
   N8N_WEBHOOK_URL: process.env.N8N_WEBHOOK_URL || 'http://vpn-connector:5678/webhook/subir-cometidos',
+  // Ambiente QA: mismo RPA contra los sistemas simulados (legacy-mocks).
+  N8N_WEBHOOK_URL_QA: process.env.N8N_WEBHOOK_URL_QA || 'http://vpn-connector:5678/webhook/subir-cometidos-qa',
 
   DB: {
     host: process.env.DB_HOST || 'localhost',

@@ -2,14 +2,15 @@
 const cometidos = require('../models/cometido.model');
 const { json } = require('../http/respuesta');
 
-async function obtener(req, res, { url }) {
+async function obtener(req, res, { url, ambiente }) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 180, 1), 365);
   // Se entregan las filas del periodo (el frontend calcula los indicadores): son
   // pocas centenas y asi el calculo del dashboard queda en un solo lugar.
   // Doble ventana: periodo actual + anterior (para las variaciones).
   json(res, 200, {
     generado: new Date().toISOString(),
-    cometidos: await cometidos.ultimosDias(days * 2),
+    ambiente,
+    cometidos: await cometidos.ultimosDias(days * 2, ambiente),
   });
 }
 

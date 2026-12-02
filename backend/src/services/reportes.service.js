@@ -58,23 +58,24 @@ function agrupar(lista, periodo, desde) {
     }));
 }
 
-async function listar(periodo, ahora = new Date()) {
+async function listar(periodo, ahora = new Date(), ambiente = 'produccion') {
   const { cuantos, dias } = PERIODOS[periodo];
   const desde = sumarDias(claveDe(diaLocal(ahora), periodo), -(cuantos - 1) * dias);
   // Un dia de margen: el dia de Chile empieza hasta 4 h despues que el de UTC.
-  const filas = await cometidos.ultimosDias(cuantos * dias + 1);
-  return { periodo, desde, filas: agrupar(filas, periodo, desde) };
+  const filas = await cometidos.ultimosDias(cuantos * dias + 1, ambiente);
+  return { periodo, ambiente, desde, filas: agrupar(filas, periodo, desde) };
 }
 
 // Cometidos de un dia o semana, con su historial de etapas y operaciones.
 // `clave` es un dia valido; en semanal se lleva al lunes de su semana.
-async function detalle(periodo, clave) {
+async function detalle(periodo, clave, ambiente = 'produccion') {
   const inicio = claveDe(clave, periodo);
   const fin = sumarDias(inicio, PERIODOS[periodo].dias - 1);
   // Se trae con un dia de margen a cada lado (diferencia con UTC) y se filtra por el dia de Chile.
   const filas = await cometidos.conHistorialEntre(
     new Date(`${sumarDias(inicio, -1)}T00:00:00Z`),
     new Date(`${sumarDias(fin, 2)}T00:00:00Z`),
+    ambiente,
   );
   const delPeriodo = filas.filter((c) => {
     const dia = diaLocal(c.creado_en);
@@ -82,6 +83,7 @@ async function detalle(periodo, clave) {
   });
   return {
     periodo,
+    ambiente,
     clave: inicio,
     desde: inicio,
     hasta: fin,

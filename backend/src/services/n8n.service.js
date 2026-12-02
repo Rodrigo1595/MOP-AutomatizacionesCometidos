@@ -1,16 +1,19 @@
 // Envio de una carga validada al webhook de n8n, por la red interna (el
 // navegador NO llama a n8n: n8n.<dominio> esta detras de un Managed Challenge).
 const http = require('http');
-const { N8N_WEBHOOK_URL } = require('../config');
+const { N8N_WEBHOOK_URL, N8N_WEBHOOK_URL_QA } = require('../config');
+
+// Workflow de cada ambiente: QA corre el mismo RPA contra legacy-mocks.
+const webhookDe = (ambiente) => (ambiente === 'qa' ? N8N_WEBHOOK_URL_QA : N8N_WEBHOOK_URL);
 
 // Resuelve si n8n acepto la carga (2xx). Si no, rechaza con un Error cuyo
 // `message` se guarda en la ejecucion y `causa` es el error tecnico (para el log).
-function enviarCarga(ejecucionId, filas) {
+function enviarCarga(ejecucionId, filas, ambiente = 'produccion') {
   return new Promise((resolve, reject) => {
     const cuerpo = JSON.stringify({ ejecucion: ejecucionId, filas });
     const fallo = (mensaje, causa) => reject(Object.assign(new Error(mensaje), { causa }));
     const req = http.request(
-      N8N_WEBHOOK_URL,
+      webhookDe(ambiente),
       { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(cuerpo) }, timeout: 15000 },
       (res) => {
         res.resume();
@@ -24,4 +27,4 @@ function enviarCarga(ejecucionId, filas) {
   });
 }
 
-module.exports = { enviarCarga };
+module.exports = { enviarCarga, webhookDe };

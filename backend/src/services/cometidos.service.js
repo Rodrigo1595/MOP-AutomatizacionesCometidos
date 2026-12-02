@@ -17,9 +17,9 @@ async function estadoParaChatbot(id) {
 
 // Cometidos de un RUT ya normalizado. `conDetalle` agrega el texto de la
 // excepcion, que viene del RPA y puede traer detalles tecnicos: solo para los
-// roles que gestionan la carga, no para Consulta.
-async function deRut(rut, { conDetalle }) {
-  const filas = await cometidos.porRut(rut);
+// roles que gestionan la carga, no para Consulta. `ambiente`: el de la sesion.
+async function deRut(rut, { conDetalle, ambiente = 'produccion' }) {
+  const filas = await cometidos.porRut(rut, ambiente);
   return filas.map((c) => ({
     numero_cometido_rrhh: c.numero_cometido_rrhh,
     numero_expediente_firmador: c.numero_expediente_firmador,

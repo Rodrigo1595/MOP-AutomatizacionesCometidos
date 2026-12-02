@@ -5,6 +5,8 @@
 --  - Personas con RUT 29.95x.xxx y numeros RRHH 99001xx / SSD 99101xx /
 --    expediente 99201xx: rangos altos para no chocar con datos reales.
 --  - Sin reportes_diarios: no dispara el correo semanal.
+--  - Desde 2026-12-02 quedan en el ambiente QA (switch del Administrador): no se
+--    mezclan con los cometidos reales en el dashboard ni en los reportes.
 -- Generado por un script con semilla fija (37 cometidos en 13 cargas).
 -- Uso en el servidor:
 --   docker exec -i postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < scripts/demo/cargar-demo.sql
@@ -184,5 +186,9 @@ INSERT INTO log_operaciones (cometido_id, sistema, resultado, intento, detalle, 
 INSERT INTO cometidos (ejecucion_id, numero_fila, persona_id, unidad, destino, fecha_inicio, fecha_termino, dias_cometido, monto_clp, imputacion_td5, numero_cometido_rrhh, numero_proceso_ssd, numero_expediente_firmador, estado, min_rrhh, min_ssd, min_firma, min_total, creado_en, actualizado_en) VALUES ((SELECT id FROM ejecuciones WHERE archivo = 'DEMO-cometidos-2026-11-06-1.xlsm'), 2, (SELECT id FROM persona WHERE rut = '29950059-4'), 'Vialidad Valparaíso', 'Los Andes', '2026-11-14', '2026-11-16', 3, 98700, '5018026', '9900137', '9910137', '9920137', 'en_firma', 1.2575, 0.7538, 0.5746, 2.9291, '2026-11-06T17:58:00.000Z', '2026-11-06T18:03:51.494Z');
 INSERT INTO estados_proceso (cometido_id, etapa, creado_en) VALUES ((SELECT id FROM cometidos WHERE numero_proceso_ssd = '9910137'), 'en_proceso', '2026-11-06T17:58:00.000Z'), ((SELECT id FROM cometidos WHERE numero_proceso_ssd = '9910137'), 'en_firma', '2026-11-06T18:03:51.494Z');
 INSERT INTO log_operaciones (cometido_id, sistema, resultado, intento, detalle, creado_en) VALUES ((SELECT id FROM cometidos WHERE numero_proceso_ssd = '9910137'), 'RRHH', 'EXITOSO', 1, 'Datos del cometido ingresados; monto calculado $98.700.', '2026-11-06T18:02:09.158Z'), ((SELECT id FROM cometidos WHERE numero_proceso_ssd = '9910137'), 'SSD', 'EXITOSO', 1, 'Documento grabado, N° de proceso 9910137.', '2026-11-06T18:02:54.385Z'), ((SELECT id FROM cometidos WHERE numero_proceso_ssd = '9910137'), 'RRHH', 'EXITOSO', 1, 'Cometido grabado, N° 9900137.', '2026-11-06T18:03:17.020Z'), ((SELECT id FROM cometidos WHERE numero_proceso_ssd = '9910137'), 'FIRMADOR', 'EXITOSO', 1, 'Flujo de firma creado, expediente N° 9920137.', '2026-11-06T18:03:51.494Z');
+
+-- Ambiente QA (ver docs/e2e.md#ambiente-qa).
+UPDATE ejecuciones SET ambiente = 'qa' WHERE archivo LIKE 'DEMO-%';
+UPDATE cometidos SET ambiente = 'qa' WHERE ejecucion_id IN (SELECT id FROM ejecuciones WHERE archivo LIKE 'DEMO-%');
 
 COMMIT;

@@ -340,3 +340,57 @@
     width: 85vw;
   }
 }
+
+/* Switch producción/QA (solo Administrador): abajo a la izquierda, sobre el footer. */
+.ambiente-switch {
+  position: fixed;
+  left: 1.5rem;
+  bottom: calc(var(--footer-height) + 1rem);
+  z-index: 20;
+  display: flex;
+  padding: 0.25rem;
+  border: 1px solid var(--color-bordes);
+  border-radius: 999px;
+  background-color: var(--color-white);
+  box-shadow: 0 6px 16px rgba(10, 19, 45, 0.18);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ambiente-switch--qa {
+  border-color: var(--color-orange);
+}
+
+.ambiente-switch__opcion {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  color: var(--color-gray-a);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ambiente-switch__opcion--activa {
+  background-color: var(--color-green);
+  color: var(--color-white);
+}
+
+.ambiente-switch--qa .ambiente-switch__opcion--activa {
+  background-color: var(--color-orange);
+}
+
+/* Aviso en la barra superior mientras el Administrador está en QA. */
+.ambiente-aviso {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background-color: var(--color-orange-light);
+  color: var(--color-black);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .ambiente-aviso {
+    display: none;
+  }
+}

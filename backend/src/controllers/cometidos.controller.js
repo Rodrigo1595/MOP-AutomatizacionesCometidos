@@ -37,7 +37,7 @@ async function validar(req, res) {
 
 // POST /api/subir-cometidos?nombre=archivo.xlsx   Body: { encabezados, filas }
 // Valida, crea la ejecucion con sus cometidos y manda a n8n { ejecucion, filas } ya normalizado.
-async function subir(req, res, { url, sesion }) {
+async function subir(req, res, { url, sesion, ambiente }) {
   const data = await leerCarga(req, res);
   if (!data) return;
   const r = validarCarga(data);
@@ -47,7 +47,7 @@ async function subir(req, res, { url, sesion }) {
     .replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 200);
   let creada;
   try {
-    creada = await ejecuciones.crearSiLibre(nombre, CARGA_COLGADA, { usuarioId: sesion.id, filas: r.filas });
+    creada = await ejecuciones.crearSiLibre(nombre, CARGA_COLGADA, { usuarioId: sesion.id, filas: r.filas, ambiente });
   } catch (err) {
     console.error('No se pudo crear la ejecucion:', err.message);
     return json(res, 503, { error: 'Base de datos no disponible.' });
@@ -58,8 +58,8 @@ async function subir(req, res, { url, sesion }) {
 
   const ejecucionId = creada.id;
   try {
-    await enviarCarga(ejecucionId, r.filas);
-    json(res, 202, { ejecucionId, estado: 'en_proceso', filas: r.filas.length, advertencias: r.advertencias });
+    await enviarCarga(ejecucionId, r.filas, ambiente);
+    json(res, 202, { ejecucionId, estado: 'en_proceso', filas: r.filas.length, advertencias: r.advertencias, ambiente });
   } catch (err) {
     console.error(`Envio a n8n fallo (ejecucion ${ejecucionId}):`, err.causa ? err.causa.message : err.message);
     await ejecuciones.marcarError(ejecucionId, err.message).catch(() => {});
@@ -75,17 +75,17 @@ async function estado(req, res, { params }) {
 }
 
 // GET /api/mis-cometidos: los del RUT del usuario de la sesion. Cualquier rol.
-async function mios(req, res, { sesion }) {
+async function mios(req, res, { sesion, ambiente }) {
   if (!sesion.rut) return json(res, 200, { rut: null, cometidos: [] });
   const conDetalle = ROLES_BUSQUEDA.includes(sesion.rol);
-  json(res, 200, { rut: sesion.rut, cometidos: await deRut(sesion.rut, { conDetalle }) });
+  json(res, 200, { rut: sesion.rut, cometidos: await deRut(sesion.rut, { conDetalle, ambiente }) });
 }
 
 // GET /api/cometidos?rut= : los de cualquier RUT. Solo ROLES_BUSQUEDA (en la ruta).
-async function buscar(req, res, { url }) {
+async function buscar(req, res, { url, ambiente }) {
   const rut = normalizarRut(url.searchParams.get('rut') || '');
   if (!rut) return json(res, 400, { error: 'El RUT no es válido (revisa el dígito verificador).' });
-  json(res, 200, { rut, cometidos: await deRut(rut, { conDetalle: true }) });
+  json(res, 200, { rut, cometidos: await deRut(rut, { conDetalle: true, ambiente }) });
 }
 
 module.exports = { validar, subir, estado, mios, buscar };

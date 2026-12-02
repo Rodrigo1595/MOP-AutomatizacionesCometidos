@@ -27,6 +27,15 @@ model Persona {
   @@map("persona")
 }
 
+// Produccion (sistemas reales del MOP) o QA (sistemas simulados de legacy-mocks,
+// workflow "Subir cometidos QA"). Solo un Administrador elige QA, para su sesion.
+enum Ambiente {
+  produccion
+  qa
+
+  @@map("ambiente")
+}
+
 enum EstadoCometido {
   en_proceso
   en_revision
@@ -141,6 +150,7 @@ model Ejecucion {
   tamano_bytes Int?
   hash_sha256  String?    @db.Char(64)
   total_filas  Int?
+  ambiente     Ambiente   @default(produccion)
   usuario      Usuario?   @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
   cometidos    Cometido[]
 
@@ -149,6 +159,7 @@ model Ejecucion {
 
 // Un cometido por fila de la planilla. Se crea al subir (estado en_proceso) y el
 // resultado del RPA lo completa. Los numeros llevan el sistema que los entrega.
+// `ambiente` es el de su carga (copiado para filtrar dashboard y reportes sin JOIN).
 model Cometido {
   id                         Int             @id @default(autoincrement())
   ejecucion_id               Int
@@ -175,6 +186,7 @@ model Cometido {
   firmado_en                 DateTime?       @db.Timestamptz(6)
   creado_en                  DateTime        @default(now()) @db.Timestamptz(6)
   actualizado_en             DateTime        @default(now()) @db.Timestamptz(6)
+  ambiente                   Ambiente        @default(produccion)
   ejecucion                  Ejecucion       @relation(fields: [ejecucion_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   persona                    Persona         @relation(fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   estados_proceso            EstadoProceso[]
@@ -184,6 +196,7 @@ model Cometido {
 
   @@unique([ejecucion_id, numero_fila])
   @@index([creado_en])
+  @@index([ambiente, creado_en])
   @@index([numero_cometido_rrhh])
   @@index([persona_id])
   @@map("cometidos")
@@ -256,9 +269,11 @@ model Alerta {
 }
 
 // Un reporte por dia. estado: PENDIENTE | ENVIADO | FALLIDO.
+// Uno por dia de Chile y ambiente (el correo semanal automatico es solo de produccion).
 model ReporteDiario {
   id                   Int            @id @default(autoincrement())
-  fecha                DateTime       @unique @db.Date
+  fecha                DateTime       @db.Date
+  ambiente             Ambiente       @default(produccion)
   estado               String         @db.VarChar
   total_exitosas       Int
   total_errores        Int
@@ -268,6 +283,7 @@ model ReporteDiario {
   creado_en            DateTime       @default(now()) @db.Timestamptz(6)
   operaciones          LogOperacion[]
 
+  @@unique([fecha, ambiente])
   @@map("reportes_diarios")
 }
 

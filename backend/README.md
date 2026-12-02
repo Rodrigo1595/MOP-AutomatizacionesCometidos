@@ -55,6 +55,7 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `GET /api/roles` | **Administrador.** Roles disponibles. Otro rol → `403` en estas cuatro rutas. |
 | `POST /api/cometidos/validar` | **Administrador / Analista RRHH.** JSON `{encabezados, filas}` (celdas de la hoja `Cometidos` de la plantilla) → `200 {ok, filas, errores, advertencias}`. Sin efectos. |
 | `POST /api/subir-cometidos?nombre=` | **Administrador / Analista RRHH.** Mismo JSON. `400` con `errores` si no valida, `409` si ya hay una ejecución en curso, `413` si pasa de 512 KB, `415` si no es JSON. Si valida: crea la ejecución y sus cometidos (`en_proceso`, con quién subió la carga), manda `{ejecucion, filas}` normalizado al webhook de n8n y responde `202 {ejecucionId, estado, filas, advertencias}`. Ver [Carga de cometidos](#carga-de-cometidos-plantilla-oficial). |
+| Header `X-Ambiente: qa` | **Solo Administrador** (otro rol o valor → producción). La subida va al workflow de QA (`N8N_WEBHOOK_URL_QA`, sistemas simulados de `legacy-mocks`) y KPIs, reportes y búsquedas de cometidos responden solo con datos de QA; `subir-cometidos`, `kpis` y `reportes` devuelven `ambiente`. Ver [../docs/e2e.md](../docs/e2e.md#ambiente-qa). |
 | `GET /api/ejecuciones/:id` | **Administrador / Analista RRHH.** Estado de la ejecución (`en_proceso`, `terminada`, `con_errores`, `error`) y sus filas `{numero_fila, rut, nombre, numero_proceso_ssd, numero_cometido_rrhh, numero_expediente_firmador, estado, excepcion}`. |
 | `GET /api/kpis?days=` | **Administrador / Supervisor / Analista RRHH.** Cometidos de los últimos `2×days` días (hasta 2000). El frontend calcula los indicadores. |
 | `GET /api/reportes?periodo=diario\|semanal` | **Administrador / Supervisor / Analista RRHH.** Totales por día (últimos 31) o por semana de lunes a domingo (últimas 12), en hora de Chile; solo períodos con cometidos. |
@@ -144,6 +145,7 @@ sigue aplicando.
 ## Variables de entorno
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (si `DB_NAME`/`DB_USER` vienen vacíos se usa `postgres`),
 `N8N_WEBHOOK_URL` (por defecto `http://vpn-connector:5678/webhook/subir-cometidos`: n8n comparte la red de `vpn-connector`),
+`N8N_WEBHOOK_URL_QA` (por defecto `http://vpn-connector:5678/webhook/subir-cometidos-qa`, ambiente QA),
 `CHATBOT_URL`, `PORT`, `INTERNAL_PORT`, `JWT_SECRET` (mínimo 32 caracteres), `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`.
 
 ## Autenticación

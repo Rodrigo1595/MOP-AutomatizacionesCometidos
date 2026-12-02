@@ -6,6 +6,22 @@
   <span>Proyecto académico (Duoc UC) &copy; <span x-text="year"></span> · No es un sitio oficial del Ministerio de Obras Públicas</span>
 </footer>
 
+<!-- Switch producción/QA: solo Administrador, vale para su sesión (ver shared/js/auth.js). -->
+<button
+  type="button"
+  class="ambiente-switch"
+  :class="{ 'ambiente-switch--qa': isQa }"
+  x-show="isAdmin"
+  x-cloak
+  role="switch"
+  :aria-checked="isQa ? 'true' : 'false'"
+  @click="toggleAmbiente()"
+  :title="isQa ? 'Volver a producción (sistemas reales)' : 'Pasar a QA (sistemas simulados)'"
+>
+  <span class="ambiente-switch__opcion" :class="{ 'ambiente-switch__opcion--activa': !isQa }">Producción</span>
+  <span class="ambiente-switch__opcion" :class="{ 'ambiente-switch__opcion--activa': isQa }">QA</span>
+</button>
+
 <div
   class="bot-chat"
   x-show="botOpen && !isConsulta"
