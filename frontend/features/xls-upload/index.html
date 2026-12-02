@@ -146,8 +146,12 @@
             <span class="run__dot" :class="'run__dot--' + (run && run.estado)" aria-hidden="true"></span>
             <strong x-text="run ? 'Ejecución #' + run.id + ': ' + runLabel() : ''"></strong>
           </div>
-          <p class="run__hint" x-show="runActive">
+          <p class="run__hint" x-show="run && run.estado === 'en_proceso'">
             El archivo se validó y n8n inició el proceso. Puedes observarlo en vivo en el monitor y en las ejecuciones de n8n.
+          </p>
+          <p class="run__hint" x-show="run && run.estado === 'en_cola'" x-cloak>
+            Hay otra carga en curso: esta queda guardada en la cola y parte sola cuando termine la anterior.
+            Puedes cerrar la página; al volver verás su avance aquí.
           </p>
           <p class="uploader__error" x-show="run && run.error" x-text="run && run.error"></p>
           <div class="run__links">
@@ -171,6 +175,55 @@
               </template>
             </tbody>
           </table>
+        </div>
+
+        <!-- Cola de cargas: vive en el servidor, se ve igual aunque se cierre la página. -->
+        <div class="cola" x-show="cola.activas.length || cola.recientes.length || colaError" x-cloak>
+          <h2 class="cola__titulo">Cola de cargas</h2>
+          <p class="cola__ayuda">Las cargas corren de a una, en orden de llegada. La siguiente parte sola cuando termina la anterior.</p>
+          <p class="uploader__error" x-show="!!colaError" x-text="colaError"></p>
+          <table class="run__table" x-show="cola.activas.length">
+            <thead><tr><th>Estado</th><th>Archivo</th><th>Filas</th><th>Subida por</th><th>Hora</th><th aria-label="Acciones"></th></tr></thead>
+            <tbody>
+              <template x-for="e in cola.activas" :key="(e.id || 'otro') + '-' + e.creada">
+                <tr :class="{ 'cola__actual': run && e.id === run.id }">
+                  <td><span class="run__dot" :class="'run__dot--' + e.estado" aria-hidden="true"></span> <span x-text="estadoCola(e)"></span></td>
+                  <td x-text="e.otroAmbiente ? 'Carga de otro ambiente' : e.archivo"></td>
+                  <td x-text="e.filas"></td>
+                  <td x-text="e.subidaPor || '—'"></td>
+                  <td x-text="hora(e.creada)"></td>
+                  <td class="cola__acciones">
+                    <button type="button" class="btn btn--ghost btn--sm" x-show="!!e.id && !(run && run.id === e.id)" @click="verEjecucion(e.id)">Ver avance</button>
+                    <button type="button" class="btn btn--ghost btn--sm cola__quitar" x-show="e.puedeQuitar" @click="quitar(e)">Quitar</button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <p class="cola__vacia" x-show="!cola.activas.length">No hay cargas en curso ni en espera.</p>
+
+          <template x-if="cola.recientes.length">
+            <div>
+              <h3 class="cola__subtitulo">Últimas cargas (24 h)</h3>
+              <table class="run__table">
+                <thead><tr><th>Estado</th><th>Archivo</th><th>Filas</th><th>Subida por</th><th>Terminó</th><th aria-label="Acciones"></th></tr></thead>
+                <tbody>
+                  <template x-for="e in cola.recientes" :key="e.id">
+                    <tr :class="{ 'cola__actual': run && e.id === run.id }">
+                      <td><span class="run__dot" :class="'run__dot--' + e.estado" aria-hidden="true"></span> <span x-text="estadoCola(e)"></span></td>
+                      <td x-text="e.archivo"></td>
+                      <td x-text="e.filas"></td>
+                      <td x-text="e.subidaPor || '—'"></td>
+                      <td x-text="hora(e.terminada)"></td>
+                      <td class="cola__acciones">
+                        <button type="button" class="btn btn--ghost btn--sm" x-show="!(run && run.id === e.id)" @click="verEjecucion(e.id)">Ver resultado</button>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </template>
         </div>
       </section>
     </main>

@@ -141,8 +141,11 @@ model CodigoRecuperacion {
 model Ejecucion {
   id           Int        @id @default(autoincrement())
   archivo      String?
+  /// en_cola -> en_proceso -> terminada | con_errores | error; o cancelada (se quito de la cola).
   estado       String     @default("en_proceso")
   creada       DateTime   @default(now()) @db.Timestamptz(6)
+  /// Cuando salio de la cola hacia n8n (NULL = aun en cola). La duracion se mide desde aqui.
+  iniciada     DateTime?  @db.Timestamptz(6)
   terminada    DateTime?  @db.Timestamptz(6)
   duracion_ms  Int?
   error        String?
@@ -151,8 +154,12 @@ model Ejecucion {
   hash_sha256  String?    @db.Char(64)
   total_filas  Int?
   ambiente     Ambiente   @default(produccion)
+  /// Filas ya validadas que esperan en la cola; se borra al salir hacia n8n.
+  carga        Json?
   usuario      Usuario?   @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
   cometidos    Cometido[]
+
+  @@index([estado, id])
 
   @@map("ejecuciones")
 }

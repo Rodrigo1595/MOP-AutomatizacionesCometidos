@@ -18,7 +18,7 @@ Para demostrar el flujo sin tocar los sistemas reales (presentación del 2026-12
   Dashboard, Reportes, "Mis cometidos" y la búsqueda por RUT muestran solo los del ambiente elegido; el correo semanal
   es solo de producción. El nombre que entrega el RRHH simulado solo se guarda si la persona no tenía nombre
   (nunca pisa el oficial).
-- **Lo que no se separa**: el bloqueo de "una carga a la vez" es común (los dos ambientes usan el mismo Chromium del
+- **Lo que no se separa**: la cola de cargas es común (corre una a la vez porque los dos ambientes usan el mismo Chromium del
   monitor) y el chatbot responde por N° de cometido sin mirar el ambiente.
 
 ## Flujo
@@ -33,13 +33,14 @@ sequenceDiagram
   U->>U: lee la plantilla .xlsm (solo celdas; rechaza fórmulas)
   U->>B: POST /api/cometidos/validar (errores por fila)
   U->>B: POST /api/subir-cometidos (JSON de celdas)
-  B->>P: crea la ejecución
-  B->>N: filas validadas y normalizadas (JSON, red interna)
-  B-->>U: 202 {ejecucionId}
+  B->>P: crea la ejecución en la cola (en_cola)
+  B->>N: si no hay otra en curso: filas validadas y normalizadas (JSON, red interna)
+  B-->>U: 202 {ejecucionId, estado, posicion}
   N->>C: script cometido-completo.js por CDP (puerto 9222)
   C->>M: RRHH, SSD, RRHH, Firmador (visible en noVNC)
   N->>B: POST :3002/internal/ejecuciones/:id/resultado
   B->>P: guarda los cometidos
+  B->>N: siguiente carga de la cola, si hay
   U->>B: consulta el estado (cada 3 s) y /api/kpis
 ```
 
@@ -134,7 +135,8 @@ curl -s http://localhost:3000/api/ejecuciones/N      # en_proceso -> terminada
 | `...no grabado (CONFIRMAR_RRHH_SSD no está en true)` | Es la traba: se llenaron los formularios sin grabar. Poner `true` cuando corresponda. |
 | `RRHH no reconoció el RUT` | El RUT no existe en RRHH o la sesión no entró (revisar usuario y clave). |
 | Cometido con varios porcentajes | La planilla trae un porcentaje por día y el RPA escribe cuántos días van a cada columna de la línea presupuestaria. Con un solo porcentaje es lo ya probado en vivo; con varios aún no se prueba: si RRHH rechaza la línea, la fila queda como excepción con su mensaje. |
-| Subir responde `409` | Hay otra ejecución `en_proceso` (de menos de 20 min + 10 min por fila de esa carga; cada cometido tarda ~6–7 min). Esperar o revisar en n8n si quedó colgada. |
+| La carga queda `en_cola` | Normal: hay otra en curso y empieza sola cuando termine (se ve en "Cola de cargas", también al volver a la página). Una carga en curso se da por colgada tras 20 min + 10 min por fila (cada cometido tarda ~6–7 min) y la siguiente parte igual; revisar en n8n. |
+| Subir responde `409` | La cola ya tiene 10 cargas esperando. Esperar o quitar alguna de la cola. |
 | `ECONNREFUSED ...:9222` o el monitor no se mueve | Puerto 9222 (comando de arriba); si `vpn-connector` se recreó, recrear también `n8n` (comparte su red). |
 | Dashboard dice "Sin conexión con el backend" | El backend está caído o falla la BD. |
 | En local, el backend no conecta a Postgres | El volumen `postgres_data` conserva la contraseña con la que se creó; no coincide con tu `.env` actual. |

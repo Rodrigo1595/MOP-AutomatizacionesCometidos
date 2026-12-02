@@ -1,6 +1,7 @@
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_MESSAGES = 12;
 const POLL_MS = 3000;
+const COLA_MS = 5000;
 const POLL_TIMEOUT_MS = 15 * 60 * 1000;
 const HOJA_CARGA = "Cometidos";
 const MAX_FILAS_LEIDAS = 202; // encabezado + 200 filas + 1 para detectar que sobran
@@ -87,16 +88,71 @@ function xlsUploader() {
     saving: false,
     saved: false,
     saveError: "",
-    run: null, // { id, estado, filas, error } de la ejecución en curso
+    run: null, // { id, estado, posicion, filas, error } de la ejecución que se está mirando
     pollTimer: null,
+    pollDesde: 0,
+    // Cola de cargas del servidor (GET /api/cola): sigue ahí aunque se cierre la página.
+    cola: { activas: [], recientes: [] },
+    colaError: "",
+    colaTimer: null,
     links: observeLinks(),
 
+    // Se puede subir otra planilla aunque haya una en curso: queda en la cola.
     get canSave() {
-      return this.file && this.carga && !this.validating && this.errors.length === 0 && !this.runActive;
+      return this.file && this.carga && !this.validating && this.errors.length === 0;
     },
 
     get runActive() {
-      return !!this.run && this.run.estado === "en_proceso";
+      return !!this.run && (this.run.estado === "en_proceso" || this.run.estado === "en_cola");
+    },
+
+    // Al entrar (o volver) a la página: muestra la cola y retoma el avance de la carga en curso.
+    async init() {
+      await this.cargarCola();
+      const enCurso = this.cola.activas.find((e) => e.estado === "en_proceso" && e.id);
+      const mia = this.cola.activas.find((e) => e.id);
+      if (enCurso || mia) this.verEjecucion((enCurso || mia).id);
+      this.colaTimer = setInterval(() => this.cargarCola(), COLA_MS);
+    },
+
+    async cargarCola() {
+      try {
+        const res = await authFetch("/api/cola");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `el servidor respondió ${res.status}.`);
+        this.cola = { activas: data.activas || [], recientes: data.recientes || [] };
+        this.colaError = "";
+      } catch (err) {
+        this.colaError = `No se pudo leer la cola: ${err.message}`;
+      }
+    },
+
+    verEjecucion(id) {
+      this.run = { id, estado: "consultando", posicion: 0, filas: [], error: null };
+      this.startPolling(Date.now());
+    },
+
+    async quitar(item) {
+      if (!confirm(`¿Quitar "${item.archivo}" de la cola? Sus cometidos no se procesarán.`)) return;
+      try {
+        const res = await authFetch(`/api/ejecuciones/${item.id}`, { method: "DELETE" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `el servidor respondió ${res.status}.`);
+        if (this.run && this.run.id === item.id) this.verEjecucion(item.id);
+      } catch (err) {
+        alert(`No se pudo quitar la carga: ${err.message}`);
+      }
+      this.cargarCola();
+    },
+
+    estadoCola(e) {
+      if (e.estado === "en_proceso") return "En curso";
+      if (e.estado === "en_cola") return `En cola (lugar ${e.posicion})`;
+      return { terminada: "Terminada", con_errores: "Con errores", error: "No se pudo iniciar", cancelada: "Quitada de la cola" }[e.estado] || e.estado;
+    },
+
+    hora(iso) {
+      return iso ? new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }) : "—";
     },
 
     handleSelect(event) {
@@ -190,8 +246,15 @@ function xlsUploader() {
         if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}`);
 
         this.saved = true;
-        this.run = { id: data.ejecucionId, estado: "en_proceso", filas: [], error: null };
+        this.run = { id: data.ejecucionId, estado: data.estado, posicion: data.posicion || 0, filas: [], error: null };
         this.startPolling(Date.now());
+        // Libera el selector para poder subir la siguiente planilla (queda en la cola).
+        this.file = null;
+        this.carga = null;
+        this.success = false;
+        this.warnings = [];
+        this.$refs.fileInput.value = "";
+        this.cargarCola();
       } catch (err) {
         this.saveError = `No se pudo iniciar la automatización. ${err.message}`;
       } finally {
@@ -201,23 +264,29 @@ function xlsUploader() {
 
     startPolling(desde) {
       this.stopPolling();
-      this.pollTimer = setInterval(async () => {
-        if (Date.now() - desde > POLL_TIMEOUT_MS) {
-          this.stopPolling();
-          this.run.estado = "sin_respuesta";
-          this.run.error = "n8n no informó el resultado a tiempo. Revisa la ejecución en n8n.";
-          return;
-        }
-        try {
-          const res = await authFetch(`/api/ejecuciones/${this.run.id}`);
-          if (!res.ok) return;
-          const data = await res.json();
-          this.run = { id: data.id, estado: data.estado, filas: data.filas, error: data.error };
-          if (data.estado !== "en_proceso") this.stopPolling();
-        } catch {
-          /* error de red transitorio: se reintenta en el próximo ciclo */
-        }
-      }, POLL_MS);
+      this.pollDesde = desde;
+      this.pollTimer = setInterval(() => this.consultarRun(), POLL_MS);
+      this.consultarRun();
+    },
+    async consultarRun() {
+      if (!this.run) return;
+      if (Date.now() - this.pollDesde > POLL_TIMEOUT_MS) {
+        this.stopPolling();
+        this.run.estado = "sin_respuesta";
+        this.run.error = "n8n no informó el resultado a tiempo. Revisa la ejecución en n8n.";
+        return;
+      }
+      try {
+        const res = await authFetch(`/api/ejecuciones/${this.run.id}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        // El plazo de espera de n8n cuenta desde que la carga sale de la cola.
+        if (data.estado === "en_cola") this.pollDesde = Date.now();
+        this.run = { id: data.id, estado: data.estado, posicion: data.posicion || 0, filas: data.filas, error: data.error };
+        if (data.estado !== "en_proceso" && data.estado !== "en_cola") this.stopPolling();
+      } catch {
+        /* error de red transitorio: se reintenta en el próximo ciclo */
+      }
     },
 
     stopPolling() {
@@ -227,6 +296,9 @@ function xlsUploader() {
 
     runLabel() {
       const labels = {
+        en_cola: `En cola (lugar ${this.run.posicion}): empieza cuando termine la anterior`,
+        consultando: "Consultando estado…",
+        cancelada: "Quitada de la cola",
         en_proceso: "Automatización en curso…",
         terminada: "Automatización terminada",
         con_errores: "Terminada con errores",

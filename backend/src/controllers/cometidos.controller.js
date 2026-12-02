@@ -1,9 +1,8 @@
 // Carga de cometidos (plantilla oficial) y estado de un cometido para el chatbot.
-const { MAX_CARGA_BYTES, CARGA_COLGADA, ROLES_BUSQUEDA } = require('../config');
+const { MAX_CARGA_BYTES, ROLES_BUSQUEDA } = require('../config');
 const { json, leerJson } = require('../http/respuesta');
 const { validarCarga } = require('../services/validar-cometidos');
-const { enviarCarga } = require('../services/n8n.service');
-const { firmantesDe } = require('../services/firmantes.service');
+const { despachar } = require('../services/cola.service');
 const { estadoParaChatbot, deRut } = require('../services/cometidos.service');
 const { normalizarRut } = require('../services/rut');
 const ejecuciones = require('../models/ejecucion.model');
@@ -37,7 +36,9 @@ async function validar(req, res) {
 }
 
 // POST /api/subir-cometidos?nombre=archivo.xlsx   Body: { encabezados, filas }
-// Valida, crea la ejecucion con sus cometidos y manda a n8n { ejecucion, filas } ya normalizado.
+// Valida y deja la carga en la cola con sus cometidos; si no hay otra en curso sale
+// de inmediato hacia n8n (services/cola.service.js). Responde 202 con
+// estado 'en_proceso' o 'en_cola' (+ posicion).
 async function subir(req, res, { url, sesion, ambiente }) {
   const data = await leerCarga(req, res);
   if (!data) return;
@@ -48,24 +49,26 @@ async function subir(req, res, { url, sesion, ambiente }) {
     .replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 200);
   let creada;
   try {
-    creada = await ejecuciones.crearSiLibre(nombre, CARGA_COLGADA, { usuarioId: sesion.id, filas: r.filas, ambiente });
+    creada = await ejecuciones.encolar(nombre, { usuarioId: sesion.id, filas: r.filas, ambiente });
   } catch (err) {
     console.error('No se pudo crear la ejecucion:', err.message);
     return json(res, 503, { error: 'Base de datos no disponible.' });
   }
-  if (creada.enCursoId) {
-    return json(res, 409, { error: 'Ya hay una automatización en curso. Espera a que termine.', ejecucionId: creada.enCursoId });
+  if (creada.llena) {
+    return json(res, 409, { error: `La cola está llena (${ejecuciones.MAX_EN_COLA} cargas esperando). Intenta cuando avance.` });
   }
 
   const ejecucionId = creada.id;
-  try {
-    await enviarCarga(ejecucionId, r.filas, ambiente, await firmantesDe(ambiente));
-    json(res, 202, { ejecucionId, estado: 'en_proceso', filas: r.filas.length, advertencias: r.advertencias, ambiente });
-  } catch (err) {
-    console.error(`Envio a n8n fallo (ejecucion ${ejecucionId}):`, err.causa ? err.causa.message : err.message);
-    await ejecuciones.marcarError(ejecucionId, err.message).catch(() => {});
-    if (!res.headersSent) json(res, 502, { error: 'No se pudo iniciar la automatización en n8n.', ejecucionId });
+  await despachar().catch((err) => console.error(`Cola de cargas: ${err.message}`));
+  const ej = await ejecuciones.obtener(ejecucionId);
+  if (ej && ej.estado === 'error') {
+    return json(res, 502, { error: 'No se pudo iniciar la automatización en n8n.', ejecucionId });
   }
+  const estado = ej ? ej.estado : 'en_cola';
+  json(res, 202, {
+    ejecucionId, estado, posicion: estado === 'en_cola' ? await ejecuciones.posicion(ejecucionId) : 0,
+    filas: r.filas.length, advertencias: r.advertencias, ambiente,
+  });
 }
 
 // GET /api/cometidos/:id (puerto interno, lo usa el chatbot).

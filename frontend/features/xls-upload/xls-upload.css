@@ -372,3 +372,58 @@
 
 .run__good { color: #1f6b4a; font-weight: 600; }
 .run__bad { color: #b03a3a; font-weight: 600; }
+
+/* Cola de cargas (vive en el servidor) */
+.run__dot--en_cola { background-color: var(--color-primary); }
+.run__dot--cancelada { background-color: var(--color-gray-b); }
+
+.cola {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  background-color: var(--color-white);
+  border: 1px solid var(--color-bordes);
+  border-radius: 0.5rem;
+}
+
+.cola__titulo {
+  margin: 0;
+  color: var(--color-titulos);
+  font-size: 1.1rem;
+}
+
+.cola__subtitulo {
+  margin: 1.25rem 0 0;
+  color: var(--color-titulos);
+  font-size: 0.95rem;
+}
+
+.cola__ayuda,
+.cola__vacia {
+  margin: 0.4rem 0 0;
+  color: var(--color-gray-a);
+  font-size: 0.85rem;
+}
+
+.cola .run__dot {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.cola__actual td {
+  background-color: rgba(0, 111, 179, 0.06);
+}
+
+.cola__acciones {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.btn--sm {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.cola__quitar {
+  margin-left: 0.3rem;
+  color: var(--color-secondary);
+}
