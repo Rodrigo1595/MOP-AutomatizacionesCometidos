@@ -14,6 +14,8 @@ stub('models/cometido.model', {
   ultimosDias: async () => [],
   conHistorialEntre: async (desde, hasta) => { pedidos.push([desde, hasta]); return filasHistorial; },
 });
+// El controlador carga el correo semanal (que usa Prisma): sin BD en la CI.
+stub('services/reporte-semanal.service', { enviarAhora: async () => ({ estado: 'enviado' }) });
 
 const reportes = require('../src/services/reportes.service');
 const { listar, detalle } = require('../src/controllers/reportes.controller');
