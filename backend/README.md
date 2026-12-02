@@ -109,13 +109,12 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   Una fila sin resultado (o con el de otro RUT) queda en `excepcion` y la ejecución pasa a `con_errores`, aunque n8n
   haya informado bien las demás.
   `monto_clp` y `saldo_td5_clp` son `bigint`: el modelo los convierte a número antes de responder.
-  `origen`, `rut` y `solicitante` quedaron sin uso y se eliminan en la próxima migración.
 - `roles`: `Administrador`, `Supervisor`, `Analista RRHH`, `Consulta` (sembrados con `ON CONFLICT DO NOTHING`).
 - `usuarios`: según el MER (`persona_id` UK, `email` UK en minúsculas, `password_hash` bcrypt, `activo`,
   `intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `creado_en`, `actualizado_en`) + `unidad`,
   `email_verificado_en` y `sesiones_desde`. `password_hash` es NULL mientras la persona no use su invitación. El RUT y el nombre
   están en `persona`; la API los sigue entregando en el usuario. Solo el superusuario del `.env` no tiene persona (se
-  muestra como "Administrador"). `rut` y `nombre` de esta tabla quedaron sin uso y se eliminan en la próxima migración.
+  muestra como "Administrador").
   Cambiar el RUT de un usuario al de una persona que ya existe lo asocia a ella **sin renombrarla** (su nombre es el
   de RRHH y está en sus cometidos), salvo que en el mismo cambio se edite también el nombre.
 - `tokens_correo`: enlaces enviados por correo (solo el SHA-256 del token), ver "Invitación y verificación de correo".

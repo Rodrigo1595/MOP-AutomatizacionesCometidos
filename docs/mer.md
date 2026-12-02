@@ -74,7 +74,6 @@ erDiagram
         int dias_cometido
         text considerando
         bigint monto_clp "lo calcula RRHH"
-        numeric porcentaje_cometido "sin uso desde 2026-11-17"
         varchar imputacion_td5
         bigint saldo_td5_clp "puede ser negativo"
         varchar numero_cometido_rrhh "N° de Cometido de RRHH"
@@ -158,7 +157,7 @@ erDiagram
 - **Ya creadas** (PR #35): `roles`, `usuarios`, `ejecuciones`, `estados_proceso`, `log_operaciones`, `alertas` y `reportes_diarios`.
 - **`persona` y `cometidos` según el MER** (migración `20261116120000_persona_y_cometidos_mer`, punto 2 del TODO): `persona` creada y poblada; `cometidos` con los renombres (`numero_cometido_rrhh`, `numero_proceso_ssd` UK, `numero_expediente_firmador`, `monto_clp`, `creado_en`) y las columnas nuevas; enum `estado_cometido` en `cometidos.estado` y `estados_proceso.etapa`. Las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian.
 - **`cometido_dias`** (migración `20261117120000_cometido_dias`, 2026-11-17): cada día del cometido con su porcentaje de viático (columnas Fecha Cometido N / Porc. Cometido N de la plantilla). `monto_clp` ya no viene de la planilla: lo calcula RRHH y llega con el resultado del RPA.
-- **Columnas antiguas sin uso**, que elimina la migración B: `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.porcentaje_cometido` (reemplazada por `cometido_dias`).
+- **Columnas antiguas eliminadas** (migración B, `20261202120000_quitar_columnas_antiguas`, 2026-12-02): `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.porcentaje_cometido` (reemplazada por `cometido_dias`). La migración se detiene sin borrar nada si algún usuario con RUT quedó sin persona.
 - **`log_operaciones` y `reportes_diarios`** (2026-11-18): con cada resultado de n8n se guarda una operación por sistema que alcanzó el cometido (RRHH, SSD, RRHH, Firmador; `EXITOSO` o el `ERROR` donde se cortó), enlazada al reporte del día de Chile (`PENDIENTE`, con sus totales). El correo es **semanal** (lunes 08:00, la semana anterior) y marca los 7 días `ENVIADO`/`FALLIDO`; no hay correo diario, para ahorrar envíos de Resend. `alertas` sigue sin uso.
 - **`parametros`** (migración `20261118120000_parametros`, 2026-11-18): maestro de parámetros en árbol (`padre_id` → `parametros.id`, NULL = raíz; `nombre`, `valor`, `clave` UK solo para los que usa el sistema, `actualizado_por` → `usuarios`). Fuera del MER original.
 - **Sin llenar todavía** (el RPA no entrega el dato): `saldo_td5_clp`, `firmado_en`, `min_rrhh`, `min_ssd` y `min_firma`. `min_total` es la duración de la ejecución dividida por sus filas.
@@ -185,6 +184,6 @@ Reglas:
 
 Migración en dos pasos:
 - **A** (`20261116120000_persona_y_cometidos_mer`): borrar el historial de ejemplo y los cometidos procesados contra legacy-mocks (anteriores al 2026-11-14 14:01 -03), crear `persona`, poblarla desde los cometidos de n8n agrupando por RUT (nombre de RRHH, el más reciente) y desde `usuarios` (salvo el superusuario), agregar y llenar `persona_id`, y marcar los `NOT NULL`. Las columnas antiguas siguen. Empieza con verificaciones: si hay un usuario sin RUT (aparte del superusuario), un cometido sin RUT o sin ningún nombre para su RUT, N° de Proceso SSD repetidos o estados fuera del enum, se detiene sin cambiar nada.
-- **B** (otro PR, después de verificar en producción que ningún usuario ni cometido quedó sin persona): eliminar `usuarios.rut`, `usuarios.nombre`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.origen`.
+- **B** (`20261202120000_quitar_columnas_antiguas`, 2026-12-02): eliminar `usuarios.rut`, `usuarios.nombre`, `cometidos.rut`, `cometidos.solicitante`, `cometidos.origen` y `cometidos.porcentaje_cometido`. Verifica antes que ningún usuario con RUT haya quedado sin persona (`cometidos.persona_id` ya es `NOT NULL` desde la A).
 
 Hacer un backup antes de A: borrar el historial de ejemplo no se puede deshacer.
