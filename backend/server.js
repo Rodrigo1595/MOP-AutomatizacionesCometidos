@@ -19,6 +19,7 @@ const mfaCripto = require('./src/services/mfa-cripto');
 const { MFA_OBLIGATORIO } = require('./src/config');
 const { iniciarBd } = require('./src/db/iniciar');
 const reporteSemanal = require('./src/services/reporte-semanal.service');
+const colaCargas = require('./src/services/cola.service');
 const publico = require('./src/routes/publico');
 const interno = require('./src/routes/interno');
 
@@ -31,5 +32,5 @@ if (!mfaCripto.configurado()) {
 } else {
   console.log(`MFA: ${MFA_OBLIGATORIO ? 'obligatorio para todos los roles' : 'opcional (cada persona lo activa en Mi cuenta)'}`);
 }
-// El correo semanal parte cuando la BD esta lista (migraciones aplicadas).
-iniciarBd().then(() => reporteSemanal.iniciar());
+// El correo semanal y la cola de cargas parten cuando la BD esta lista (migraciones aplicadas).
+iniciarBd().then(() => { reporteSemanal.iniciar(); colaCargas.iniciar(); });

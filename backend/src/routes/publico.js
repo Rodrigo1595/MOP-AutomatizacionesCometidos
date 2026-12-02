@@ -68,6 +68,9 @@ const RUTAS_CON_SESION = [
   // Manda un correo a los destinatarios del reporte: solo Administrador.
   { metodo: 'POST', ruta: /^\/api\/reportes\/enviar$/, handler: soloAdminReporte(reportesCtrl.enviar) },
   { metodo: 'GET', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: soloCarga(ejecucionesCtrl.obtener) },
+  // Cola de cargas (pagina de subida) y quitar una carga que aun no empieza.
+  { metodo: 'GET', ruta: /^\/api\/cola$/, handler: soloCarga(ejecucionesCtrl.cola) },
+  { metodo: 'DELETE', ruta: /^\/api\/ejecuciones\/(\d+)$/, handler: soloCarga(ejecucionesCtrl.cancelar) },
   { metodo: 'GET', ruta: /^\/api\/roles$/, handler: soloAdmin(usuariosCtrl.listarRoles) },
   { metodo: 'GET', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.listar) },
   { metodo: 'POST', ruta: /^\/api\/usuarios$/, handler: soloAdmin(usuariosCtrl.crear) },
