@@ -41,6 +41,31 @@ async function ultimosDias(dias) {
   return filas.map(({ persona, monto_clp, ...c }) => ({ ...c, nombre: persona.nombre, monto_clp: aNumero(monto_clp) }));
 }
 
+// Cometidos creados en [desde, hasta) con su historial, para el detalle de un
+// reporte. El mas antiguo primero (orden en que se procesaron).
+async function conHistorialEntre(desde, hasta) {
+  const filas = await prisma.cometido.findMany({
+    where: { creado_en: { gte: desde, lt: hasta } },
+    select: {
+      id: true, ejecucion_id: true, numero_fila: true, creado_en: true, unidad: true,
+      numero_cometido_rrhh: true, numero_proceso_ssd: true, numero_expediente_firmador: true,
+      estado: true, excepcion: true, monto_clp: true, min_total: true,
+      persona: { select: { rut: true, nombre: true } },
+      // Lo grabado en una misma transaccion comparte creado_en: el id da el orden.
+      estados_proceso: { select: { etapa: true, detalle: true, creado_en: true }, orderBy: [{ creado_en: 'asc' }, { id: 'asc' }] },
+      log_operaciones: {
+        select: { sistema: true, resultado: true, intento: true, detalle: true, creado_en: true },
+        orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
+      },
+    },
+    orderBy: { creado_en: 'asc' },
+    take: 2000,
+  });
+  return filas.map(({ persona, monto_clp, log_operaciones, ...c }) => ({
+    ...c, rut: persona.rut, nombre: persona.nombre, monto_clp: aNumero(monto_clp), operaciones: log_operaciones,
+  }));
+}
+
 async function deEjecucion(ejecucionId) {
   const filas = await prisma.cometido.findMany({
     where: { ejecucion_id: ejecucionId },
@@ -108,7 +133,9 @@ async function cambiarEstado(tx, id, data) {
 // persona y queda en log_operaciones. Recibe el cliente de la transaccion (`tx`).
 // Devuelve cuantos cometidos quedaron en excepcion por no tener resultado (o por
 // traer el de otro RUT): la ejecucion no puede quedar `terminada` con esas filas.
-async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal) {
+// Cada fila trae `operaciones` (ver services/operaciones-rpa.js): se guardan en
+// log_operaciones con el `reporteId` del dia (NULL si el reporte ya se envio).
+async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal, reporteId = null) {
   const cometidos = await tx.cometido.findMany({
     where: { ejecucion_id: ejecucionId },
     select: { id: true, persona: { select: { id: true, rut: true, nombre: true } } },
@@ -127,13 +154,12 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal)
     // Monto que calculo RRHH (la planilla ya no lo trae). Se guarda aunque la
     // fila falle despues, si el RPA alcanzo a leerlo.
     const monto = Number.isSafeInteger(r.monto) && r.monto >= 0 ? { monto_clp: r.monto } : {};
-    await cambiarEstado(tx, c.id, {
-      ...monto,
-      estado: r.ok ? 'en_firma' : 'excepcion',
-      excepcion: r.ok ? null : (r.error || 'Error no especificado').slice(0, 300),
-      numero_proceso_ssd: texto(r.numeroProceso), numero_cometido_rrhh: texto(r.numeroCometido),
-      numero_expediente_firmador: texto(r.numeroExpediente), min_total: minPorFila,
-    });
+    // Minutos en cada sistema que midio el RPA (`tiempos`, en ms). NULL si no llego a
+    // ese sistema o el valor no es razonable (resultados de antes no lo traen).
+    const t = r.tiempos && typeof r.tiempos === 'object' ? r.tiempos : {};
+    const minDe = (ms) => (Number.isFinite(ms) && ms > 0 && ms < 86400000 ? ms / 60000 : null);
+    // Se graba en el orden en que paso (nombre, operaciones, etapa final): cada
+    // registro toma la hora al escribirse y el historial se ordena por hora.
     // RRHH lee el nombre apenas se ingresa el RUT: sirve aunque la fila falle despues
     // (si el RPA lo informa). Una persona nueva lo recibe aqui por primera vez.
     const nombreRrhh = r.nombre ? String(r.nombre).trim().slice(0, 150) : '';
@@ -141,15 +167,29 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal)
       await tx.persona.update({ where: { id: c.persona.id }, data: { nombre: nombreRrhh, actualizado_en: new Date() } });
       await tx.logOperacion.create({
         data: {
-          cometido_id: c.id, sistema: 'RRHH', resultado: 'EXITOSO', intento: 1,
+          cometido_id: c.id, sistema: 'RRHH', resultado: 'EXITOSO', intento: 1, reporte_id: reporteId,
           detalle: c.persona.nombre
             ? `Nombre actualizado con el oficial de RRHH (antes: ${c.persona.nombre}).`
             : 'Nombre tomado de RRHH (la persona no tenía nombre registrado).',
         },
       });
     }
+    // Lo que hizo el RPA en cada sistema (RRHH, SSD, Firmador), en orden.
+    for (const op of r.operaciones || []) {
+      await tx.logOperacion.create({
+        data: { cometido_id: c.id, sistema: op.sistema, resultado: op.resultado, intento: 1, detalle: op.detalle, reporte_id: reporteId },
+      });
+    }
+    await cambiarEstado(tx, c.id, {
+      ...monto,
+      estado: r.ok ? 'en_firma' : 'excepcion',
+      excepcion: r.ok ? null : (r.error || 'Error no especificado').slice(0, 300),
+      numero_proceso_ssd: texto(r.numeroProceso), numero_cometido_rrhh: texto(r.numeroCometido),
+      numero_expediente_firmador: texto(r.numeroExpediente), min_total: minPorFila,
+      min_rrhh: minDe(t.rrhh), min_ssd: minDe(t.ssd), min_firma: minDe(t.firmador),
+    });
   }
   return sinResultado;
 }
 
-module.exports = { porNumero, ultimosDias, deEjecucion, porRut, crearDeCarga, excepcionEnCarga, aplicarResultado };
+module.exports = { porNumero, ultimosDias, conHistorialEntre, deEjecucion, porRut, crearDeCarga, excepcionEnCarga, aplicarResultado };

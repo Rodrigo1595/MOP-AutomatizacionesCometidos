@@ -8,15 +8,16 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 // --- BD falsa ----------------------------------------------------------------
-let personas; let usuarios; let cometidos; let ejecuciones; let logs;
+let personas; let usuarios; let cometidos; let ejecuciones; let logs; let reportes;
 beforeEach(() => {
+  reportes = [];
   personas = [
     { id: 1, rut: '11111111-1', nombre: 'ANA PEREZ' },
     { id: 2, rut: '22222222-2', nombre: 'BENITO SOTO (nombre oficial de RRHH)' },
   ];
   usuarios = [{ id: 10, persona_id: 1, email: 'ana@ejemplo.cl' }];
   cometidos = [];
-  ejecuciones = [{ id: 5 }];
+  ejecuciones = [{ id: 5, creada: new Date('2026-11-18T12:00:00Z') }];
   logs = [];
 });
 
@@ -43,6 +44,7 @@ const tx = {
   },
   cometido: {
     create: async ({ data }) => { const { estados_proceso, ...d } = data; cometidos.push({ id: cometidos.length + 1, ...d }); },
+    count: async ({ where }) => cometidos.filter((c) => c.ejecucion_id === where.ejecucion_id).length,
     findMany: async ({ where }) => cometidos.filter((c) => c.ejecucion_id === where.ejecucion_id)
       // Copia, como Prisma: no cambia si luego se actualiza la persona.
       .map((c) => ({ id: c.id, persona: { ...personas.find((p) => p.id === c.persona_id) } })),
@@ -52,7 +54,18 @@ const tx = {
     findUnique: async ({ where }) => ejecuciones.find((e) => e.id === where.id) || null,
     update: async ({ where, data }) => Object.assign(ejecuciones.find((e) => e.id === where.id), data),
   },
-  logOperacion: { create: async ({ data }) => logs.push(data) },
+  logOperacion: {
+    create: async ({ data }) => logs.push(data),
+    count: async ({ where }) => logs.filter((l) => l.reporte_id === where.reporte_id && l.resultado === where.resultado).length,
+  },
+  reporteDiario: {
+    upsert: async ({ where, create }) => {
+      let r = reportes.find((x) => x.fecha.getTime() === where.fecha.getTime());
+      if (!r) reportes.push((r = { id: reportes.length + 1, ...create }));
+      return { id: r.id, estado: r.estado };
+    },
+    update: async ({ where, data }) => Object.assign(reportes.find((r) => r.id === where.id), data),
+  },
 };
 const archivo = require.resolve(path.join('..', 'src', 'db', 'prisma'));
 require.cache[archivo] = {
@@ -202,4 +215,92 @@ test('usuario que pasa a una persona sin nombre (creada por una carga) le da el 
   await usuarioModel.actualizar(10, { rut: '44444444-4', nombre: 'ANA PEREZ' });
   assert.equal(usuarios[0].persona_id, 3);
   assert.equal(personas[2].nombre, 'ANA PEREZ');
+});
+
+// --- Operaciones por sistema y reporte diario --------------------------------
+
+const { procesarResultado } = require('../src/services/ejecuciones.service');
+
+test('el resultado guarda las operaciones por sistema enlazadas al reporte del dia, con sus totales', async () => {
+  cargaDeTres();
+  const r = procesarResultado({
+    ok: false, duracionMs: 180000,
+    resultado: { filas: [
+      { ...ok('11111111-1'), numeroExpediente: '71', pasos: [] },
+      { ok: false, rut: '22222222-2', error: 'Timeout', pasos: ['RRHH: login', 'SSD: login'] },
+      { ok: false, rut: '33333333-3', error: 'Timeout', pasos: ['RRHH: login'] },
+    ] },
+  }, new Date('2026-11-18T15:00:00Z'));
+  await ejecucionModel.guardarResultado(5, r);
+
+  assert.equal(reportes.length, 1);
+  assert.equal(reportes[0].fecha.toISOString(), '2026-11-18T00:00:00.000Z');
+  assert.equal(reportes[0].estado, 'PENDIENTE');
+  assert.deepEqual(
+    logs.map((l) => `${l.cometido_id}:${l.sistema}:${l.resultado}`),
+    ['1:RRHH:EXITOSO', '1:SSD:EXITOSO', '1:RRHH:EXITOSO', '1:FIRMADOR:EXITOSO', '2:RRHH:EXITOSO', '2:SSD:ERROR', '3:RRHH:ERROR'],
+  );
+  assert.ok(logs.every((l) => l.reporte_id === 1));
+  assert.equal(reportes[0].total_exitosas, 5);
+  assert.equal(reportes[0].total_errores, 2);
+});
+
+test('una segunda carga el mismo dia suma al mismo reporte', async () => {
+  cargaDeTres();
+  const r = procesarResultado({ ok: true, duracionMs: 1, resultado: { filas: [ok('11111111-1'), ok('22222222-2'), ok('33333333-3')] } },
+    new Date('2026-11-18T15:00:00Z'));
+  await ejecucionModel.guardarResultado(5, r);
+  await ejecucionModel.guardarResultado(5, r);
+  assert.equal(reportes.length, 1);
+  assert.equal(reportes[0].total_exitosas, 24);
+});
+
+test('si el reporte del dia ya se envio, las operaciones quedan sin reporte (no informadas)', async () => {
+  reportes.push({ id: 1, fecha: new Date('2026-11-18T00:00:00Z'), estado: 'ENVIADO', total_exitosas: 9, total_errores: 0 });
+  cargaDeTres();
+  const r = procesarResultado({ ok: true, duracionMs: 1, resultado: { filas: [ok('11111111-1'), ok('22222222-2'), ok('33333333-3')] } },
+    new Date('2026-11-18T15:00:00Z'));
+  await ejecucionModel.guardarResultado(5, r);
+  assert.equal(logs.length, 12);
+  assert.ok(logs.every((l) => l.reporte_id === null));
+  assert.equal(reportes[0].total_exitosas, 9);
+});
+
+// --- Duracion medida por el backend ------------------------------------------
+
+test('la duracion es de la subida al resultado (no la de n8n) y se reparte entre los cometidos de la carga', async () => {
+  cargaDeTres();
+  // n8n manda 1 ms (lo que pasaba en produccion): se ignora.
+  const r = procesarResultado({ ok: true, duracionMs: 1, resultado: { filas: [ok('11111111-1'), ok('22222222-2'), ok('33333333-3')] } });
+  await ejecucionModel.guardarResultado(5, r, new Date('2026-11-18T12:06:00Z'));
+  assert.equal(ejecuciones[0].duracion_ms, 360000);
+  assert.deepEqual(cometidos.map((c) => c.min_total), [2, 2, 2]);
+});
+
+test('aunque el resultado traiga menos filas, el tiempo se divide por los cometidos de la carga', async () => {
+  cargaDeTres();
+  await ejecucionModel.guardarResultado(5, procesarResultado({ ok: true, resultado: { filas: [ok('11111111-1')] } }),
+    new Date('2026-11-18T12:03:00Z'));
+  assert.deepEqual(cometidos.map((c) => c.min_total), [1, 1, 1]);
+});
+
+test('guarda los minutos por sistema que mide el RPA; lo que no llego o es raro queda NULL', async () => {
+  cargaDeTres();
+  const r = procesarResultado({ ok: false, resultado: { filas: [
+    { ...ok('11111111-1'), numeroExpediente: '7', tiempos: { rrhh: 90000, ssd: 30000, firmador: 60000 } },
+    { ok: false, rut: '22222222-2', error: 'Timeout', pasos: ['RRHH: login', 'SSD: login'], tiempos: { rrhh: 45000, ssd: 12000, firmador: 0 } },
+    { ...ok('33333333-3'), tiempos: { rrhh: 'x', ssd: -5, firmador: 1e12 } },
+  ] } });
+  await ejecucionModel.guardarResultado(5, r, new Date('2026-11-18T12:06:00Z'));
+  assert.deepEqual(cometidos.map((c) => [c.min_rrhh, c.min_ssd, c.min_firma]), [
+    [1.5, 0.5, 1],
+    [0.75, 0.2, null],
+    [null, null, null],
+  ]);
+});
+
+test('un resultado sin `tiempos` (anterior al 2026-11-18) deja los minutos por sistema en NULL', async () => {
+  cargaDeTres();
+  await ejecucionModel.guardarResultado(5, procesarResultado({ ok: true, resultado: { filas: [ok('11111111-1')] } }));
+  assert.equal(cometidos[0].min_rrhh, null);
 });

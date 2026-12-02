@@ -57,6 +57,12 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `POST /api/subir-cometidos?nombre=` | **Administrador / Analista RRHH.** Mismo JSON. `400` con `errores` si no valida, `409` si ya hay una ejecución en curso, `413` si pasa de 512 KB, `415` si no es JSON. Si valida: crea la ejecución y sus cometidos (`en_proceso`, con quién subió la carga), manda `{ejecucion, filas}` normalizado al webhook de n8n y responde `202 {ejecucionId, estado, filas, advertencias}`. Ver [Carga de cometidos](#carga-de-cometidos-plantilla-oficial). |
 | `GET /api/ejecuciones/:id` | **Administrador / Analista RRHH.** Estado de la ejecución (`en_proceso`, `terminada`, `con_errores`, `error`) y sus filas `{numero_fila, rut, nombre, numero_proceso_ssd, numero_cometido_rrhh, numero_expediente_firmador, estado, excepcion}`. |
 | `GET /api/kpis?days=` | **Administrador / Supervisor / Analista RRHH.** Cometidos de los últimos `2×days` días (hasta 2000). El frontend calcula los indicadores. |
+| `GET /api/reportes?periodo=diario\|semanal` | **Administrador / Supervisor / Analista RRHH.** Totales por día (últimos 31) o por semana de lunes a domingo (últimas 12), en hora de Chile; solo períodos con cometidos. |
+| `GET /api/reportes/:periodo/:aaaa-mm-dd` | **Administrador / Supervisor / Analista RRHH.** Cometidos de ese día o semana (cualquier fecha de la semana sirve) con su historial de etapas (`estados_proceso`) y operaciones por sistema (`log_operaciones`). `400` si el período o la fecha no son válidos. |
+| `GET /api/parametros?padre=` | **Solo Administrador.** Un nivel del maestro de parámetros: `{ nivel, ruta, parametros }` (sin `padre` = nivel raíz; cada parámetro trae cuántos `hijos` tiene). |
+| `POST /api/parametros` | **Solo Administrador.** `{ padre_id, nombre, valor }`. Nombre 1–100 caracteres sin repetir entre hermanos (sin distinguir mayúsculas, `409`); valor opcional hasta 1000; sin saltos de línea; hasta 10 niveles. |
+| `PUT /api/parametros/:id` | **Solo Administrador.** `{ nombre?, valor? }`. Un parámetro con `clave` (lo usa el sistema) solo cambia su valor, con el formato que exija esa clave. |
+| `DELETE /api/parametros/:id` | **Solo Administrador.** `409` si tiene subniveles (se eliminan antes) y `400` si tiene `clave`. |
 | `GET /api/mis-cometidos` | **Cualquier rol.** Cometidos procesados del RUT del usuario de la sesión → `200 {rut, cometidos: [{numero_cometido_rrhh, numero_expediente_firmador, numero_proceso_ssd, nombre, estado, creado_en, monto_clp}]}`. Sin RUT en el usuario → `{rut: null, cometidos: []}`. El texto de `excepcion` solo va para los roles de abajo. |
 | `GET /api/cometidos?rut=` | **Administrador / Supervisor / Analista RRHH.** Lo mismo para cualquier RUT (acepta puntos y guion), con `excepcion`. `400` si el RUT no es válido. |
 | `POST /api/chat` | **Administrador / Supervisor / Analista RRHH.** Proxy hacia el chatbot. |
@@ -75,8 +81,24 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   las ejecuciones anteriores no los tienen.
 - `estados_proceso`, `log_operaciones`, `alertas`, `reportes_diarios`: según el MER (historial de etapas, operaciones
   del RPA por sistema, alertas de saldo TD5 / excepción técnica, reporte diario). `estados_proceso` guarda cada cambio
-  de estado de un cometido y `log_operaciones` el cambio de nombre que trae RRHH; `alertas` y `reportes_diarios`
-  todavía no se usan. Sus `id` son `bigint` (salvo `reportes_diarios`):
+  de estado de un cometido. `log_operaciones` guarda, por cometido, lo que hizo el RPA en cada sistema en orden
+  (RRHH → SSD → RRHH → Firmador): `EXITOSO` con el número obtenido y, si la fila falló, el `ERROR` del sistema
+  donde se cortó (lo arma [`src/services/operaciones-rpa.js`](src/services/operaciones-rpa.js) desde el resultado
+  de n8n, con los `pasos` que informa el script), más el cambio de nombre que trae RRHH. Cada operación queda
+  enlazada (`reporte_id`) al `reportes_diarios` del día de Chile, que se crea en `PENDIENTE` y recalcula
+  `total_exitosas` / `total_errores` con cada resultado; si ese reporte ya no está `PENDIENTE`, la operación queda
+  con `reporte_id` NULL (no informada). `alertas` todavía no se usa.
+- **Correo semanal del reporte** ([`src/services/reporte-semanal.service.js`](src/services/reporte-semanal.service.js)):
+  uno por semana, no diario, para ahorrar envíos de Resend (el día a día se ve en la pestaña Reportes). El backend
+  revisa cada hora; desde el lunes 08:00 (hora de Chile) envía la semana anterior (lunes a domingo) si alguno de sus
+  `reportes_diarios` sigue `PENDIENTE`, y los marca `ENVIADO` con el id de Resend, o `FALLIDO` con el error (se
+  reintenta cada hora solo ese lunes). No se duplica al reiniciar, y una semana sin reportes no envía nada.
+  Destinatarios: parámetro **Parámetros › Reporte semanal › Destinatarios** (correos separados por coma; vacío = no
+  se envía). En local (`CORREO_MODO=consola`) el correo sale en `docker compose logs backend`.
+- `parametros`: maestro de parámetros en árbol (`padre_id` NULL = raíz), editable desde la app (solo Administrador).
+  Un nivel con subniveles no se elimina (FK `RESTRICT`). `clave` la ponen solo las migraciones para los parámetros
+  que lee el sistema (hoy `reporte_semanal` y `reporte_semanal.destinatarios`): no se renombran ni se eliminan.
+  Sus `id` son `bigint` (salvo `reportes_diarios`):
   Prisma los entrega como `BigInt`, que `JSON.stringify` no serializa; convertirlos en el modelo antes de responder.
 - `persona`: `rut` (UK, `12345678-K`, obligatorio) y `nombre`. Es el funcionario de los cometidos, el usuario del
   sistema o ambos. El nombre oficial es el de RRHH: la planilla trae solo el RUT, así que un funcionario nuevo queda con

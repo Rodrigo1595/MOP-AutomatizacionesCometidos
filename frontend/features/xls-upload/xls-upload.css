@@ -21,10 +21,109 @@
   color: var(--color-parrafos);
 }
 
-.uploader__actions {
-  display: flex;
-  justify-content: flex-end;
+/* Tarjeta de la plantilla oficial: icono + datos + botón de descarga, y la
+   ayuda de las macros en un desplegable. */
+.plantilla {
   margin-bottom: 1rem;
+  background-color: var(--color-white);
+  border: 1px solid var(--color-bordes);
+  border-radius: 0.5rem;
+}
+
+.plantilla__head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.plantilla__icono {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  background-color: #dcecf7;
+  color: var(--color-primary);
+}
+
+.plantilla__texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.plantilla__titulo {
+  margin: 0;
+  color: var(--color-titulos);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.plantilla__meta {
+  margin: 0.15rem 0 0;
+  color: var(--color-gray-b);
+  font-size: 0.85rem;
+}
+
+.plantilla__btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.1rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.plantilla__btn:focus-visible,
+.plantilla__ayuda summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.plantilla__ayuda {
+  padding: 0 1.25rem;
+  border-top: 1px solid var(--color-neutral);
+  color: var(--color-parrafos);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.plantilla__ayuda summary {
+  padding: 0.7rem 0;
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plantilla__ayuda[open] {
+  padding-bottom: 0.9rem;
+}
+
+.plantilla__ayuda p {
+  margin: 0 0 0.4rem;
+}
+
+.plantilla__ayuda ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.plantilla__ayuda li + li {
+  margin-top: 0.2rem;
+}
+
+@media (max-width: 560px) {
+  .plantilla__head {
+    flex-wrap: wrap;
+  }
+
+  .plantilla__btn {
+    justify-content: center;
+    width: 100%;
+  }
 }
 
 .dropzone {
@@ -49,14 +148,25 @@
 }
 
 .dropzone__icon {
-  display: block;
+  display: inline-flex;
   margin-bottom: 0.75rem;
-  font-size: 2.5rem;
+  color: var(--color-primary);
 }
 
-.dropzone--has-file .dropzone__icon {
+/* Archivo elegido: el mismo icono de planilla que la tarjeta de la plantilla. */
+.dropzone__icon--archivo {
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
   margin-bottom: 0;
-  font-size: 2rem;
+  border-radius: 0.5rem;
+  background-color: #dcecf7;
+}
+
+.dropzone__info {
+  min-width: 0;
 }
 
 .dropzone__text {
@@ -80,7 +190,8 @@
   margin: 0;
   color: var(--color-titulos);
   font-weight: 600;
-  word-break: break-all;
+  /* Corta un nombre largo donde pueda (guiones) antes que a mitad de palabra. */
+  overflow-wrap: anywhere;
 }
 
 .dropzone__filesize {

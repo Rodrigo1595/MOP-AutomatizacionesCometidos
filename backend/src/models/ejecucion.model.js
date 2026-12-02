@@ -1,6 +1,7 @@
 // Modelo de ejecuciones (cada carga enviada a la automatizacion).
 const prisma = require('../db/prisma');
 const cometido = require('./cometido.model');
+const reporteDiario = require('./reporte-diario.model');
 
 // Una carga son hasta 200 filas, cada una con su persona: mas que los 5 s por
 // defecto de una transaccion de Prisma.
@@ -44,12 +45,24 @@ async function obtener(id) {
 // carga y el estado final de la ejecucion. Devuelve false si la ejecucion no existe.
 // `estado` viene calculado con las filas que informo n8n; si alguna fila de la
 // carga quedo sin resultado (o con el de otro RUT), la ejecucion pasa a con_errores.
-async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, error, errorGeneral }) {
+// Las operaciones por sistema quedan en log_operaciones, enlazadas al reporte del
+// dia (`fechaReporte`), cuyos totales se recalculan.
+// La duracion la mide el backend (de la subida de la carga a la llegada del
+// resultado), no n8n: el `duracionMs` que mandaba el workflow llegaba en 0-2 ms
+// (2026-11-18) y el dashboard mostraba "0.0 min". Cada cometido recibe la
+// duracion dividida por los cometidos de la carga.
+async function guardarResultado(id, { filas, estado, error, errorGeneral, fechaReporte }, ahora = new Date()) {
   return prisma.$transaction(async (tx) => {
-    const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true } });
+    const ej = await tx.ejecucion.findUnique({ where: { id }, select: { id: true, creada: true } });
     if (!ej) return false;
 
-    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral);
+    const duracionMs = ej.creada ? Math.max(0, ahora.getTime() - ej.creada.getTime()) : null;
+    const enLaCarga = await tx.cometido.count({ where: { ejecucion_id: id } });
+    const minPorFila = duracionMs != null && enLaCarga ? duracionMs / 60000 / enLaCarga : null;
+
+    const reporteId = await reporteDiario.abiertoDelDia(tx, fechaReporte);
+    const sinResultado = await cometido.aplicarResultado(tx, id, filas, minPorFila, errorGeneral, reporteId);
+    if (reporteId) await reporteDiario.recalcular(tx, reporteId);
     if (sinResultado > 0 && estado === 'terminada') {
       estado = 'con_errores';
       error = `${sinResultado} fila(s) de la carga sin resultado de la automatización o con un RUT distinto.`;
@@ -57,7 +70,7 @@ async function guardarResultado(id, { filas, minPorFila, estado, duracionMs, err
 
     await tx.ejecucion.update({
       where: { id },
-      data: { estado, terminada: new Date(), duracion_ms: duracionMs, error },
+      data: { estado, terminada: ahora, duracion_ms: duracionMs, error },
     });
     return true;
   }, TRANSACCION_CARGA);

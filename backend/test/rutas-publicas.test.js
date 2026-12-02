@@ -30,6 +30,8 @@ stub('controllers/chat.controller', { proxyChat: ok('chat') });
 stub('controllers/cometidos.controller', { subir: ok('subir'), validar: ok('validar'), mios: ok('mios'), buscar: ok('buscar') });
 stub('controllers/ejecuciones.controller', { obtener: ok('ejecucion') });
 stub('controllers/kpis.controller', { obtener: ok('kpis') });
+stub('controllers/parametros.controller', { listar: ok('parametros'), crear: ok('parametro-crear'), actualizar: ok('parametro-actualizar'), eliminar: ok('parametro-eliminar') });
+stub('controllers/reportes.controller', { listar: ok('reportes'), detalle: ok('reporte-detalle') });
 stub('controllers/usuarios.controller', { listarRoles: ok('roles'), listar: ok('usuarios'), crear: ok('crear'), actualizar: ok('actualizar'), enviarEnlace: ok('enviar-enlace') });
 
 const { manejar } = require('../src/routes/publico');
@@ -63,11 +65,13 @@ test('/health y las rutas conocidas siguen respondiendo', async () => {
   assert.equal((await pedir('GET', '/health')).status, 200);
   assert.equal(await (await pedir('POST', '/api/login')).text(), 'login');
   assert.equal(await (await pedir('GET', '/api/kpis', 'token-admin')).text(), 'kpis');
+  assert.equal(await (await pedir('GET', '/api/reportes?periodo=semanal', 'token-admin')).text(), 'reportes');
+  assert.equal(await (await pedir('GET', '/api/reportes/diario/2026-11-18', 'token-admin')).text(), 'reporte-detalle');
 });
 
-test('Consulta solo ve sus cometidos: mis-cometidos si, busqueda/KPIs/ejecuciones no', async () => {
+test('Consulta solo ve sus cometidos: mis-cometidos si, busqueda/KPIs/reportes/ejecuciones no', async () => {
   assert.equal(await (await pedir('GET', '/api/mis-cometidos', 'token-consulta')).text(), 'mios');
-  for (const ruta of ['/api/cometidos?rut=11111111-1', '/api/kpis', '/api/ejecuciones/1']) {
+  for (const ruta of ['/api/cometidos?rut=11111111-1', '/api/kpis', '/api/reportes', '/api/reportes/diario/2026-11-18', '/api/ejecuciones/1']) {
     assert.equal((await pedir('GET', ruta, 'token-consulta')).status, 403, ruta);
   }
   assert.equal((await pedir('POST', '/api/chat', 'token-consulta')).status, 403);
@@ -118,4 +122,16 @@ test('restablecer el MFA de otro usuario: solo Administrador, solo POST', async 
   assert.equal((await pedir('POST', '/api/usuarios/5/restablecer-mfa', 'token-consulta')).status, 403);
   assert.equal(await (await pedir('POST', '/api/usuarios/5/restablecer-mfa', 'token-admin')).text(), 'restablecer-mfa');
   assert.equal((await pedir('GET', '/api/usuarios/5/restablecer-mfa', 'token-admin')).status, 405);
+});
+
+test('maestro de parametros: solo Administrador; otro metodo 405', async () => {
+  for (const [metodo, ruta] of [['GET', '/api/parametros'], ['POST', '/api/parametros'], ['PUT', '/api/parametros/3'], ['DELETE', '/api/parametros/3']]) {
+    assert.equal((await pedir(metodo, ruta, 'token-consulta')).status, 403, `${metodo} ${ruta}`);
+  }
+  assert.equal(await (await pedir('GET', '/api/parametros?padre=3', 'token-admin')).text(), 'parametros');
+  assert.equal(await (await pedir('POST', '/api/parametros', 'token-admin')).text(), 'parametro-crear');
+  assert.equal(await (await pedir('PUT', '/api/parametros/3', 'token-admin')).text(), 'parametro-actualizar');
+  assert.equal(await (await pedir('DELETE', '/api/parametros/3', 'token-admin')).text(), 'parametro-eliminar');
+  assert.equal((await pedir('PATCH', '/api/parametros/3', 'token-admin')).status, 405);
+  assert.equal((await pedir('DELETE', '/api/parametros', 'token-admin')).status, 405);
 });

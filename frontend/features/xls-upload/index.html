@@ -23,11 +23,35 @@
           <p class="uploader__subtitle">Carga la planilla de cometidos para iniciar la automatización.</p>
         </div>
 
-        <div class="uploader__actions">
-          <button type="button" class="btn btn--ghost" @click="downloadTemplate()">
-            <span aria-hidden="true">⬇</span> Descargar plantilla oficial (.xlsm)
-          </button>
-          <p class="uploader__subtitle">La plantilla trae macros que muestran las columnas de fecha y porcentaje según los días del cometido. Si Excel las bloquea: cierra el archivo, clic derecho &gt; Propiedades &gt; marca <strong>Desbloquear</strong> &gt; Aceptar, y ábrelo de nuevo con <strong>Habilitar contenido</strong>.</p>
+        <div class="plantilla">
+          <div class="plantilla__head">
+            <span class="plantilla__icono" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                <path d="M14 3v5h5" />
+                <path d="M8.5 12.5h7M8.5 16h7M12 11v7" />
+              </svg>
+            </span>
+            <div class="plantilla__texto">
+              <h2 class="plantilla__titulo">Plantilla oficial de cometidos</h2>
+              <p class="plantilla__meta">Excel con macros (.xlsm) · una fila por cometido</p>
+            </div>
+            <button type="button" class="btn btn--ghost plantilla__btn" @click="downloadTemplate()">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+              </svg>
+              Descargar plantilla
+            </button>
+          </div>
+          <details class="plantilla__ayuda">
+            <summary>¿Excel bloquea las macros?</summary>
+            <p>Las macros muestran las columnas de fecha y porcentaje según los días de cada cometido. Si Excel las bloquea:</p>
+            <ol>
+              <li>Cierra el archivo.</li>
+              <li>Clic derecho sobre el archivo › <strong>Propiedades</strong> › marca <strong>Desbloquear</strong> › <strong>Aceptar</strong>.</li>
+              <li>Ábrelo de nuevo y presiona <strong>Habilitar contenido</strong>.</li>
+            </ol>
+          </details>
         </div>
 
         <div
@@ -49,7 +73,12 @@
 
           <template x-if="!file">
             <div class="dropzone__empty">
-              <span class="dropzone__icon" aria-hidden="true">📄</span>
+              <span class="dropzone__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 18a4.5 4.5 0 0 1-.9-8.9A6 6 0 0 1 17.7 8 4 4 0 0 1 17 18" />
+                  <path d="M12 12v8M8.8 15.2 12 12l3.2 3.2" />
+                </svg>
+              </span>
               <p class="dropzone__text"><strong>Arrastra tu archivo XLS aquí</strong> o haz clic para seleccionarlo</p>
               <p class="dropzone__hint">Solo la plantilla oficial (.xlsm), sin fórmulas — tamaño máximo 10MB</p>
             </div>
@@ -57,8 +86,14 @@
 
           <template x-if="file">
             <div class="dropzone__file">
-              <span class="dropzone__icon" aria-hidden="true">📄</span>
-              <div>
+              <span class="dropzone__icon dropzone__icon--archivo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 3v5h5" />
+                  <path d="M8.5 12.5h7M8.5 16h7M12 11v7" />
+                </svg>
+              </span>
+              <div class="dropzone__info">
                 <p class="dropzone__filename" x-text="file.name"></p>
                 <p class="dropzone__filesize" x-text="formatSize(file.size)"></p>
               </div>

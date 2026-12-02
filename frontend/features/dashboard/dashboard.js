@@ -19,6 +19,8 @@ const ESTADOS = {
 const REFRESH_MS = 10000;
 
 const fmtInt = (n) => Math.round(n).toLocaleString("es-CL");
+// Bajo 1 minuto se muestra en segundos (una carga de 1 fila que falla al inicio dura ~20 s).
+const fmtMin = (m) => (m < 1 ? `${Math.round(m * 60)} s` : `${m.toFixed(1)} min`);
 const fmtDate = (d) => d.toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit" });
 
 function dashboardPage() {
@@ -91,7 +93,8 @@ function dashboardPage() {
       const firmados = list.filter((c) => c.estado === "firmado" || c.estado === "en_firma").length;
       const conExc = list.filter((c) => c.estado === "excepcion" || c.estado === "rechazado").length;
       const conTiempo = list.filter((c) => c.minTotal != null);
-      const mins = conTiempo.length ? conTiempo.reduce((s, c) => s + c.minTotal, 0) / conTiempo.length : 0;
+      // null = ningún cometido del período tiene tiempo: se muestra "—", no "0.0 min".
+      const mins = conTiempo.length ? conTiempo.reduce((s, c) => s + c.minTotal, 0) / conTiempo.length : null;
       return {
         total,
         exito: terminados.length ? (firmados / terminados.length) * 100 : 0,
@@ -104,14 +107,14 @@ function dashboardPage() {
       const cur = this.kpisOf(this.rows);
       const prev = this.kpisOf(this.previous);
       const delta = (a, b, invert = false) => {
-        if (!b) return null;
+        if (a == null || !b) return null;
         const pct = ((a - b) / b) * 100;
         return { pct, good: invert ? pct <= 0 : pct >= 0 };
       };
       return [
         { label: "Cometidos procesados", value: fmtInt(cur.total), delta: delta(cur.total, prev.total) },
         { label: "Tasa de éxito automático", value: cur.exito.toFixed(1) + "%", delta: delta(cur.exito, prev.exito) },
-        { label: "Tiempo promedio de proceso", value: cur.tiempo.toFixed(1) + " min", delta: delta(cur.tiempo, prev.tiempo, true) },
+        { label: "Tiempo promedio de proceso", value: cur.tiempo == null ? "—" : fmtMin(cur.tiempo), delta: delta(cur.tiempo, prev.tiempo, true) },
         { label: "Excepciones detectadas", value: fmtInt(cur.excepciones), delta: delta(cur.excepciones, prev.excepciones, true) },
       ];
     },
@@ -171,19 +174,25 @@ function dashboardPage() {
 
     // --- tiempo por etapa ----------------------------------------------
     get porEtapa() {
-      // Las ejecuciones reales de n8n no desglosan el tiempo por sistema: se promedia
-      // solo sobre los cometidos que sí lo tienen.
+      // El RPA mide el tiempo en cada sistema desde 2026-11-18 (los cometidos de antes
+      // no lo tienen). Solo cuentan los que llegaron a firma: una fila que falló por
+      // timeout inflaría el tiempo del sistema donde se cortó. null = sin datos ("—").
+      const completos = this.rows.filter((c) => c.estado === "en_firma" || c.estado === "firmado");
       const sum = (k) => {
-        const con = this.rows.filter((c) => c[k] != null);
-        return con.length ? con.reduce((s, c) => s + c[k], 0) / con.length : 0;
+        const con = completos.filter((c) => c[k] != null);
+        return con.length ? con.reduce((s, c) => s + c[k], 0) / con.length : null;
       };
       const etapas = [
         { label: "RRHH", min: sum("minRrhh"), color: "#006FB3" },
         { label: "SSD", min: sum("minSsd"), color: "#2D717C" },
         { label: "Firmador", min: sum("minFirma"), color: "#E0701E" },
       ];
-      const max = Math.max(...etapas.map((e) => e.min), 1);
-      return etapas.map((e) => ({ ...e, pct: (e.min / max) * 100 }));
+      const max = Math.max(...etapas.map((e) => e.min || 0), 1 / 60);
+      return etapas.map((e) => ({ ...e, pct: e.min == null ? 0 : (e.min / max) * 100, texto: e.min == null ? "—" : fmtMin(e.min) }));
+    },
+
+    get sinTiemposPorEtapa() {
+      return this.porEtapa.every((e) => e.min == null);
     },
 
     // --- excepciones por tipo ------------------------------------------

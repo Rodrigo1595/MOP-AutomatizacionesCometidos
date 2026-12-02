@@ -18,7 +18,10 @@
  * Contrato con n8n (nodo Execute Command):
  *   - stdout: UNA línea JSON { ok, archivo, filas: [ { ok, rut, nombre, monto,
  *     numeroProceso, numeroCometido, numeroExpediente, pdf, pasos } |
- *     { ok:false, rut, error } ] }.
+ *     { ok:false, rut, error, pasos, ...lo que alcanzó a crear } ] }.
+ *     `pasos` ("RRHH: login", "SSD: ...") le dice al backend en qué sistema se
+ *     cortó una fila (log_operaciones). `tiempos` = { rrhh, ssd, firmador } en ms
+ *     (lo que alcanzó a medir si falló): min_rrhh / min_ssd / min_firma.
  *   - stderr: log legible para depurar.
  *   - exit code: 0 si todas las filas pasaron, 1 si alguna falló.
  *
@@ -704,35 +707,57 @@ async function crearFlujoFirmador(context, numeroProceso, pdfPath, paso) {
 // informa igual y el backend lo guarda en la excepción, para saber qué dar de baja.
 async function procesarCometido(context, fila, avance) {
   const pasos = [];
+  // También en el resultado de una fila que falla: el backend sabe así en qué
+  // sistema se cortó (log_operaciones).
+  avance.pasos = pasos;
+  // Milisegundos en cada sistema (dashboard: "Tiempo promedio por etapa"). Cada
+  // paso empieza con su sistema ("RRHH: ...", "SSD: ...", "Firmador: ...") y cierra
+  // el tramo del paso anterior; el ultimo tramo se cierra al terminar o fallar.
+  const tiempos = { rrhh: 0, ssd: 0, firmador: 0 };
+  avance.tiempos = tiempos;
+  let tramo = null;
+  const cerrarTramo = () => {
+    if (tramo) tiempos[tramo.sistema] += Date.now() - tramo.desde;
+    tramo = null;
+  };
   const paso = (nombre) => {
+    cerrarTramo();
+    const sistema = nombre.startsWith("SSD:") ? "ssd" : nombre.startsWith("Firmador:") ? "firmador" : "rrhh";
+    tramo = { sistema, desde: Date.now() };
     pasos.push(nombre);
     log(`[${fila.rut}] ${nombre}`);
   };
 
   const materia = `COMETIDO DE SERVICIO ${fila.motivo || "TRASLADO"} ${fila.rut} ${fila.fechaInicio} AL ${fila.fechaTermino}`.toUpperCase();
 
-  const { page: paginaRrhh, nombreFuncionario, montoRrhh } = await iniciarCometidoRrhh(context, fila, paso);
-  avance.nombre = nombreFuncionario;
-  avance.monto = montoRrhh;
-  await marcarDiasRrhh(paginaRrhh, fila.diasActividad, paso);
-  paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
-  const numeroProceso = await crearDocumentoSsd(context, materia, paso);
-  avance.numeroProceso = numeroProceso;
-  paso(`SSD: documento grabado, N° de Proceso ${numeroProceso}`);
-  const { numeroCometido, pdfPath } = await terminarCometidoRrhh(paginaRrhh, numeroProceso, paso, avance);
-  const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
+  try {
+    const { page: paginaRrhh, nombreFuncionario, montoRrhh } = await iniciarCometidoRrhh(context, fila, paso);
+    avance.nombre = nombreFuncionario;
+    avance.monto = montoRrhh;
+    await marcarDiasRrhh(paginaRrhh, fila.diasActividad, paso);
+    paso("RRHH: datos listos salvo N° Proceso SSD -- se deja la pestaña abierta y se va a SSD");
+    const numeroProceso = await crearDocumentoSsd(context, materia, paso);
+    avance.numeroProceso = numeroProceso;
+    paso(`SSD: documento grabado, N° de Proceso ${numeroProceso}`);
+    const { numeroCometido, pdfPath } = await terminarCometidoRrhh(paginaRrhh, numeroProceso, paso, avance);
+    const numeroExpediente = await crearFlujoFirmador(context, numeroProceso, pdfPath, paso);
 
-  return {
-    ok: true,
-    rut: fila.rut,
-    nombre: nombreFuncionario,
-    monto: avance.monto,
-    numeroProceso,
-    numeroCometido,
-    numeroExpediente,
-    pdf: pdfPath,
-    pasos,
-  };
+    return {
+      ok: true,
+      rut: fila.rut,
+      nombre: nombreFuncionario,
+      monto: avance.monto,
+      numeroProceso,
+      numeroCometido,
+      numeroExpediente,
+      pdf: pdfPath,
+      pasos,
+      tiempos,
+    };
+  } finally {
+    // Antes de serializar el resultado (exito o error): `tiempos` es el mismo objeto.
+    cerrarTramo();
+  }
 }
 
 // --- main --------------------------------------------------------------------
@@ -752,7 +777,8 @@ async function main() {
       } catch (err) {
         log(`Fila RUT ${fila.rut} falló: ${primeraLinea(err)}`);
         if (avance.numeroProceso || avance.numeroCometido) {
-          log(`Fila RUT ${fila.rut} dejó creado: ${JSON.stringify(avance)}`);
+          const { pasos, tiempos, ...creado } = avance;
+          log(`Fila RUT ${fila.rut} dejó creado: ${JSON.stringify(creado)}`);
         }
         const captura = path.join(SCREENSHOT_DIR, `cometido-error-${Date.now()}.png`);
         const paginas = context.pages();
