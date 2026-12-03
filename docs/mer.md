@@ -18,6 +18,10 @@ erDiagram
     cometidos ||--o{ cometido_dias : "un porcentaje por dia"
     log_operaciones |o--o{ alertas : dispara
     usuarios |o--o{ alertas : atiende
+    usuarios ||--o{ tokens_correo : "recibe enlaces"
+    usuarios ||--o{ codigos_recuperacion : "tiene (MFA)"
+    parametros |o--o{ parametros : "subniveles"
+    usuarios |o--o{ parametros : "edita"
 
     persona {
         int id PK
@@ -44,8 +48,35 @@ erDiagram
         smallint intentos_fallidos
         timestamptz bloqueado_hasta
         timestamptz ultimo_acceso
+        timestamptz email_verificado_en "NULL = sin login"
+        timestamptz sesiones_desde "revoca tokens anteriores"
+        varchar totp_secreto "MFA, cifrado AES-256-GCM"
+        varchar totp_secreto_pendiente
+        timestamptz totp_activo_desde
+        bigint totp_ultimo_paso "anti-reuso del codigo"
         timestamptz creado_en
         timestamptz actualizado_en
+    }
+
+    tokens_correo {
+        int id PK
+        int usuario_id FK
+        varchar tipo "invitacion o recuperacion"
+        char hash UK "SHA-256 del token"
+        varchar email
+        int creado_por
+        timestamptz creado_en
+        timestamptz expira_en
+        timestamptz usado_en
+        int intentos
+    }
+
+    codigos_recuperacion {
+        int id PK
+        int usuario_id FK
+        char hash "HMAC del codigo"
+        timestamptz creado_en
+        timestamptz usado_en
     }
 
     ejecuciones {
@@ -55,8 +86,11 @@ erDiagram
         int tamano_bytes
         char hash_sha256
         int total_filas
-        varchar estado "en_proceso terminada con_errores error"
+        varchar estado "en_cola en_proceso terminada con_errores error cancelada"
+        ambiente ambiente "produccion o qa"
+        jsonb carga "filas mientras espera en la cola"
         timestamptz creada
+        timestamptz iniciada "sale de la cola"
         timestamptz terminada
         int duracion_ms
         text error
@@ -80,6 +114,7 @@ erDiagram
         varchar numero_proceso_ssd UK "N° de Proceso de SSD"
         varchar numero_expediente_firmador "N° de expediente del Firmador"
         estado_cometido estado "ultima etapa"
+        ambiente ambiente "produccion o qa"
         text excepcion
         real min_rrhh
         real min_ssd
@@ -129,7 +164,8 @@ erDiagram
 
     reportes_diarios {
         int id PK
-        date fecha UK "un reporte por dia"
+        date fecha "UK con ambiente"
+        ambiente ambiente "produccion o qa"
         varchar estado "PENDIENTE ENVIADO FALLIDO"
         int total_exitosas
         int total_errores
@@ -137,6 +173,17 @@ erDiagram
         varchar id_mensaje_proveedor
         text error_envio
         timestamptz creado_en
+    }
+
+    parametros {
+        int id PK
+        int padre_id FK "NULL = raiz"
+        varchar nombre "se puede repetir entre hermanos"
+        varchar valor
+        varchar clave UK "solo los que usa el sistema"
+        int actualizado_por FK
+        timestamptz creado_en
+        timestamptz actualizado_en
     }
 ```
 
@@ -150,6 +197,10 @@ erDiagram
 | `cometidos.carga_id` → `ejecucion_id` | Obligatorio. | Todo cometido viene de una carga: el historial de ejemplo se elimina (2026-11-15). |
 | `cometidos` | Se agregan `unidad`, `excepcion` y `min_rrhh`/`min_ssd`/`min_firma`/`min_total`. | Ya existen en la BD y los usan el dashboard de KPIs, el chatbot y el RPA. |
 | `persona` | Tabla nueva (`rut` UK obligatorio y `nombre`, que lo pone RRHH). `usuarios.persona_id` reemplaza a `usuarios.rut` y `usuarios.nombre`; `cometidos.persona_id` reemplaza a `rut_funcionario` y `nombre_funcionario`. | Una persona puede ser funcionario, usuario o ambas: el RUT y el nombre se guardan una sola vez. Decidido el 2026-11-03 y detallado el 2026-11-15 (ver abajo). |
+| `usuarios`, `tokens_correo`, `codigos_recuperacion` | Verificación de correo por invitación (`email_verificado_en`, enlaces de un solo uso con solo su hash), cierre de sesiones (`sesiones_desde`) y MFA TOTP (`totp_*`, códigos de recuperación con HMAC). | Seguridad del login (EP-04, 2026-11-16). Ningún token, clave ni código se guarda en claro. |
+| `ambiente` en `ejecuciones`, `cometidos` y `reportes_diarios` | Enum `produccion`/`qa`. `reportes_diarios.fecha` pasa a ser única junto con `ambiente`. | Ambiente QA con sistemas simulados para la presentación: KPIs, reportes y búsquedas no mezclan los dos (2026-12-02). |
+| `ejecuciones` | Estados `en_cola` y `cancelada`, `carga` (las filas mientras espera) e `iniciada` (cuando sale de la cola). | Cola de cargas: varias planillas seguidas, procesadas de a una (2026-12-02). |
+| `parametros` | Tabla nueva, en árbol. Las personas del Firmador y los destinatarios del reporte son subniveles de parámetros con `clave`. | Maestro de parámetros (2026-11-18), fuera del MER original. |
 | `cometidos.numero_*` | Tres columnas, una por sistema: `numero_cometido_rrhh`, `numero_proceso_ssd` (UK) y `numero_expediente_firmador`. Salen del MER `numero_proceso` y `numero_documento_ssd`. | Los nombres anteriores se confundían: en la BD `numero_proceso` guarda el N° de Proceso de SSD (el que devuelve SSD al grabar y RRHH pide como "N° Proceso SSD"), no el número de cometido, y `numero_documento_ssd` era ese mismo número. Decidido el 2026-11-15. |
 
 ## Estado en la base de datos
@@ -160,6 +211,7 @@ erDiagram
 - **Columnas antiguas eliminadas** (migración B, `20261202120000_quitar_columnas_antiguas`, 2026-12-02): `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.porcentaje_cometido` (reemplazada por `cometido_dias`). La migración se detiene sin borrar nada si algún usuario con RUT quedó sin persona.
 - **`log_operaciones` y `reportes_diarios`** (2026-11-18): con cada resultado de n8n se guarda una operación por sistema que alcanzó el cometido (RRHH, SSD, RRHH, Firmador; `EXITOSO` o el `ERROR` donde se cortó), enlazada al reporte del día de Chile (`PENDIENTE`, con sus totales). El correo es **semanal** (viernes 19:00 desde 2026-12-02, lunes a viernes de esa semana; antes, lunes 08:00 con la semana anterior) y marca esos días `ENVIADO`/`FALLIDO`; no hay correo diario, para ahorrar envíos de Resend. `alertas` sigue sin uso.
 - **`parametros`** (migración `20261118120000_parametros`, 2026-11-18): maestro de parámetros en árbol (`padre_id` → `parametros.id`, NULL = raíz; `nombre`, `valor`, `clave` UK solo para los que usa el sistema, `actualizado_por` → `usuarios`). Fuera del MER original.
+- **Ambiente QA** (migración `20261202180000_ambiente_qa`) y **cola de cargas** (`20261202210000_cola_de_cargas`), 2026-12-02. Las personas del Firmador (`firmador.produccion`/`firmador.qa`, migración `20261202200000_firmador_parametros`) y los destinatarios del reporte son datos en `parametros`, no tablas.
 - **Sin llenar todavía** (el RPA no entrega el dato): `saldo_td5_clp`, `firmado_en`, `min_rrhh`, `min_ssd` y `min_firma`. `min_total` es la duración de la ejecución dividida por sus filas.
 - **`hash_sha256` y `tamano_bytes`**: falta decidir cómo se calculan. El backend recibe el JSON que arma el navegador, no el `.xlsx`.
 
