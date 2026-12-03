@@ -1,5 +1,6 @@
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_MESSAGES = 12;
+const MAX_ARCHIVOS = 10; // la cola del backend acepta hasta 10 esperando
 const POLL_MS = 3000;
 const COLA_MS = 5000;
 const POLL_TIMEOUT_MS = 15 * 60 * 1000;
@@ -76,18 +77,16 @@ async function leerPlantilla(file) {
   return { encabezados, filas };
 }
 
+let siguienteUid = 1;
+
 function xlsUploader() {
   return {
-    file: null,
-    carga: null, // { encabezados, filas } leídos del .xlsx
+    // Planillas elegidas en esta pantalla, cada una con su propia validación:
+    // { uid, file, carga, validating, errors, warnings, success, saveError }.
+    archivos: [],
     dragOver: false,
-    validating: false,
-    errors: [],
-    warnings: [],
-    success: false,
+    avisoArchivos: "",
     saving: false,
-    saved: false,
-    saveError: "",
     run: null, // { id, estado, posicion, filas, error } de la ejecución que se está mirando
     pollTimer: null,
     pollDesde: 0,
@@ -97,9 +96,22 @@ function xlsUploader() {
     colaTimer: null,
     links: observeLinks(),
 
-    // Se puede subir otra planilla aunque haya una en curso: queda en la cola.
+    get validando() {
+      return this.archivos.some((a) => a.validating);
+    },
+    get validos() {
+      return this.archivos.filter((a) => a.success && a.carga && !a.validating);
+    },
+    get conErrores() {
+      return this.archivos.filter((a) => !a.validating && a.errors.length > 0);
+    },
+    // Se puede subir aunque haya una carga en curso: quedan en la cola.
     get canSave() {
-      return this.file && this.carga && !this.validating && this.errors.length === 0;
+      return !this.validando && this.validos.length > 0;
+    },
+    get textoGuardar() {
+      const n = this.validos.length;
+      return n > 1 ? `Guardar e iniciar automatización (${n} planillas)` : "Guardar e iniciar automatización";
     },
 
     get runActive() {
@@ -156,41 +168,56 @@ function xlsUploader() {
     },
 
     handleSelect(event) {
-      this.processFile(event.target.files[0]);
+      this.agregar(event.target.files);
+      event.target.value = ""; // permite volver a elegir el mismo archivo
     },
 
     handleDrop(event) {
       this.dragOver = false;
-      this.processFile(event.dataTransfer.files[0]);
+      this.agregar(event.dataTransfer.files);
     },
 
-    processFile(selected) {
-      if (!selected) return;
-      this.file = selected;
-      this.saved = false;
-      this.saveError = "";
-      this.validate();
+    // Suma las planillas a la lista (sin repetir la misma) y las valida de a una.
+    async agregar(lista) {
+      this.avisoArchivos = "";
+      const nuevos = [];
+      for (const file of Array.from(lista || [])) {
+        const repetido = this.archivos.some((a) => a.file.name === file.name && a.file.size === file.size && a.file.lastModified === file.lastModified);
+        if (repetido) continue;
+        if (this.archivos.length + nuevos.length >= MAX_ARCHIVOS) {
+          this.avisoArchivos = `Se pueden preparar hasta ${MAX_ARCHIVOS} planillas a la vez; las demás no se agregaron.`;
+          break;
+        }
+        nuevos.push({ uid: siguienteUid++, file, carga: null, validating: true, errors: [], warnings: [], success: false, saveError: "" });
+      }
+      this.archivos.push(...nuevos);
+      for (const n of nuevos) {
+        // Alpine envuelve los objetos al guardarlos: se trabaja sobre el de la lista.
+        const a = this.archivos.find((x) => x.uid === n.uid);
+        if (a) await this.validar(a);
+      }
     },
 
-    async validate() {
-      this.errors = [];
-      this.warnings = [];
-      this.success = false;
-      this.carga = null;
+    async validar(a) {
+      a.errors = [];
+      a.warnings = [];
+      a.success = false;
+      a.carga = null;
+      a.validating = true;
 
+      const errores = [];
       // .xlsx también: una plantilla con macros guardada como libro normal pierde las macros, no los datos.
-      if (!/\.xls[xm]$/i.test(this.file.name)) {
-        this.errors.push("Solo se acepta la plantilla oficial (.xlsm o .xlsx).");
+      if (!/\.xls[xm]$/i.test(a.file.name)) errores.push("Solo se acepta la plantilla oficial (.xlsm o .xlsx).");
+      if (a.file.size > MAX_FILE_BYTES) errores.push("Archivo excede el tamaño máximo soportado (10MB).");
+      if (errores.length > 0) {
+        a.errors = errores;
+        a.validating = false;
+        return;
       }
-      if (this.file.size > MAX_FILE_BYTES) {
-        this.errors.push("Archivo excede el tamaño máximo soportado (10MB).");
-      }
-      if (this.errors.length > 0) return;
 
-      this.validating = true;
       try {
-        if (!(await esZip(this.file))) throw new Error("no es un archivo de Excel (.xlsm/.xlsx) válido.");
-        const carga = await leerPlantilla(this.file);
+        if (!(await esZip(a.file))) throw new Error("no es un archivo de Excel (.xlsm/.xlsx) válido.");
+        const carga = await leerPlantilla(a.file);
         const res = await authFetch("/api/cometidos/validar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -198,15 +225,20 @@ function xlsUploader() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `el servidor respondió ${res.status}.`);
-        this.errors = this.limitar(data.errores || [], "error");
-        this.warnings = this.limitar(data.advertencias || [], "advertencia");
-        this.success = data.ok === true;
-        if (this.success) this.carga = carga;
+        a.errors = this.limitar(data.errores || [], "error");
+        a.warnings = this.limitar(data.advertencias || [], "advertencia");
+        a.success = data.ok === true;
+        if (a.success) a.carga = carga;
       } catch (err) {
-        this.errors = [`No se pudo validar el archivo: ${err.message}`];
+        a.errors = [`No se pudo validar el archivo: ${err.message}`];
       } finally {
-        this.validating = false;
+        a.validating = false;
       }
+    },
+
+    quitarArchivo(uid) {
+      this.archivos = this.archivos.filter((a) => a.uid !== uid);
+      this.avisoArchivos = "";
     },
 
     limitar(lista, tipo) {
@@ -214,52 +246,35 @@ function xlsUploader() {
       return [...lista.slice(0, MAX_MESSAGES), `… y ${lista.length - MAX_MESSAGES} ${tipo}(s) más.`];
     },
 
-    reset() {
-      this.stopPolling();
-      this.file = null;
-      this.carga = null;
-      this.errors = [];
-      this.warnings = [];
-      this.success = false;
-      this.saved = false;
-      this.saveError = "";
-      this.run = null;
-      this.$refs.fileInput.value = "";
-    },
-
+    // Sube las planillas válidas en orden; cada una queda como una carga en la cola.
+    // Las que tienen errores se quedan en la lista para corregirlas.
     async save() {
       if (!this.canSave || this.saving) return;
-
       this.saving = true;
-      this.saveError = "";
-      this.run = null;
-
-      // Se envían las mismas celdas ya validadas; el backend las vuelve a validar.
-      const nombre = this.file.name;
-      try {
-        const res = await authFetch(`/api/subir-cometidos?nombre=${encodeURIComponent(nombre)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(this.carga),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}`);
-
-        this.saved = true;
-        this.run = { id: data.ejecucionId, estado: data.estado, posicion: data.posicion || 0, filas: [], error: null };
-        this.startPolling(Date.now());
-        // Libera el selector para poder subir la siguiente planilla (queda en la cola).
-        this.file = null;
-        this.carga = null;
-        this.success = false;
-        this.warnings = [];
-        this.$refs.fileInput.value = "";
-        this.cargarCola();
-      } catch (err) {
-        this.saveError = `No se pudo iniciar la automatización. ${err.message}`;
-      } finally {
-        this.saving = false;
+      let ultima = null;
+      for (const a of this.validos) {
+        a.saveError = "";
+        try {
+          const res = await authFetch(`/api/subir-cometidos?nombre=${encodeURIComponent(a.file.name)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(a.carga), // el backend las vuelve a validar
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}`);
+          ultima = ultima || data;
+          this.archivos = this.archivos.filter((x) => x.uid !== a.uid);
+        } catch (err) {
+          a.saveError = `No se pudo iniciar la automatización. ${err.message}`;
+        }
       }
+      this.saving = false;
+      // Muestra el avance de la primera que subió (las demás se ven en la cola).
+      if (ultima) {
+        this.run = { id: ultima.ejecucionId, estado: ultima.estado, posicion: ultima.posicion || 0, filas: [], error: null };
+        this.startPolling(Date.now());
+      }
+      this.cargarCola();
     },
 
     startPolling(desde) {

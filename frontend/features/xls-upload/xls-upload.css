@@ -427,3 +427,30 @@
   margin-left: 0.3rem;
   color: var(--color-secondary);
 }
+
+/* Varias planillas: la zona de arrastre se achica y cada archivo va en su tarjeta. */
+.dropzone--compacta {
+  padding: 1rem 1.5rem;
+}
+.dropzone--compacta .dropzone__icon {
+  display: none;
+}
+.archivo {
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  background-color: var(--color-white);
+  border: 1px solid var(--color-bordes);
+  border-radius: 0.5rem;
+}
+.archivo .validation {
+  margin-top: 0.75rem;
+}
+.uploader__nota {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-gray-b, #5f6b7a);
+}
+.uploader__footer .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
