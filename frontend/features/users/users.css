@@ -207,20 +207,6 @@
   color: #b03a3a;
 }
 
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 1rem;
-  color: var(--color-parrafos);
-  font-size: 0.85rem;
-}
-
-.pager__buttons {
-  display: flex;
-  gap: 0.5rem;
-}
-
 .btn--danger {
   background-color: var(--color-secondary);
   color: var(--color-white);

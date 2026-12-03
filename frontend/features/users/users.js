@@ -34,8 +34,6 @@ function usersPage() {
     search: "",
     filterRol: "",
     filterEstado: "",
-    page: 1,
-    pageSize: 6,
 
     modalOpen: false,
     editingId: null,
@@ -95,15 +93,6 @@ function usersPage() {
       });
     },
 
-    get totalPages() {
-      return Math.max(1, Math.ceil(this.filtered.length / this.pageSize));
-    },
-
-    get pageRows() {
-      const start = (Math.min(this.page, this.totalPages) - 1) * this.pageSize;
-      return this.filtered.slice(start, start + this.pageSize);
-    },
-
     get stats() {
       return {
         total: this.users.length,
@@ -111,10 +100,6 @@ function usersPage() {
         inactivos: this.users.filter((u) => !u.activo).length,
         admins: this.users.filter((u) => u.rol === "Administrador").length,
       };
-    },
-
-    resetPage() {
-      this.page = 1;
     },
 
     initials(nombre) {
