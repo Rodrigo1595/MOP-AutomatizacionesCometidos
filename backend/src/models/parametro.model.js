@@ -62,6 +62,14 @@ async function eliminar(id) {
 }
 
 // Valor de un parametro del sistema (por su `clave`), o null.
+// Subniveles (nombre y valor) del parametro con esa clave, en orden de creacion.
+async function hijosConValor(clave) {
+  const p = await prisma.parametro.findUnique({
+    where: { clave },
+    select: { hijos: { select: { nombre: true, valor: true }, orderBy: { id: 'asc' } } },
+  });
+  return p ? p.hijos : [];
+}
 async function valorPorClave(clave) {
   const p = await prisma.parametro.findUnique({ where: { clave }, select: { valor: true } });
   return p ? p.valor : null;
@@ -76,4 +84,4 @@ async function hijosDeClave(clave) {
   return p ? p.hijos.map((h) => h.nombre) : [];
 }
 
-module.exports = { obtener, deNivel, ruta, crear, hijosDeClave, actualizar, eliminar, valorPorClave };
+module.exports = { obtener, deNivel, ruta, crear, hijosDeClave, hijosConValor, actualizar, eliminar, valorPorClave };

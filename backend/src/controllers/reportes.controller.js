@@ -24,7 +24,7 @@ async function enviar(req, res, { sesion, ambiente }) {
   const r = await reporteSemanal.enviarAhora(ambiente);
   if (r.estado === 'espera') return json(res, 429, { error: `Espera ${r.segundos} s antes de volver a enviar el reporte.` });
   if (r.estado === 'sin_destinatarios') {
-    return json(res, 409, { error: 'No hay destinatarios: agrégalos en Parámetros › Reporte semanal › Destinatarios.' });
+    return json(res, 409, { error: 'No hay destinatarios: en Parámetros › Reporte semanal › Destinatarios agrega un subnivel por persona, con su correo como valor.' });
   }
   if (r.estado === 'fallido') {
     console.error(`Reporte manual (${ambiente}) por ${sesion.email}: falló el envío (${r.error}).`);
