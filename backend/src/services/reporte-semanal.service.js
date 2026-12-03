@@ -15,7 +15,9 @@
 // Manual (boton "Enviar reporte ahora", Administrador): de hoy hacia atras 7 dias,
 // solo habiles, del ambiente de la sesion. Envia aunque ya se haya enviado y no
 // cambia el estado de los reportes_diarios (es para mostrarlo en vivo).
-// Destinatarios: parametro `reporte_semanal.destinatarios` del maestro (vacio = no se envia).
+// Destinatarios: parametro `reporte_semanal.destinatarios` del maestro: un subnivel por
+// persona (nombre + correo en el valor) y/o correos separados por coma en su propio
+// valor. Sin ninguno no se envia.
 const reporteDiario = require('../models/reporte-diario.model');
 const parametros = require('../models/parametro.model');
 const correo = require('./correo.service');
@@ -121,9 +123,24 @@ ${revisar.map((c) => `<li>N° ${escapar(c.numero_cometido_rrhh || 'sin número')
   return { asunto, texto, html };
 }
 
+const ES_CORREO = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
+// Correos del valor del parametro y de cada subnivel (el valor; si esta vacio, el
+// nombre), sin repetir y descartando lo que no es un correo.
 async function destinatarios() {
-  return ((await parametros.valorPorClave(CLAVE_DESTINATARIOS)) || '')
-    .split(',').map((c) => c.trim()).filter(Boolean);
+  const [propio, hijos] = await Promise.all([
+    parametros.valorPorClave(CLAVE_DESTINATARIOS),
+    parametros.hijosConValor(CLAVE_DESTINATARIOS),
+  ]);
+  const textos = [propio || '', ...hijos.map((h) => h.valor || h.nombre || '')];
+  const vistos = new Set();
+  const correos = [];
+  for (const c of textos.flatMap((t) => t.split(/[,;]/)).map((t) => t.trim())) {
+    if (!ES_CORREO.test(c) || vistos.has(c.toLowerCase())) continue;
+    vistos.add(c.toLowerCase());
+    correos.push(c);
+  }
+  return correos;
 }
 
 // Envia la semana que corresponda, si hace falta. Devuelve { estado, ... } para el log y las pruebas.
@@ -193,4 +210,4 @@ function iniciar() {
   setInterval(revisar, CADA_MS);
 }
 
-module.exports = { semanaAEnviar, armarCorreo, enviarSiCorresponde, enviarAhora, iniciar };
+module.exports = { semanaAEnviar, armarCorreo, enviarSiCorresponde, enviarAhora, iniciar, _internos: { destinatarios } };

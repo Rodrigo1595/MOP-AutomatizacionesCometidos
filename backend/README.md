@@ -102,8 +102,8 @@ responda) y crea el admin inicial si no hay usuarios. Modelo completo en [`../do
   **Botón "Enviar reporte ahora"** (pestaña Reportes, solo Administrador, `POST /api/reportes/enviar`): de hoy hacia
   atrás 7 días, solo hábiles, del ambiente de la sesión (en QA el asunto parte con `[QA]`). No cambia el estado de
   los `reportes_diarios` ni el envío del viernes; uno por minuto como máximo.
-  Destinatarios: parámetro **Parámetros › Reporte semanal › Destinatarios** (correos separados por coma; vacío = no
-  se envía). En local (`CORREO_MODO=consola`) el correo sale en `docker compose logs backend`.
+  Destinatarios: parámetro **Parámetros › Reporte semanal › Destinatarios**: un subnivel por persona con el correo como valor (también sirven correos separados por coma en el valor del propio parámetro; los que no son correo se ignoran). Sin ninguno = no
+  se envía. En local (`CORREO_MODO=consola`) el correo sale en `docker compose logs backend`.
 - `parametros`: maestro de parámetros en árbol (`padre_id` NULL = raíz), editable desde la app (solo Administrador).
   Un nivel con subniveles no se elimina (FK `RESTRICT`). `clave` la ponen solo las migraciones para los parámetros
   que lee el sistema (hoy `reporte_semanal` y `reporte_semanal.destinatarios`): no se renombran ni se eliminan.

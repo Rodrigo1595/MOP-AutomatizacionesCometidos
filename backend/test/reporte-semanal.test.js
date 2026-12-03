@@ -23,7 +23,8 @@ stub('models/reporte-diario.model', {
   deSemana: async (desde, hasta, ambiente) => { pedidas.push([desde, hasta, ambiente]); return dias; },
   marcar: async (ids, data) => marcas.push({ ids, data }),
 });
-stub('models/parametro.model', { valorPorClave: async () => destinatarios });
+let hijos = [];
+stub('models/parametro.model', { valorPorClave: async () => destinatarios, hijosConValor: async () => hijos });
 stub('services/correo.service', {
   enviar: async (m) => { if (falla) throw new Error(falla); enviados.push(m); return 'msg-123'; },
 });
@@ -132,4 +133,19 @@ test('el boton sin destinatarios no envia (ni gasta la espera)', async () => {
   assert.equal((await semanal.enviarAhora('produccion', chile('2026-11-20', 10))).estado, 'sin_destinatarios');
   destinatarios = 'jefa@ejemplo.cl';
   assert.equal((await semanal.enviarAhora('produccion', chile('2026-11-20', 10))).estado, 'enviado');
+});
+
+test('destinatarios: subniveles (correo en el valor) y valor propio, sin repetir ni basura', async () => {
+  destinatarios = 'jefa@ejemplo.cl';
+  hijos = [
+    { nombre: 'Rodrigo', valor: 'rodrigo@ejemplo.cl' },
+    { nombre: 'Jefa otra vez', valor: 'JEFA@ejemplo.cl' },
+    { nombre: 'sin@valor.cl', valor: null },
+    { nombre: 'Malo', valor: 'no es correo' },
+  ];
+  assert.deepEqual(await semanal._internos.destinatarios(), ['jefa@ejemplo.cl', 'rodrigo@ejemplo.cl', 'sin@valor.cl']);
+  destinatarios = null;
+  hijos = [{ nombre: 'Rodrigo', valor: 'rodrigo@ejemplo.cl' }];
+  assert.deepEqual(await semanal._internos.destinatarios(), ['rodrigo@ejemplo.cl']);
+  hijos = [];
 });
