@@ -56,35 +56,38 @@
 
         <div
           class="dropzone"
-          :class="{ 'dropzone--dragover': dragOver, 'dropzone--has-file': file }"
+          :class="{ 'dropzone--dragover': dragOver, 'dropzone--compacta': archivos.length }"
           @dragover.prevent="dragOver = true"
           @dragleave.prevent="dragOver = false"
           @drop.prevent="handleDrop($event)"
-          @click="!file && $refs.fileInput.click()"
+          @click="$refs.fileInput.click()"
         >
           <input
             type="file"
             class="dropzone__input"
             x-ref="fileInput"
+            multiple
             accept=".xlsm,.xlsx,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             @change="handleSelect($event)"
             hidden
           />
+          <div class="dropzone__empty">
+            <span class="dropzone__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 18a4.5 4.5 0 0 1-.9-8.9A6 6 0 0 1 17.7 8 4 4 0 0 1 17 18" />
+                <path d="M12 12v8M8.8 15.2 12 12l3.2 3.2" />
+              </svg>
+            </span>
+            <p class="dropzone__text" x-show="!archivos.length"><strong>Arrastra una o más planillas aquí</strong> o haz clic para seleccionarlas</p>
+            <p class="dropzone__text" x-show="archivos.length" x-cloak><strong>Agregar otra planilla</strong> (arrástrala o haz clic)</p>
+            <p class="dropzone__hint">Solo la plantilla oficial (.xlsm), sin fórmulas — tamaño máximo 10MB por archivo, hasta 10 a la vez</p>
+          </div>
+        </div>
+        <p class="uploader__error" x-show="!!avisoArchivos" x-cloak x-text="avisoArchivos"></p>
 
-          <template x-if="!file">
-            <div class="dropzone__empty">
-              <span class="dropzone__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M7 18a4.5 4.5 0 0 1-.9-8.9A6 6 0 0 1 17.7 8 4 4 0 0 1 17 18" />
-                  <path d="M12 12v8M8.8 15.2 12 12l3.2 3.2" />
-                </svg>
-              </span>
-              <p class="dropzone__text"><strong>Arrastra tu archivo XLS aquí</strong> o haz clic para seleccionarlo</p>
-              <p class="dropzone__hint">Solo la plantilla oficial (.xlsm), sin fórmulas — tamaño máximo 10MB</p>
-            </div>
-          </template>
-
-          <template x-if="file">
+        <!-- Una tarjeta por planilla, cada una con su propia validación. -->
+        <template x-for="a in archivos" :key="a.uid">
+          <div class="archivo">
             <div class="dropzone__file">
               <span class="dropzone__icon dropzone__icon--archivo" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -94,51 +97,47 @@
                 </svg>
               </span>
               <div class="dropzone__info">
-                <p class="dropzone__filename" x-text="file.name"></p>
-                <p class="dropzone__filesize" x-text="formatSize(file.size)"></p>
+                <p class="dropzone__filename" x-text="a.file.name"></p>
+                <p class="dropzone__filesize" x-text="formatSize(a.file.size)"></p>
               </div>
-              <button type="button" class="dropzone__remove" @click.stop="reset()" aria-label="Quitar archivo">✕</button>
+              <button type="button" class="dropzone__remove" @click="quitarArchivo(a.uid)" :disabled="saving" :aria-label="'Quitar ' + a.file.name">✕</button>
             </div>
-          </template>
-        </div>
 
-        <div class="validation" x-show="file" x-cloak>
-          <template x-if="validating">
-            <p class="validation__loading">Validando archivo...</p>
-          </template>
-
-          <template x-if="!validating">
-            <div class="validation__list">
-              <template x-for="err in errors" :key="err">
-                <div class="validation__item validation__item--error">
-                  <span class="validation__icon" aria-hidden="true">✕</span>
-                  <span x-text="err"></span>
-                </div>
-              </template>
-
-              <template x-for="warn in warnings" :key="warn">
-                <div class="validation__item validation__item--warning">
-                  <span class="validation__icon" aria-hidden="true">!</span>
-                  <span x-text="warn"></span>
-                </div>
-              </template>
-
-              <template x-if="success">
-                <div class="validation__item validation__item--success">
-                  <span class="validation__icon" aria-hidden="true">✓</span>
-                  <span>Proceso de validación correcto.</span>
-                </div>
-              </template>
+            <div class="validation">
+              <p class="validation__loading" x-show="a.validating">Validando archivo...</p>
+              <div class="validation__list" x-show="!a.validating">
+                <template x-for="err in a.errors" :key="err">
+                  <div class="validation__item validation__item--error">
+                    <span class="validation__icon" aria-hidden="true">✕</span>
+                    <span x-text="err"></span>
+                  </div>
+                </template>
+                <template x-for="warn in a.warnings" :key="warn">
+                  <div class="validation__item validation__item--warning">
+                    <span class="validation__icon" aria-hidden="true">!</span>
+                    <span x-text="warn"></span>
+                  </div>
+                </template>
+                <template x-if="a.success">
+                  <div class="validation__item validation__item--success">
+                    <span class="validation__icon" aria-hidden="true">✓</span>
+                    <span>Proceso de validación correcto.</span>
+                  </div>
+                </template>
+              </div>
+              <p class="uploader__error" x-show="!!a.saveError" x-text="a.saveError"></p>
             </div>
-          </template>
-        </div>
+          </div>
+        </template>
 
-        <div class="uploader__footer">
+        <div class="uploader__footer" x-show="archivos.length" x-cloak>
           <button type="button" class="btn btn--primary" :disabled="!canSave || saving" @click="save()">
-            <span x-show="!saving">Guardar e iniciar automatización</span>
+            <span x-show="!saving" x-text="textoGuardar"></span>
             <span x-show="saving" x-cloak>Guardando...</span>
           </button>
-          <p class="uploader__error" x-show="saveError" x-cloak x-text="saveError"></p>
+          <p class="uploader__nota" x-show="!validando && conErrores.length && validos.length" x-cloak>
+            Las planillas con errores no se suben: corrígelas y vuelve a agregarlas.
+          </p>
         </div>
 
         <div class="run" x-show="run" x-cloak>
