@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="reportes.css" />
   <script src="../../shared/js/auth.js"></script>
   <script src="../../shared/js/shell.js" defer></script>
+  <script src="../../shared/js/paginador.js" defer></script>
   <script src="reportes.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
@@ -42,75 +43,94 @@
           <div class="stat"><div class="stat__label">Tiempo promedio</div><div class="stat__value" x-text="reporte && fmtMin(reporte.resumen.min_promedio)"></div></div>
         </div>
 
-        <div class="table-card">
-          <table class="table">
-            <thead>
-              <tr>
-                <th aria-label="Ver historial"></th>
-                <th>N° cometido</th>
-                <th>Funcionario</th>
-                <th>Procesado</th>
-                <th>Estado</th>
-                <th>N° proceso SSD</th>
-                <th>N° expediente</th>
-                <th class="num">Monto</th>
-              </tr>
-            </thead>
-            <template x-for="c in cometidos" :key="c.id">
-              <tbody class="cometido">
-                <tr class="row-link" @click="alternar(c)">
-                  <td>
-                    <button type="button" class="expandir" :aria-expanded="!!abiertos[c.id]"
-                            :aria-label="(abiertos[c.id] ? 'Ocultar' : 'Ver') + ' historial'" @click.stop="alternar(c)">
-                      <span x-text="abiertos[c.id] ? '▾' : '▸'"></span>
-                    </button>
-                  </td>
-                  <td class="strong" x-text="c.numero_cometido_rrhh || 'Sin número aún'"></td>
-                  <td>
-                    <div x-text="c.nombre || 'Nombre pendiente (RRHH)'"></div>
-                    <div class="estado-ayuda" x-text="c.rut"></div>
-                  </td>
-                  <td x-text="periodo === 'semanal' ? fechaHora(c.creado_en) : hora(c.creado_en)"></td>
-                  <td>
-                    <span class="badge" :class="'badge--' + estado(c).clase" x-text="estado(c).label"></span>
-                    <div class="estado-detalle" x-show="c.excepcion" x-text="c.excepcion"></div>
-                  </td>
-                  <td x-text="c.numero_proceso_ssd || '—'"></td>
-                  <td x-text="c.numero_expediente_firmador || '—'"></td>
-                  <td class="num" x-text="fmtMonto(c.monto_clp)"></td>
+        <div class="paginado" x-data="paginador(() => cometidos)">
+          <div class="table-card">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th aria-label="Ver historial"></th>
+                  <th>N° cometido</th>
+                  <th>Funcionario</th>
+                  <th>Procesado</th>
+                  <th>Estado</th>
+                  <th>N° proceso SSD</th>
+                  <th>N° expediente</th>
+                  <th class="num">Monto</th>
                 </tr>
-                <tr class="historial-row" x-show="!!abiertos[c.id]" x-cloak>
-                  <td colspan="8">
-                    <p class="historial__meta">
-                      Carga #<span x-text="c.ejecucion_id"></span>, fila <span x-text="c.numero_fila"></span>
-                      <span x-show="c.min_total != null"> · tiempo de proceso <span x-text="fmtMin(c.min_total)"></span></span>
-                    </p>
-                    <ol class="historial">
-                      <template x-for="(h, i) in historial(c)" :key="i">
-                        <li class="historial__item" :class="h.ok ? 'historial__item--ok' : 'historial__item--error'">
-                          <span class="historial__cuando" x-text="fechaHora(h.cuando)"></span>
-                          <span class="historial__titulo" x-text="h.titulo"></span>
-                          <span class="historial__detalle" x-show="h.detalle" x-text="h.detalle"></span>
-                        </li>
-                      </template>
-                    </ol>
-                    <p class="historial__meta" x-show="historial(c).length === 0">Sin historial registrado.</p>
-                  </td>
+              </thead>
+              <template x-for="c in pgFilas" :key="c.id">
+                <tbody class="cometido">
+                  <tr class="row-link" @click="alternar(c)">
+                    <td>
+                      <button type="button" class="expandir" :aria-expanded="!!abiertos[c.id]"
+                              :aria-label="(abiertos[c.id] ? 'Ocultar' : 'Ver') + ' historial'" @click.stop="alternar(c)">
+                        <span x-text="abiertos[c.id] ? '▾' : '▸'"></span>
+                      </button>
+                    </td>
+                    <td class="strong" x-text="c.numero_cometido_rrhh || 'Sin número aún'"></td>
+                    <td>
+                      <div x-text="c.nombre || 'Nombre pendiente (RRHH)'"></div>
+                      <div class="estado-ayuda" x-text="c.rut"></div>
+                    </td>
+                    <td x-text="periodo === 'semanal' ? fechaHora(c.creado_en) : hora(c.creado_en)"></td>
+                    <td>
+                      <span class="badge" :class="'badge--' + estado(c).clase" x-text="estado(c).label"></span>
+                      <div class="estado-detalle" x-show="c.excepcion" x-text="c.excepcion"></div>
+                    </td>
+                    <td x-text="c.numero_proceso_ssd || '—'"></td>
+                    <td x-text="c.numero_expediente_firmador || '—'"></td>
+                    <td class="num" x-text="fmtMonto(c.monto_clp)"></td>
+                  </tr>
+                  <tr class="historial-row" x-show="!!abiertos[c.id]" x-cloak>
+                    <td colspan="8">
+                      <p class="historial__meta">
+                        Carga #<span x-text="c.ejecucion_id"></span>, fila <span x-text="c.numero_fila"></span>
+                        <span x-show="c.min_total != null"> · tiempo de proceso <span x-text="fmtMin(c.min_total)"></span></span>
+                      </p>
+                      <ol class="historial">
+                        <template x-for="(h, i) in historial(c)" :key="i">
+                          <li class="historial__item" :class="h.ok ? 'historial__item--ok' : 'historial__item--error'">
+                            <span class="historial__cuando" x-text="fechaHora(h.cuando)"></span>
+                            <span class="historial__titulo" x-text="h.titulo"></span>
+                            <span class="historial__detalle" x-show="h.detalle" x-text="h.detalle"></span>
+                          </li>
+                        </template>
+                      </ol>
+                      <p class="historial__meta" x-show="historial(c).length === 0">Sin historial registrado.</p>
+                    </td>
+                  </tr>
+                </tbody>
+              </template>
+              <tbody>
+                <tr x-show="loading">
+                  <td colspan="8" class="table__empty">Cargando el reporte…</td>
+                </tr>
+                <tr x-show="!loading && !!loadError" x-cloak>
+                  <td colspan="8" class="table__empty" x-text="loadError"></td>
+                </tr>
+                <tr x-show="!loading && !loadError && cometidos.length === 0" x-cloak>
+                  <td colspan="8" class="table__empty">No hay cometidos procesados en este período.</td>
                 </tr>
               </tbody>
-            </template>
-            <tbody>
-              <tr x-show="loading">
-                <td colspan="8" class="table__empty">Cargando el reporte…</td>
-              </tr>
-              <tr x-show="!loading && !!loadError" x-cloak>
-                <td colspan="8" class="table__empty" x-text="loadError"></td>
-              </tr>
-              <tr x-show="!loading && !loadError && cometidos.length === 0" x-cloak>
-                <td colspan="8" class="table__empty">No hay cometidos procesados en este período.</td>
-              </tr>
-            </tbody>
-          </table>
+            </table>
+          </div>
+          <div class="pager" x-show="pgTotal > 0" x-cloak>
+            <label class="pager__tamano">Mostrar
+              <select x-model.number="pgTamano" @change="pgPagina = 1" aria-label="Filas por página">
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+              </select>
+              por página
+            </label>
+            <span x-text="pgTexto"></span>
+            <div class="pager__buttons">
+              <button type="button" class="btn btn--ghost" :disabled="pgActual <= 1" @click="pgPagina = pgActual - 1">Anterior</button>
+              <span x-text="'Página ' + pgActual + ' de ' + pgPaginas"></span>
+              <button type="button" class="btn btn--ghost" :disabled="pgActual >= pgPaginas" @click="pgPagina = pgActual + 1">Siguiente</button>
+            </div>
+          </div>
         </div>
 
       </div>

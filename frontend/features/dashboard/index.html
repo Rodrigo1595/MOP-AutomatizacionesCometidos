@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="dashboard.css" />
   <script src="../../shared/js/auth.js"></script>
   <script src="../../shared/js/shell.js" defer></script>
+  <script src="../../shared/js/paginador.js" defer></script>
   <script src="dashboard.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
 </head>
@@ -124,24 +125,43 @@
           <section class="panel panel--wide">
             <h2 class="panel__title">Últimos cometidos</h2>
             <p class="panel__hint">Los 8 más recientes del período seleccionado.</p>
-            <div class="table-card" style="border:none">
-              <table class="table">
-                <thead>
-                  <tr><th>N°</th><th>Fecha</th><th>Solicitante</th><th>Unidad</th><th>Monto</th><th>Estado</th></tr>
-                </thead>
-                <tbody>
-                  <template x-for="c in recientes" :key="c.id">
-                    <tr>
-                      <td x-text="'#' + c.id"></td>
-                      <td x-text="date(c.fecha)"></td>
-                      <td x-text="c.solicitante"></td>
-                      <td x-text="c.unidad"></td>
-                      <td x-text="money(c.monto)"></td>
-                      <td><span class="badge badge--estado" :style="{ background: estados[c.estado].color }" x-text="estados[c.estado].label"></span></td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
+            <div class="paginado" x-data="paginador(() => recientes)">
+              <div class="table-card" style="border:none">
+                <table class="table">
+                  <thead>
+                    <tr><th>N°</th><th>Fecha</th><th>Solicitante</th><th>Unidad</th><th>Monto</th><th>Estado</th></tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="c in pgFilas" :key="c.id">
+                      <tr>
+                        <td x-text="'#' + c.id"></td>
+                        <td x-text="date(c.fecha)"></td>
+                        <td x-text="c.solicitante"></td>
+                        <td x-text="c.unidad"></td>
+                        <td x-text="money(c.monto)"></td>
+                        <td><span class="badge badge--estado" :style="{ background: estados[c.estado].color }" x-text="estados[c.estado].label"></span></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+              <div class="pager" x-show="pgTotal > 0" x-cloak>
+                <label class="pager__tamano">Mostrar
+                  <select x-model.number="pgTamano" @change="pgPagina = 1" aria-label="Filas por página">
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                  </select>
+                  por página
+                </label>
+                <span x-text="pgTexto"></span>
+                <div class="pager__buttons">
+                  <button type="button" class="btn btn--ghost" :disabled="pgActual <= 1" @click="pgPagina = pgActual - 1">Anterior</button>
+                  <span x-text="'Página ' + pgActual + ' de ' + pgPaginas"></span>
+                  <button type="button" class="btn btn--ghost" :disabled="pgActual >= pgPaginas" @click="pgPagina = pgActual + 1">Siguiente</button>
+                </div>
+              </div>
             </div>
           </section>
         </div>
