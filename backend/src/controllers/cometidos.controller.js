@@ -3,7 +3,9 @@ const { MAX_CARGA_BYTES, ROLES_BUSQUEDA } = require('../config');
 const { json, leerJson } = require('../http/respuesta');
 const { validarCarga } = require('../services/validar-cometidos');
 const { despachar } = require('../services/cola.service');
-const { estadoParaChatbot, deRut } = require('../services/cometidos.service');
+const { estadoParaChatbot, deRut, recientes } = require('../services/cometidos.service');
+
+const MAX_DIAS_BUSQUEDA = 30;
 const { normalizarRut } = require('../services/rut');
 const ejecuciones = require('../models/ejecucion.model');
 
@@ -85,8 +87,16 @@ async function mios(req, res, { sesion, ambiente }) {
   json(res, 200, { rut: sesion.rut, cometidos: await deRut(sesion.rut, { conDetalle, ambiente }) });
 }
 
-// GET /api/cometidos?rut= : los de cualquier RUT. Solo ROLES_BUSQUEDA (en la ruta).
+// GET /api/cometidos?rut= : los de cualquier RUT. GET /api/cometidos?dias=N : todos
+// los de los ultimos N dias (1 a 30), sin RUT. Solo ROLES_BUSQUEDA (en la ruta).
 async function buscar(req, res, { url, ambiente }) {
+  if (url.searchParams.has('dias')) {
+    const dias = Number(url.searchParams.get('dias'));
+    if (!Number.isInteger(dias) || dias < 1 || dias > MAX_DIAS_BUSQUEDA) {
+      return json(res, 400, { error: `Los días deben ser un número entre 1 y ${MAX_DIAS_BUSQUEDA}.` });
+    }
+    return json(res, 200, { rut: null, dias, cometidos: await recientes(dias, { ambiente }) });
+  }
   const rut = normalizarRut(url.searchParams.get('rut') || '');
   if (!rut) return json(res, 400, { error: 'El RUT no es válido (revisa el dígito verificador).' });
   json(res, 200, { rut, cometidos: await deRut(rut, { conDetalle: true, ambiente }) });

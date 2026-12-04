@@ -69,6 +69,7 @@ Puerto público `3000` (CORS solo para `app.simple-cometidos-mop.cl` y `localhos
 | `DELETE /api/parametros/:id` | **Solo Administrador.** `409` si tiene subniveles (se eliminan antes) y `400` si tiene `clave`. |
 | `GET /api/mis-cometidos` | **Cualquier rol.** Cometidos procesados del RUT del usuario de la sesión → `200 {rut, cometidos: [{numero_cometido_rrhh, numero_expediente_firmador, numero_proceso_ssd, nombre, estado, creado_en, monto_clp}]}`. Sin RUT en el usuario → `{rut: null, cometidos: []}`. El texto de `excepcion` solo va para los roles de abajo. |
 | `GET /api/cometidos?rut=` | **Administrador / Supervisor / Analista RRHH.** Lo mismo para cualquier RUT (acepta puntos y guion), con `excepcion`. `400` si el RUT no es válido. |
+| `GET /api/cometidos?dias=N` | **Administrador / Supervisor / Analista RRHH.** Todos los cometidos de los últimos N días (1 a 30), sin RUT, del ambiente de la sesión, con el `rut` y `excepcion` de cada uno (máximo 1000). `400` fuera de rango. Lo usa el botón "Últimos 30 días" de Mis cometidos. |
 | `POST /api/chat` | **Administrador / Supervisor / Analista RRHH.** Proxy hacia el chatbot. |
 | Cualquier otra ruta | `404 {error}` (con sesión; sin sesión, `/api/*` responde `401`). Un método no soportado en `/api/usuarios` o `/api/roles` responde `405` al Administrador. |
 

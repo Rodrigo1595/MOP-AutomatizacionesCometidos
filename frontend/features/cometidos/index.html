@@ -23,10 +23,11 @@
 
         <div class="page-head">
           <div>
-            <h1 class="page-head__title" x-text="buscando ? 'Cometidos por RUT' : 'Mis cometidos'">Mis cometidos</h1>
+            <h1 class="page-head__title" x-text="recientes ? 'Cometidos de los últimos ' + diasRecientes + ' días' : (buscando ? 'Cometidos por RUT' : 'Mis cometidos')">Mis cometidos</h1>
             <p class="page-head__subtitle">
               <span x-show="!buscando">Cometidos procesados a tu nombre y en qué etapa van.</span>
-              <span x-show="buscando" x-cloak>Cometidos procesados para otra persona.</span>
+              <span x-show="buscando && !recientes" x-cloak>Cometidos procesados para otra persona.</span>
+              <span x-show="recientes" x-cloak>Todos los cometidos procesados en ese período, de cualquier funcionario.</span>
               <span x-show="rut" x-cloak>RUT <strong x-text="rut"></strong>.</span>
             </p>
           </div>
@@ -40,6 +41,7 @@
                    placeholder="Buscar por RUT (ej: 12.345.678-5)" x-model="rutBusqueda" maxlength="12" />
           </div>
           <button type="submit" class="btn btn--primary" :disabled="loading || !rutBusqueda.trim()">Buscar</button>
+          <button type="button" class="btn btn--ghost" :disabled="loading" @click="verRecientes()" x-text="'Últimos ' + diasRecientes + ' días'"></button>
           <button type="button" class="btn btn--ghost" x-show="buscando" @click="verMios()">Ver los míos</button>
         </form>
 
@@ -66,7 +68,10 @@
                 <template x-for="(c, i) in pgFilas" :key="i">
                   <tr>
                     <td class="strong" x-text="c.numero_cometido_rrhh || 'Sin número aún'"></td>
-                    <td x-show="buscando" x-text="c.nombre || '—'"></td>
+                    <td x-show="buscando">
+                    <span x-text="c.nombre || 'Nombre pendiente (RRHH)'"></span>
+                    <div class="estado-ayuda" x-text="c.rut"></div>
+                  </td>
                     <td x-text="formatFecha(c.creado_en)"></td>
                     <td>
                       <span class="badge" :class="'badge--' + estado(c).clase" x-text="estado(c).label"></span>
@@ -87,7 +92,7 @@
                   <td colspan="6" class="table__empty">Tu usuario no tiene un RUT registrado. Pide al administrador del sistema que lo agregue para ver tus cometidos.</td>
                 </tr>
                 <tr x-show="!loading && !loadError && !sinRut && cometidos.length === 0" x-cloak>
-                  <td colspan="6" class="table__empty" x-text="buscando ? 'No hay cometidos procesados para ese RUT.' : 'Todavía no hay cometidos procesados a tu nombre.'"></td>
+                  <td colspan="6" class="table__empty" x-text="recientes ? 'No hay cometidos procesados en los últimos ' + diasRecientes + ' días.' : (buscando ? 'No hay cometidos procesados para ese RUT.' : 'Todavía no hay cometidos procesados a tu nombre.')"></td>
                 </tr>
               </tbody>
             </table>

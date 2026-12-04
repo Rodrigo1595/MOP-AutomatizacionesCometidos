@@ -34,6 +34,8 @@ function usersPage() {
     search: "",
     filterRol: "",
     filterEstado: "",
+    // Lista que se muestra: "activos" (por defecto) o "desactivados".
+    vista: "activos",
 
     modalOpen: false,
     editingId: null,
@@ -85,8 +87,7 @@ function usersPage() {
       const q = this.search.trim().toLowerCase();
       return this.users.filter((u) => {
         if (this.filterRol && u.rol !== this.filterRol) return false;
-        if (this.filterEstado === "activo" && !u.activo) return false;
-        if (this.filterEstado === "inactivo" && u.activo) return false;
+        if (u.activo !== (this.vista === "activos")) return false;
         if (this.filterEstado === "pendiente" && u.verificado) return false;
         if (!q) return true;
         return [u.nombre, u.email, u.rut, u.unidad].some((v) => (v || "").toLowerCase().includes(q));

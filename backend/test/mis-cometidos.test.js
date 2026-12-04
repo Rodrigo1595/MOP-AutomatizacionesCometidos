@@ -15,7 +15,11 @@ function stub(rel, exportsObj) {
   const archivo = require.resolve(path.join('..', 'src', rel));
   require.cache[archivo] = { id: archivo, filename: archivo, loaded: true, exports: exportsObj };
 }
-stub('models/cometido.model', { porRut: async (rut) => { pedidos.push(rut); return FILAS[rut] || []; } });
+let diasPedidos = [];
+stub('models/cometido.model', {
+  porRut: async (rut) => { pedidos.push(rut); return FILAS[rut] || []; },
+  recientes: async (dias, ambiente) => { diasPedidos.push([dias, ambiente]); return Object.entries(FILAS).flatMap(([rut, fs]) => fs.map((f) => ({ ...f, rut }))); },
+});
 // El controlador tambien importa la carga (n8n y ejecuciones): sin Prisma en el test.
 stub('models/ejecucion.model', {});
 stub('services/n8n.service', {});
@@ -67,6 +71,22 @@ test('busqueda normaliza el RUT (con puntos) y rechaza uno invalido o vacio', as
   assert.equal(res.body.cometidos[0].excepcion, 'Selector no encontrado en SSD');
 
   for (const q of ['?rut=11111111-2', '?rut=abc', '']) {
+    res = respuesta();
+    await buscar({}, res, { url: url(q) });
+    assert.equal(res.status, 400, q);
+  }
+});
+
+test('busqueda sin RUT: los ultimos N dias (1 a 30) del ambiente, con el RUT de cada uno', async () => {
+  let res = respuesta();
+  await buscar({}, res, { url: url('?dias=30'), ambiente: 'qa' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.rut, null);
+  assert.equal(res.body.dias, 30);
+  assert.ok(res.body.cometidos.length > 0);
+  assert.ok(res.body.cometidos.every((c) => c.rut && 'excepcion' in c));
+  assert.deepEqual(diasPedidos.at(-1), [30, 'qa']);
+  for (const q of ['?dias=0', '?dias=31', '?dias=abc', '?dias=']) {
     res = respuesta();
     await buscar({}, res, { url: url(q) });
     assert.equal(res.status, 400, q);
