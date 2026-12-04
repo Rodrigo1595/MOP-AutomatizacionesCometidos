@@ -79,6 +79,20 @@ async function deEjecucion(ejecucionId) {
 }
 
 // Cometidos de una persona (RUT normalizado "12345678-K") en un ambiente, el mas nuevo primero.
+// Todos los cometidos de los ultimos `dias` (busqueda sin RUT), los mas nuevos primero.
+async function recientes(dias, ambiente = 'produccion') {
+  const filas = await prisma.cometido.findMany({
+    where: { ambiente, creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
+    select: {
+      numero_cometido_rrhh: true, numero_expediente_firmador: true, numero_proceso_ssd: true,
+      estado: true, creado_en: true, monto_clp: true, excepcion: true, persona: { select: { nombre: true, rut: true } },
+    },
+    orderBy: { creado_en: 'desc' },
+    take: 1000,
+  });
+  return filas.map(({ persona, monto_clp, ...c }) => ({ ...c, nombre: persona.nombre, rut: persona.rut, monto_clp: aNumero(monto_clp) }));
+}
+
 async function porRut(rut, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
     where: { ambiente, persona: { rut } },
@@ -195,4 +209,4 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal,
   return sinResultado;
 }
 
-module.exports = { porNumero, ultimosDias, conHistorialEntre, deEjecucion, porRut, crearDeCarga, excepcionEnCarga, aplicarResultado };
+module.exports = { porNumero, ultimosDias, conHistorialEntre, deEjecucion, porRut, recientes, crearDeCarga, excepcionEnCarga, aplicarResultado };

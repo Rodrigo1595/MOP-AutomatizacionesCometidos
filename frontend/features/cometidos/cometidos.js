@@ -1,9 +1,11 @@
 /**
  * Mis cometidos. Lee GET /api/mis-cometidos (los del RUT del usuario de la
  * sesión). Los roles que gestionan cometidos pueden además buscar por cualquier
- * RUT con GET /api/cometidos?rut=; para Consulta el backend responde 403, así
- * que el buscador solo se muestra a esos roles.
+ * RUT con GET /api/cometidos?rut= o ver todos los de los últimos 30 días sin RUT
+ * (GET /api/cometidos?dias=30); para Consulta el backend responde 403, así que el
+ * buscador solo se muestra a esos roles.
  */
+const DIAS_RECIENTES = 30;
 const ROLES_BUSQUEDA = ["Administrador", "Supervisor", "Analista RRHH"];
 
 // Textos pensados para quien no conoce el proceso por dentro.
@@ -23,7 +25,9 @@ function cometidosPage() {
     cometidos: [],
     rut: "",
     sinRut: false,
-    buscando: false,
+    buscando: false, // true al mirar cometidos de otras personas (por RUT o recientes)
+    recientes: false, // true al mirar todos los de los últimos 30 días
+    diasRecientes: DIAS_RECIENTES,
     rutBusqueda: "",
     loading: true,
     loadError: "",
@@ -34,6 +38,7 @@ function cometidosPage() {
 
     verMios() {
       this.buscando = false;
+      this.recientes = false;
       this.rutBusqueda = "";
       return this.cargar("/api/mis-cometidos");
     },
@@ -42,7 +47,15 @@ function cometidosPage() {
       const rut = this.rutBusqueda.trim();
       if (!rut) return;
       this.buscando = true;
+      this.recientes = false;
       return this.cargar(`/api/cometidos?rut=${encodeURIComponent(rut)}`);
+    },
+
+    verRecientes() {
+      this.buscando = true;
+      this.recientes = true;
+      this.rutBusqueda = "";
+      return this.cargar(`/api/cometidos?dias=${DIAS_RECIENTES}`);
     },
 
     async cargar(ruta) {
@@ -55,7 +68,7 @@ function cometidosPage() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `El servidor respondió ${res.status}.`);
         this.rut = data.rut || "";
-        this.sinRut = !data.rut;
+        this.sinRut = !data.rut && !this.recientes;
         this.cometidos = data.cometidos || [];
       } catch (err) {
         this.rut = "";

@@ -45,12 +45,19 @@
             <option value="">Todos los roles</option>
             <template x-for="r in roles" :key="r"><option :value="r" x-text="r"></option></template>
           </select>
-          <select class="select" x-model="filterEstado" aria-label="Filtrar por estado">
-            <option value="">Todos los estados</option>
-            <option value="activo">Activos</option>
-            <option value="inactivo">Inactivos</option>
+          <select class="select" x-model="filterEstado" aria-label="Filtrar por verificación de correo">
+            <option value="">Con y sin correo verificado</option>
             <option value="pendiente">Correo sin verificar</option>
           </select>
+        </div>
+
+        <div class="segmented vista-usuarios" role="group" aria-label="Usuarios activos o desactivados">
+          <button type="button" class="segmented__btn" :class="{ 'segmented__btn--on': vista === 'activos' }"
+                  :aria-pressed="vista === 'activos'" @click="vista = 'activos'"
+                  x-text="'Activos (' + stats.activos + ')'">Activos</button>
+          <button type="button" class="segmented__btn" :class="{ 'segmented__btn--on': vista === 'desactivados' }"
+                  :aria-pressed="vista === 'desactivados'" @click="vista = 'desactivados'"
+                  x-text="'Desactivados (' + stats.inactivos + ')'">Desactivados</button>
         </div>
 
         <div class="paginado" x-data="paginador(() => filtered)">
@@ -107,7 +114,7 @@
                   <td colspan="6" class="table__empty" x-text="loadError"></td>
                 </tr>
                 <tr x-show="!loading && !loadError && filtered.length === 0">
-                  <td colspan="6" class="table__empty">No hay usuarios que coincidan con la búsqueda.</td>
+                  <td colspan="6" class="table__empty" x-text="(search || filterRol || filterEstado) ? 'No hay usuarios que coincidan con la búsqueda.' : (vista === 'activos' ? 'No hay usuarios activos.' : 'No hay usuarios desactivados.')"></td>
                 </tr>
               </tbody>
             </table>

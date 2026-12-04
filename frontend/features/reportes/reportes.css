@@ -2,39 +2,6 @@
    y .badge--*, .num, .strong, .estado-* de cometidos.css. */
 
 /* Selector Diario / Semanal */
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--color-bordes);
-  border-radius: 0.375rem;
-  overflow: hidden;
-  background-color: var(--color-white);
-}
-
-.segmented__btn {
-  padding: 0.5rem 1rem;
-  border: 0;
-  background: transparent;
-  color: var(--color-parrafos);
-  font-family: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.segmented__btn + .segmented__btn {
-  border-left: 1px solid var(--color-bordes);
-}
-
-.segmented__btn--on {
-  background-color: var(--color-primary);
-  color: var(--color-white);
-  font-weight: 600;
-}
-
-.segmented__btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
-
 /* Filas que llevan a otra vista */
 .row-link {
   cursor: pointer;
