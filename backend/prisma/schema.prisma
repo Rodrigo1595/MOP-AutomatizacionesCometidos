@@ -294,9 +294,9 @@ model ReporteDiario {
 }
 
 // Maestro de parametros (2026-11-18): arbol de grupos y valores que se editan
-// desde la app (solo Administrador). padre_id NULL = nivel raiz. El nombre no se
-// repite entre hermanos (lo valida el backend sin distinguir mayusculas). Un nivel
-// con subniveles no se puede eliminar. `clave` la ponen solo las migraciones para
+// desde la app (solo Administrador). padre_id NULL = nivel raiz. El nombre se puede
+// repetir entre hermanos (desde 2026-12-02; cada nivel se lista en orden de
+// creacion). Un nivel con subniveles no se puede eliminar. `clave` la ponen solo las migraciones para
 // los parametros que lee el sistema (ej. reporte_semanal.destinatarios): con
 // clave no se renombran ni se eliminan, solo se edita el valor.
 model Parametro {

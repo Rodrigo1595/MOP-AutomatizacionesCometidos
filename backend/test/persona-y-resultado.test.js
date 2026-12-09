@@ -343,3 +343,20 @@ test('una carga QA usa el reporte del dia de QA, no el de produccion', async () 
   assert.ok(logs.every((l) => l.reporte_id === 2));
   assert.equal(reportes[0].total_exitosas, 9);
 });
+
+test('una carga que no llega a n8n: error, cometidos en excepcion y su operacion AUTOMATIZACION en el reporte del dia', async () => {
+  ejecuciones[0].ambiente = 'qa';
+  cargaDeTres();
+  await ejecucionModel.marcarError(5, 'n8n respondió 500', new Date('2026-11-18T15:00:00Z'));
+  assert.equal(ejecuciones[0].estado, 'error');
+  assert.deepEqual(cometidos.map((c) => c.estado), ['excepcion', 'excepcion', 'excepcion']);
+  assert.deepEqual(logs.map((l) => [l.cometido_id, l.sistema, l.resultado, l.detalle]), [
+    [1, 'AUTOMATIZACION', 'ERROR', 'n8n respondió 500'],
+    [2, 'AUTOMATIZACION', 'ERROR', 'n8n respondió 500'],
+    [3, 'AUTOMATIZACION', 'ERROR', 'n8n respondió 500'],
+  ]);
+  assert.equal(reportes.length, 1);
+  assert.equal(reportes[0].ambiente, 'qa');
+  assert.ok(logs.every((l) => l.reporte_id === 1));
+  assert.equal(reportes[0].total_errores, 3);
+});

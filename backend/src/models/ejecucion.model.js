@@ -2,6 +2,7 @@
 const prisma = require('../db/prisma');
 const cometido = require('./cometido.model');
 const reporteDiario = require('./reporte-diario.model');
+const { diaChile } = require('../services/dia-chile');
 
 // Una carga son hasta 200 filas, cada una con su persona: mas que los 5 s por
 // defecto de una transaccion de Prisma.
@@ -77,11 +78,16 @@ async function cancelar(id, sesion) {
   }, TRANSACCION_CARGA);
 }
 
-// La carga no llego a n8n: la ejecucion queda en error y sus cometidos en excepcion.
-async function marcarError(id, mensaje) {
+// La carga no llego a n8n: la ejecucion queda en error y sus cometidos en excepcion,
+// cada uno con su operacion AUTOMATIZACION/ERROR en el reporte del dia de su ambiente.
+async function marcarError(id, mensaje, ahora = new Date()) {
   await prisma.$transaction(async (tx) => {
-    await tx.ejecucion.update({ where: { id }, data: { estado: 'error', terminada: new Date(), error: mensaje } });
-    await cometido.excepcionEnCarga(tx, id, mensaje);
+    const ej = await tx.ejecucion.update({
+      where: { id }, data: { estado: 'error', terminada: ahora, error: mensaje }, select: { ambiente: true },
+    });
+    const reporteId = await reporteDiario.abiertoDelDia(tx, diaChile(ahora), ej.ambiente);
+    await cometido.excepcionEnCarga(tx, id, mensaje, reporteId);
+    if (reporteId) await reporteDiario.recalcular(tx, reporteId);
   }, TRANSACCION_CARGA);
 }
 

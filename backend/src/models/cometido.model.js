@@ -133,10 +133,22 @@ async function crearDeCarga(tx, ejecucionId, filas) {
   }
 }
 
+// Cometido que la automatizacion no proceso (la carga no llego a n8n, o n8n no
+// informo su fila): queda en excepcion y deja una operacion AUTOMATIZACION/ERROR
+// en log_operaciones (historial, errores del dia y operacion de la que cuelga una
+// alerta de excepcion tecnica).
+async function excepcionSinProcesar(tx, id, motivo, { reporteId = null, minTotal } = {}) {
+  const excepcion = motivo.slice(0, 300);
+  await tx.logOperacion.create({
+    data: { cometido_id: id, sistema: 'AUTOMATIZACION', resultado: 'ERROR', intento: 1, detalle: excepcion, reporte_id: reporteId },
+  });
+  await cambiarEstado(tx, id, { estado: 'excepcion', excepcion, ...(minTotal !== undefined && { min_total: minTotal }) });
+}
+
 // Pasa a excepcion los cometidos de una carga que no llego a procesarse.
-async function excepcionEnCarga(tx, ejecucionId, mensaje) {
+async function excepcionEnCarga(tx, ejecucionId, mensaje, reporteId = null) {
   const pendientes = await tx.cometido.findMany({ where: { ejecucion_id: ejecucionId, estado: 'en_proceso' }, select: { id: true } });
-  for (const { id } of pendientes) await cambiarEstado(tx, id, { estado: 'excepcion', excepcion: mensaje.slice(0, 300) });
+  for (const { id } of pendientes) await excepcionSinProcesar(tx, id, mensaje, { reporteId });
 }
 
 async function cambiarEstado(tx, id, data) {
@@ -167,13 +179,7 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal,
     // El resultado debe ser del mismo RUT; si no, no se le asignan numeros de otra fila.
     if (!r || r.rut !== c.persona.rut) {
       sinResultado++;
-      const motivo = (errorGlobal || SIN_RESULTADO).slice(0, 300);
-      // Queda en el historial de operaciones (y en el total de errores del dia):
-      // es la operacion de la que cuelga una alerta de excepcion tecnica.
-      await tx.logOperacion.create({
-        data: { cometido_id: c.id, sistema: 'AUTOMATIZACION', resultado: 'ERROR', intento: 1, detalle: motivo, reporte_id: reporteId },
-      });
-      await cambiarEstado(tx, c.id, { estado: 'excepcion', excepcion: motivo, min_total: minPorFila });
+      await excepcionSinProcesar(tx, c.id, errorGlobal || SIN_RESULTADO, { reporteId, minTotal: minPorFila });
       continue;
     }
     const texto = (v) => (v ? String(v) : null);
