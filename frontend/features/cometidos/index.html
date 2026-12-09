@@ -75,6 +75,7 @@
                     <td x-text="formatFecha(c.creado_en)"></td>
                     <td>
                       <span class="badge" :class="'badge--' + estado(c).clase" x-text="estado(c).label"></span>
+                      <span class="badge badge--qa" x-show="c.ambiente === 'qa'" x-cloak title="Cometido de prueba (sistemas simulados)">QA</span>
                       <div class="estado-ayuda" x-text="estado(c).ayuda"></div>
                       <div class="estado-detalle" x-show="c.excepcion" x-text="c.excepcion"></div>
                     </td>

@@ -81,10 +81,12 @@ async function estado(req, res, { params }) {
 }
 
 // GET /api/mis-cometidos: los del RUT del usuario de la sesion. Cualquier rol.
-async function mios(req, res, { sesion, ambiente }) {
+// Trae los de produccion y los de QA (cada uno con su `ambiente`): son solo los
+// de la propia persona, y Consulta no tiene el switch para ver los de QA.
+async function mios(req, res, { sesion }) {
   if (!sesion.rut) return json(res, 200, { rut: null, cometidos: [] });
   const conDetalle = ROLES_BUSQUEDA.includes(sesion.rol);
-  json(res, 200, { rut: sesion.rut, cometidos: await deRut(sesion.rut, { conDetalle, ambiente }) });
+  json(res, 200, { rut: sesion.rut, cometidos: await deRut(sesion.rut, { conDetalle, ambiente: null }) });
 }
 
 // GET /api/cometidos?rut= : los de cualquier RUT. GET /api/cometidos?dias=N : todos

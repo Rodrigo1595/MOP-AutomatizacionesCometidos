@@ -93,17 +93,21 @@ async function recientes(dias, ambiente = 'produccion') {
   return filas.map(({ persona, monto_clp, ...c }) => ({ ...c, nombre: persona.nombre, rut: persona.rut, monto_clp: aNumero(monto_clp) }));
 }
 
+// `ambiente` null = los dos ambientes ("Mis cometidos": solo el propio RUT).
 async function porRut(rut, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { ejecucion: { ambiente }, persona: { rut } },
+    where: { ...(ambiente ? { ejecucion: { ambiente } } : {}), persona: { rut } },
     select: {
       numero_cometido_rrhh: true, numero_expediente_firmador: true, numero_proceso_ssd: true,
       estado: true, creado_en: true, monto_clp: true, excepcion: true, persona: { select: { nombre: true } },
+      ejecucion: { select: { ambiente: true } },
     },
     orderBy: { creado_en: 'desc' },
     take: 200,
   });
-  return filas.map(({ persona, monto_clp, ...c }) => ({ ...c, nombre: persona.nombre, monto_clp: aNumero(monto_clp) }));
+  return filas.map(({ persona, ejecucion, monto_clp, ...c }) => ({
+    ...c, nombre: persona.nombre, ambiente: ejecucion.ambiente, monto_clp: aNumero(monto_clp),
+  }));
 }
 
 // Crea los cometidos de una carga recien validada (filas de validar-cometidos.js).
