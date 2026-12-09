@@ -35,6 +35,7 @@
 .badge--revision { background-color: #fdebd9; color: #9a4a10; }
 .badge--rechazado { background-color: #fde3e3; color: #b03a3a; }
 .badge--neutro { background-color: var(--color-neutral); color: var(--color-gray-a); }
+.badge--qa { background-color: #fdebd9; color: #9a4a10; margin-left: 0.25rem; }
 
 .nota {
   margin: 1rem 0 0;

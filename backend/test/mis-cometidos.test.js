@@ -11,13 +11,14 @@ const FILAS = {
   }],
 };
 const pedidos = [];
+const ambientesPedidos = [];
 function stub(rel, exportsObj) {
   const archivo = require.resolve(path.join('..', 'src', rel));
   require.cache[archivo] = { id: archivo, filename: archivo, loaded: true, exports: exportsObj };
 }
 let diasPedidos = [];
 stub('models/cometido.model', {
-  porRut: async (rut) => { pedidos.push(rut); return FILAS[rut] || []; },
+  porRut: async (rut, ambiente) => { pedidos.push(rut); ambientesPedidos.push(ambiente); return (FILAS[rut] || []).map((f) => ({ ...f, ambiente: ambiente || 'qa' })); },
   recientes: async (dias, ambiente) => { diasPedidos.push([dias, ambiente]); return Object.entries(FILAS).flatMap(([rut, fs]) => fs.map((f) => ({ ...f, rut }))); },
 });
 // El controlador tambien importa la carga (n8n y ejecuciones): sin Prisma en el test.
@@ -91,4 +92,16 @@ test('busqueda sin RUT: los ultimos N dias (1 a 30) del ambiente, con el RUT de 
     await buscar({}, res, { url: url(q) });
     assert.equal(res.status, 400, q);
   }
+});
+
+test('Mis cometidos trae los dos ambientes (cada uno con el suyo); la busqueda por RUT, solo el de la sesion', async () => {
+  ambientesPedidos.length = 0;
+  let res = respuesta();
+  await mios({}, res, { sesion: { id: 2, rol: 'Consulta', rut: '11111111-1' }, ambiente: 'produccion' });
+  assert.deepEqual(ambientesPedidos, [null]);
+  assert.equal(res.body.cometidos[0].ambiente, 'qa');
+
+  res = respuesta();
+  await buscar({}, res, { url: url('?rut=11111111-1'), ambiente: 'produccion' });
+  assert.deepEqual(ambientesPedidos, [null, 'produccion']);
 });

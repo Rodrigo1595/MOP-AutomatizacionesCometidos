@@ -17,7 +17,8 @@ async function estadoParaChatbot(id) {
 
 // Cometidos de un RUT ya normalizado. `conDetalle` agrega el texto de la
 // excepcion, que viene del RPA y puede traer detalles tecnicos: solo para los
-// roles que gestionan la carga, no para Consulta. `ambiente`: el de la sesion.
+// roles que gestionan la carga, no para Consulta. `ambiente`: el de la sesion, o
+// null para los dos ("Mis cometidos", donde cada uno trae su `ambiente`).
 async function deRut(rut, { conDetalle, ambiente = 'produccion' }) {
   return formatear(await cometidos.porRut(rut, ambiente), conDetalle, rut);
 }
@@ -37,6 +38,7 @@ function formatear(filas, conDetalle, rut) {
     estado: c.estado,
     creado_en: c.creado_en.toISOString(),
     monto_clp: c.monto_clp,
+    ...(c.ambiente ? { ambiente: c.ambiente } : {}),
     ...(conDetalle ? { excepcion: c.excepcion } : {}),
   }));
 }
