@@ -160,13 +160,14 @@ model Ejecucion {
   cometidos    Cometido[]
 
   @@index([estado, id])
+  @@index([ambiente])
 
   @@map("ejecuciones")
 }
 
 // Un cometido por fila de la planilla. Se crea al subir (estado en_proceso) y el
 // resultado del RPA lo completa. Los numeros llevan el sistema que los entrega.
-// `ambiente` es el de su carga (copiado para filtrar dashboard y reportes sin JOIN).
+// El ambiente es el de su carga: se filtra por `ejecucion.ambiente` (no se copia aqui).
 model Cometido {
   id                         Int             @id @default(autoincrement())
   ejecucion_id               Int
@@ -193,7 +194,6 @@ model Cometido {
   firmado_en                 DateTime?       @db.Timestamptz(6)
   creado_en                  DateTime        @default(now()) @db.Timestamptz(6)
   actualizado_en             DateTime        @default(now()) @db.Timestamptz(6)
-  ambiente                   Ambiente        @default(produccion)
   ejecucion                  Ejecucion       @relation(fields: [ejecucion_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   persona                    Persona         @relation(fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   estados_proceso            EstadoProceso[]
@@ -203,7 +203,6 @@ model Cometido {
 
   @@unique([ejecucion_id, numero_fila])
   @@index([creado_en])
-  @@index([ambiente, creado_en])
   @@index([numero_cometido_rrhh])
   @@index([persona_id])
   @@map("cometidos")

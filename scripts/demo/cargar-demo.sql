@@ -189,6 +189,5 @@ INSERT INTO log_operaciones (cometido_id, sistema, resultado, intento, detalle, 
 
 -- Ambiente QA (ver docs/e2e.md#ambiente-qa).
 UPDATE ejecuciones SET ambiente = 'qa' WHERE archivo LIKE 'DEMO-%';
-UPDATE cometidos SET ambiente = 'qa' WHERE ejecucion_id IN (SELECT id FROM ejecuciones WHERE archivo LIKE 'DEMO-%');
 
 COMMIT;
