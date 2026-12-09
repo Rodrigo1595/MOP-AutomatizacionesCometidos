@@ -33,7 +33,7 @@ async function encolar(archivo, { usuarioId, filas, ambiente = 'produccion' }) {
       data: { archivo, usuario_id: usuarioId, total_filas: filas.length, ambiente, estado: 'en_cola', carga: filas },
       select: { id: true },
     });
-    await cometido.crearDeCarga(tx, id, filas, ambiente);
+    await cometido.crearDeCarga(tx, id, filas);
     return { id };
   }, TRANSACCION_CARGA);
 }

@@ -29,7 +29,7 @@ async function porNumero(numero) {
 // Filas de los ultimos `dias` (hasta 2000) de un ambiente, para el dashboard.
 async function ultimosDias(dias, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { ambiente, creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
+    where: { ejecucion: { ambiente }, creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
     select: {
       id: true, creado_en: true, unidad: true, numero_cometido_rrhh: true, estado: true, monto_clp: true,
       min_rrhh: true, min_ssd: true, min_firma: true, min_total: true, excepcion: true,
@@ -45,7 +45,7 @@ async function ultimosDias(dias, ambiente = 'produccion') {
 // reporte. El mas antiguo primero (orden en que se procesaron).
 async function conHistorialEntre(desde, hasta, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { ambiente, creado_en: { gte: desde, lt: hasta } },
+    where: { ejecucion: { ambiente }, creado_en: { gte: desde, lt: hasta } },
     select: {
       id: true, ejecucion_id: true, numero_fila: true, creado_en: true, unidad: true,
       numero_cometido_rrhh: true, numero_proceso_ssd: true, numero_expediente_firmador: true,
@@ -82,7 +82,7 @@ async function deEjecucion(ejecucionId) {
 // Todos los cometidos de los ultimos `dias` (busqueda sin RUT), los mas nuevos primero.
 async function recientes(dias, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { ambiente, creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
+    where: { ejecucion: { ambiente }, creado_en: { gte: new Date(Date.now() - dias * 86400000) } },
     select: {
       numero_cometido_rrhh: true, numero_expediente_firmador: true, numero_proceso_ssd: true,
       estado: true, creado_en: true, monto_clp: true, excepcion: true, persona: { select: { nombre: true, rut: true } },
@@ -95,7 +95,7 @@ async function recientes(dias, ambiente = 'produccion') {
 
 async function porRut(rut, ambiente = 'produccion') {
   const filas = await prisma.cometido.findMany({
-    where: { ambiente, persona: { rut } },
+    where: { ejecucion: { ambiente }, persona: { rut } },
     select: {
       numero_cometido_rrhh: true, numero_expediente_firmador: true, numero_proceso_ssd: true,
       estado: true, creado_en: true, monto_clp: true, excepcion: true, persona: { select: { nombre: true } },
@@ -109,15 +109,15 @@ async function porRut(rut, ambiente = 'produccion') {
 // Crea los cometidos de una carga recien validada (filas de validar-cometidos.js).
 // Si el RUT ya tiene persona se usa esa; si no, se crea solo con el RUT (la
 // planilla no trae el nombre: lo entrega RRHH al procesar). Recibe el cliente de
-// la transaccion (`tx`). `ambiente` es el de la carga.
-async function crearDeCarga(tx, ejecucionId, filas, ambiente = 'produccion') {
+// la transaccion (`tx`). El ambiente es el de la carga (ejecuciones.ambiente).
+async function crearDeCarga(tx, ejecucionId, filas) {
   for (const f of filas) {
     const persona = await tx.persona.upsert({
       where: { rut: f.rut }, create: { rut: f.rut }, update: {}, select: { id: true },
     });
     await tx.cometido.create({
       data: {
-        ejecucion_id: ejecucionId, numero_fila: f.fila, persona_id: persona.id, unidad: UNIDAD, ambiente,
+        ejecucion_id: ejecucionId, numero_fila: f.fila, persona_id: persona.id, unidad: UNIDAD,
         destino: f.destino, fecha_inicio: aFecha(f.fechaInicio), fecha_termino: aFecha(f.fechaTermino),
         // Sin monto: lo calcula RRHH y llega con el resultado del RPA.
         dias_cometido: f.dias, considerando: f.considerando,

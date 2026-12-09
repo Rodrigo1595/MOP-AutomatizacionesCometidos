@@ -14,7 +14,8 @@ Para demostrar el flujo sin tocar los sistemas reales (presentación del 2026-12
 - **Workflow aparte**: en QA el backend manda la carga a `subir-cometidos-qa` (workflow `Subir cometidos QA`), que corre
   el mismo `cometido-completo.js` contra `legacy-mocks` con URLs, credenciales y firmantes ficticios escritos en el
   propio comando (pisan el `.env`, así que nunca llega a los sistemas reales). Ver [legacy-mocks/README.md](../legacy-mocks/README.md).
-- **Datos separados**: `ejecuciones`, `cometidos` y `reportes_diarios` tienen columna `ambiente` (`produccion`/`qa`).
+- **Datos separados**: `ejecuciones` y `reportes_diarios` tienen columna `ambiente` (`produccion`/`qa`); un cometido
+  es del ambiente de su carga (desde 2026-12-08 no se copia en `cometidos`).
   Dashboard, Reportes, "Mis cometidos" y la búsqueda por RUT muestran solo los del ambiente elegido; el correo semanal
   es solo de producción. El nombre que entrega el RRHH simulado solo se guarda si la persona no tenía nombre
   (nunca pisa el oficial).
