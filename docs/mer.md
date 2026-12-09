@@ -14,9 +14,8 @@ erDiagram
     cometidos ||--o{ estados_proceso : "registra historial"
     cometidos ||--o{ log_operaciones : genera
     reportes_diarios |o--o{ log_operaciones : incluye
-    cometidos ||--o{ alertas : origina
     cometidos ||--o{ cometido_dias : "un porcentaje por dia"
-    log_operaciones |o--o{ alertas : dispara
+    log_operaciones ||--o{ alertas : dispara
     usuarios |o--o{ alertas : atiende
     usuarios ||--o{ tokens_correo : "recibe enlaces"
     usuarios ||--o{ codigos_recuperacion : "tiene (MFA)"
@@ -142,7 +141,7 @@ erDiagram
     log_operaciones {
         bigint id PK
         int cometido_id FK
-        varchar sistema "RRHH SSD TD5 FIRMADOR"
+        varchar sistema "RRHH SSD TD5 FIRMADOR AUTOMATIZACION"
         varchar resultado "EXITOSO o ERROR"
         smallint intento
         text detalle
@@ -152,8 +151,7 @@ erDiagram
 
     alertas {
         bigint id PK
-        int cometido_id FK
-        bigint operacion_id FK
+        bigint operacion_id FK "obligatoria; el cometido es el de la operacion"
         varchar tipo "SALDO_NEGATIVO_TD5 o EXCEPCION_TECNICA"
         text mensaje
         timestamptz creada_en
@@ -208,7 +206,7 @@ erDiagram
 - **`persona` y `cometidos` según el MER** (migración `20261116120000_persona_y_cometidos_mer`, punto 2 del TODO): `persona` creada y poblada; `cometidos` con los renombres (`numero_cometido_rrhh`, `numero_proceso_ssd` UK, `numero_expediente_firmador`, `monto_clp`, `creado_en`) y las columnas nuevas; enum `estado_cometido` en `cometidos.estado` y `estados_proceso.etapa`. Las claves del script del RPA (`numeroProceso`, `numeroCometido`, `numeroExpediente`) no cambian.
 - **`cometido_dias`** (migración `20261117120000_cometido_dias`, 2026-11-17): cada día del cometido con su porcentaje de viático (columnas Fecha Cometido N / Porc. Cometido N de la plantilla). `monto_clp` ya no viene de la planilla: lo calcula RRHH y llega con el resultado del RPA.
 - **Columnas antiguas eliminadas** (migración B, `20261202120000_quitar_columnas_antiguas`, 2026-12-02): `usuarios.rut`, `usuarios.nombre`, `cometidos.origen`, `cometidos.rut`, `cometidos.solicitante` y `cometidos.porcentaje_cometido` (reemplazada por `cometido_dias`). La migración se detiene sin borrar nada si algún usuario con RUT quedó sin persona.
-- **`log_operaciones` y `reportes_diarios`** (2026-11-18): con cada resultado de n8n se guarda una operación por sistema que alcanzó el cometido (RRHH, SSD, RRHH, Firmador; `EXITOSO` o el `ERROR` donde se cortó), enlazada al reporte del día de Chile (`PENDIENTE`, con sus totales). El correo es **semanal** (viernes 19:00 desde 2026-12-02, lunes a viernes de esa semana; antes, lunes 08:00 con la semana anterior) y marca esos días `ENVIADO`/`FALLIDO`; no hay correo diario, para ahorrar envíos de Resend. `alertas` sigue sin uso.
+- **`log_operaciones` y `reportes_diarios`** (2026-11-18): con cada resultado de n8n se guarda una operación por sistema que alcanzó el cometido (RRHH, SSD, RRHH, Firmador; `EXITOSO` o el `ERROR` donde se cortó), enlazada al reporte del día de Chile (`PENDIENTE`, con sus totales). El correo es **semanal** (viernes 19:00 desde 2026-12-02, lunes a viernes de esa semana; antes, lunes 08:00 con la semana anterior) y marca esos días `ENVIADO`/`FALLIDO`; no hay correo diario, para ahorrar envíos de Resend. `alertas` sigue sin uso. **Desde 2026-12-08** (migración `20261208150000_alertas_por_operacion`, 3FN): una fila que la automatización no informó (n8n caído o sin resultado para ese RUT) deja una operación `AUTOMATIZACION`/`ERROR`, y toda alerta cuelga de una operación: `alertas.cometido_id` se eliminó (el cometido se obtiene por `alertas → log_operaciones → cometidos`) y `operacion_id` es obligatoria, con `ON DELETE RESTRICT`. La migración se detiene si hay alertas sin operación o con un cometido distinto al de su operación.
 - **`parametros`** (migración `20261118120000_parametros`, 2026-11-18): maestro de parámetros en árbol (`padre_id` → `parametros.id`, NULL = raíz; `nombre`, `valor`, `clave` UK solo para los que usa el sistema, `actualizado_por` → `usuarios`). Fuera del MER original.
 - **Ambiente QA** (migración `20261202180000_ambiente_qa`) y **cola de cargas** (`20261202210000_cola_de_cargas`), 2026-12-02. **`cometidos.ambiente` eliminada** (`20261208120000_quitar_ambiente_cometidos`, 2026-12-08): era una dependencia transitiva (cometido → ejecución → ambiente); el backend filtra por `ejecucion.ambiente` (índice `ejecuciones_ambiente_idx`). La migración se detiene sin cambiar nada si algún cometido no coincide con su carga. Las personas del Firmador (`firmador.produccion`/`firmador.qa`, migración `20261202200000_firmador_parametros`) y los destinatarios del reporte son datos en `parametros`, no tablas.
 - **Sin llenar todavía** (el RPA no entrega el dato): `saldo_td5_clp`, `firmado_en`, `min_rrhh`, `min_ssd` y `min_firma`. `min_total` es la duración de la ejecución dividida por sus filas.

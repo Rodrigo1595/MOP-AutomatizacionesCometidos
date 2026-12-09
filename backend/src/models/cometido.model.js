@@ -163,7 +163,13 @@ async function aplicarResultado(tx, ejecucionId, filas, minPorFila, errorGlobal,
     // El resultado debe ser del mismo RUT; si no, no se le asignan numeros de otra fila.
     if (!r || r.rut !== c.persona.rut) {
       sinResultado++;
-      await cambiarEstado(tx, c.id, { estado: 'excepcion', excepcion: (errorGlobal || SIN_RESULTADO).slice(0, 300), min_total: minPorFila });
+      const motivo = (errorGlobal || SIN_RESULTADO).slice(0, 300);
+      // Queda en el historial de operaciones (y en el total de errores del dia):
+      // es la operacion de la que cuelga una alerta de excepcion tecnica.
+      await tx.logOperacion.create({
+        data: { cometido_id: c.id, sistema: 'AUTOMATIZACION', resultado: 'ERROR', intento: 1, detalle: motivo, reporte_id: reporteId },
+      });
+      await cambiarEstado(tx, c.id, { estado: 'excepcion', excepcion: motivo, min_total: minPorFila });
       continue;
     }
     const texto = (v) => (v ? String(v) : null);

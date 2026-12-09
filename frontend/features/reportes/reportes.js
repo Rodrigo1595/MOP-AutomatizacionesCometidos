@@ -16,7 +16,7 @@ const ESTADOS_REPORTE = {
 };
 const ESTADO_REPORTE_DESCONOCIDO = { label: "Sin información", clase: "neutro" };
 
-const SISTEMAS = { RRHH: "RRHH", SSD: "SSD", TD5: "TD5", FIRMADOR: "Firmador" };
+const SISTEMAS = { RRHH: "RRHH", SSD: "SSD", TD5: "TD5", FIRMADOR: "Firmador", AUTOMATIZACION: "Automatización" };
 
 // "aaaa-mm-dd" es una fecha de calendario: se formatea en UTC para que la zona
 // del navegador no la corra un día.

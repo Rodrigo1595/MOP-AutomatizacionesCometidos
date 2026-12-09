@@ -127,6 +127,9 @@ test('una carga de 3 filas con un solo resultado no queda terminada', async () =
   assert.deepEqual(cometidos.map((c) => c.estado), ['en_firma', 'excepcion', 'excepcion']);
   assert.equal(ejecuciones[0].estado, 'con_errores');
   assert.match(ejecuciones[0].error, /^2 fila\(s\)/);
+  // Cada fila sin resultado deja su operacion de error (de ella cuelgan las alertas).
+  const sinResultado = logs.filter((l) => l.sistema === 'AUTOMATIZACION');
+  assert.deepEqual(sinResultado.map((l) => [l.cometido_id, l.resultado]), [[2, 'ERROR'], [3, 'ERROR']]);
 });
 
 test('un resultado con el RUT de otra fila tampoco deja la ejecucion terminada', async () => {
