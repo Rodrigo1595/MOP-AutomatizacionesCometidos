@@ -47,6 +47,28 @@ enum EstadoCometido {
   @@map("estado_cometido")
 }
 
+// Estado de una carga (ejecuciones.estado): en_cola -> en_proceso -> terminada |
+// con_errores | error; o cancelada (se quito de la cola antes de empezar).
+enum EstadoEjecucion {
+  en_cola
+  en_proceso
+  terminada
+  con_errores
+  error
+  cancelada
+
+  @@map("estado_ejecucion")
+}
+
+// Estado del envio de un reporte diario (en el correo semanal).
+enum EstadoReporte {
+  PENDIENTE
+  ENVIADO
+  FALLIDO
+
+  @@map("estado_reporte")
+}
+
 model Rol {
   id          Int       @id @default(autoincrement())
   nombre      String    @unique @db.VarChar(50)
@@ -142,7 +164,7 @@ model Ejecucion {
   id           Int        @id @default(autoincrement())
   archivo      String?
   /// en_cola -> en_proceso -> terminada | con_errores | error; o cancelada (se quito de la cola).
-  estado       String     @default("en_proceso")
+  estado       EstadoEjecucion @default(en_proceso)
   creada       DateTime   @default(now()) @db.Timestamptz(6)
   /// Cuando salio de la cola hacia n8n (NULL = aun en cola). La duracion se mide desde aqui.
   iniciada     DateTime?  @db.Timestamptz(6)
@@ -274,13 +296,13 @@ model Alerta {
   @@map("alertas")
 }
 
-// Un reporte por dia. estado: PENDIENTE | ENVIADO | FALLIDO.
+// Un reporte por dia; estado: enum estado_reporte (PENDIENTE | ENVIADO | FALLIDO).
 // Uno por dia de Chile y ambiente (el correo semanal automatico es solo de produccion).
 model ReporteDiario {
   id                   Int            @id @default(autoincrement())
   fecha                DateTime       @db.Date
   ambiente             Ambiente       @default(produccion)
-  estado               String         @db.VarChar
+  estado               EstadoReporte
   total_exitosas       Int
   total_errores        Int
   enviado_en           DateTime?      @db.Timestamptz(6)

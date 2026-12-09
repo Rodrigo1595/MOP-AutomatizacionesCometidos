@@ -85,7 +85,7 @@ erDiagram
         int tamano_bytes
         char hash_sha256
         int total_filas
-        varchar estado "en_cola en_proceso terminada con_errores error cancelada"
+        estado_ejecucion estado "en_cola en_proceso terminada con_errores error cancelada"
         ambiente ambiente "produccion o qa"
         jsonb carga "filas mientras espera en la cola"
         timestamptz creada
@@ -163,7 +163,7 @@ erDiagram
         int id PK
         date fecha "UK con ambiente"
         ambiente ambiente "produccion o qa"
-        varchar estado "PENDIENTE ENVIADO FALLIDO"
+        estado_reporte estado "PENDIENTE ENVIADO FALLIDO"
         int total_exitosas
         int total_errores
         timestamptz enviado_en
@@ -196,6 +196,7 @@ erDiagram
 | `persona` | Tabla nueva (`rut` UK obligatorio y `nombre`, que lo pone RRHH). `usuarios.persona_id` reemplaza a `usuarios.rut` y `usuarios.nombre`; `cometidos.persona_id` reemplaza a `rut_funcionario` y `nombre_funcionario`. | Una persona puede ser funcionario, usuario o ambas: el RUT y el nombre se guardan una sola vez. Decidido el 2026-11-03 y detallado el 2026-11-15 (ver abajo). |
 | `usuarios`, `tokens_correo`, `codigos_recuperacion` | Verificación de correo por invitación (`email_verificado_en`, enlaces de un solo uso con solo su hash), cierre de sesiones (`sesiones_desde`) y MFA TOTP (`totp_*`, códigos de recuperación con HMAC). | Seguridad del login (EP-04, 2026-11-16). Ningún token, clave ni código se guarda en claro. |
 | `ambiente` en `ejecuciones` y `reportes_diarios` | Enum `produccion`/`qa`. `reportes_diarios.fecha` pasa a ser única junto con `ambiente`. Un cometido toma el ambiente de su carga (`ejecucion_id`). | Ambiente QA con sistemas simulados para la presentación: KPIs, reportes y búsquedas no mezclan los dos (2026-12-02). `cometidos.ambiente` existió como copia de `ejecuciones.ambiente` y se eliminó el 2026-12-08 (3FN). |
+| `ejecuciones.estado`, `reportes_diarios.estado` | Pasan de texto libre a enum (`estado_ejecucion`, `estado_reporte`), con los mismos nombres y valores. | Integridad: la BD rechaza un estado fuera de la lista, como ya hacía con `cometidos.estado` (2026-12-09, migración `20261209120000_estados_enum`, que se detiene si encuentra un valor desconocido). |
 | `ejecuciones` | Estados `en_cola` y `cancelada`, `carga` (las filas mientras espera) e `iniciada` (cuando sale de la cola). | Cola de cargas: varias planillas seguidas, procesadas de a una (2026-12-02). |
 | `parametros` | Tabla nueva, en árbol. Las personas del Firmador y los destinatarios del reporte son subniveles de parámetros con `clave`. | Maestro de parámetros (2026-11-18), fuera del MER original. |
 | `cometidos.numero_*` | Tres columnas, una por sistema: `numero_cometido_rrhh`, `numero_proceso_ssd` (UK) y `numero_expediente_firmador`. Salen del MER `numero_proceso` y `numero_documento_ssd`. | Los nombres anteriores se confundían: en la BD `numero_proceso` guarda el N° de Proceso de SSD (el que devuelve SSD al grabar y RRHH pide como "N° Proceso SSD"), no el número de cometido, y `numero_documento_ssd` era ese mismo número. Decidido el 2026-11-15. |
