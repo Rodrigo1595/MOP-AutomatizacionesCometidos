@@ -198,7 +198,6 @@ model Cometido {
   persona                    Persona         @relation(fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   estados_proceso            EstadoProceso[]
   log_operaciones            LogOperacion[]
-  alertas                    Alerta[]
   por_dia                    CometidoDia[]
 
   @@unique([ejecucion_id, numero_fila])
@@ -236,7 +235,8 @@ model EstadoProceso {
 }
 
 // Cada operacion del RPA sobre un cometido en un sistema legado.
-// sistema: RRHH | SSD | TD5 | FIRMADOR. resultado: EXITOSO | ERROR.
+// sistema: RRHH | SSD | TD5 | FIRMADOR | AUTOMATIZACION (la carga no informo esa fila).
+// resultado: EXITOSO | ERROR.
 // reporte_id NULL = aun no informada en un reporte diario.
 model LogOperacion {
   id          BigInt         @id @default(autoincrement())
@@ -257,20 +257,20 @@ model LogOperacion {
 }
 
 // tipo: SALDO_NEGATIVO_TD5 | EXCEPCION_TECNICA. Pendiente mientras atendida_en sea NULL.
+// Toda alerta nace de una operacion: el cometido se obtiene por ella
+// (alerta -> log_operaciones -> cometidos), no se guarda aqui (3FN, 2026-12-08).
 model Alerta {
   id           BigInt        @id @default(autoincrement())
-  cometido_id  Int
-  operacion_id BigInt?
+  operacion_id BigInt
   tipo         String        @db.VarChar
   mensaje      String
   creada_en    DateTime      @default(now()) @db.Timestamptz(6)
   atendida_por Int?
   atendida_en  DateTime?     @db.Timestamptz(6)
-  cometido     Cometido      @relation(fields: [cometido_id], references: [id], onUpdate: NoAction)
-  operacion    LogOperacion? @relation(fields: [operacion_id], references: [id], onUpdate: NoAction)
+  operacion    LogOperacion  @relation(fields: [operacion_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   atendida     Usuario?      @relation(fields: [atendida_por], references: [id], onUpdate: NoAction)
 
-  @@index([cometido_id])
+  @@index([operacion_id])
   @@map("alertas")
 }
 
